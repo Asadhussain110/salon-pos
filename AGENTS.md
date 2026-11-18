@@ -32,6 +32,8 @@ Run the full loop `PLAN → GENERATE → VERIFY → CRITIQUE → REFINE → RECO
 - Never lower, skip or delete a test to make a build pass.
 - No secrets in repo or clients. `.env*` is git-ignored; only `.env.example` is committed.
 - Never touch real Supabase, Google, WhatsApp or production credentials. Local stack only.
+- Desktop is .NET 10 only: do not change `desktop/global.json` or `Directory.Build.props`
+  target frameworks (projects must not override the framework except Salon.App → net10.0-windows).
 - One slice at a time; stop at the slice tag and report. Do not start the next slice
   unless `/docs/PROGRESS.md` says it is approved.
 - Size every iteration to finish inside one session (~800 changed lines).

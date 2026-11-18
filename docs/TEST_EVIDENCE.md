@@ -224,3 +224,154 @@ exit=0
 & $python -m graphify query "test harness"   (graph.json: 289 nodes, 520 edges, 41 communities)
 output dir graphify-out/ is gitignored; excluded from scan + hash gate
 ```
+
+---
+
+## Slice 0, Iteration 1 - CORRECTION PASS (2026-11-18, post-tag audit)
+
+### MASTER_PROMPT.md integrity (hash gate)
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+hash=0
+```
+
+### opencode.json "instructions" key (docs check, not guessed)
+```
+https://opencode.ai/docs/config/ - "Instructions" section (verbatim quote):
+  'Declare additional instruction files, globs, or HTTP(S) URLs. OpenCode loads
+   them alongside discovered `AGENTS.md` files.'
+> key is SUPPORTED; our opencode.json {"instructions":["AGENTS.md","docs/PROGRESS.md"]} is valid
+```
+
+### .NET 10 lock (global.json + Directory.Build.props created; csproj dedup)
+```
+dotnet --version
+> 10.0.400
+dotnet build   (desktop/, with new global.json + Directory.Build.props; per-csproj
+                TargetFramework/Nullable/ImplicitUsings removed; only Salon.App
+                keeps TargetFramework=net10.0-windows + UseWPF)
+> Build succeeded. 0 Warning(s). 0 Error(s).
+> Time Elapsed 00:00:20.87   build=0
+dotnet test
+> Passed!  - Failed: 0, Passed: 1, Skipped: 0, Total: 1, Duration: 16 ms - Salon.Tests.dll (net10.0)
+test=0
+grep every .csproj for TargetFramework after fix:
+> Salon.App only (net10.0-windows); all others inherit net10.0 from Directory.Build.props
+```
+
+### Package verification (real `dotnet add package` + build, net10.0)
+```
+dotnet new console -o %TEMP%\opencode\pkgcheck2 --force
+dotnet add pkgcheck2 package NSec.Cryptography --version 26.4.0
+> info : PackageReference for package 'NSec.Cryptography' version '26.4.0' added
+dotnet add pkgcheck2 package Velopack --version 1.2.161
+> info : PackageReference for package 'Velopack' version '1.2.161' added
+dotnet add pkgcheck2 package Konscious.Security.Cryptography.Argon2 --version 1.3.1
+> info : PackageReference for package 'Konscious.Security.Cryptography.Argon2' version '1.3.1' added
+dotnet build pkgcheck2
+> 0 Warning(s). 0 Error(s).   pkgcheck2=0
+(GitHub Actions cron, D6: config-only decision, nothing to install)
+```
+
+### Hard-rule greps
+```
+grep desktop for TODO|NotImplementedException|implement later:
+> No files found
+git check-ignore .env .env.local
+> .env / .env.local printed (ignored)   envignore=0
+git ls-files | Select-String "^\.env"
+> .env.example   (only example tracked)
+Test-Path sql\migrations + child count
+> True, 0 files   (empty until slice 4)
+```
+
+### Seed re-verification (query, not claim)
+```
+psql salon: select counts ...
+> branches=2|staff=6|staff_branches=6|staff_private=6|devices=2|customers=3|services=2|products=2
+> bills=0|till_sessions=0|purchases=0|suppliers=0|packages=0|owner=1|mgr=2|helper=3|attendance_tables=none-exist
+seed=0
+```
+
+### REQUIREMENTS.md verbatim vs 1.6 (mechanical diff + regen)
+```
+python diff_requirements.py
+> master 1.6 rows: 131
+> REQUIREMENTS.md rows parsed: 0 (CRLF line endings broke the row regex - original file was a
+  character-normalised PARAPHRASE: backticks, unicode minus/x/sum, quotes stripped)
+> REGENERATED REQUIREMENTS.md with verbatim 1.6 wording (131 rows; slice/test/status
+  columns kept empty/pending as before - no data lost)
+> round-trip mismatches after regen: 0 []
+python tools\trace.py (after regen)
+> Found 131 requirement IDs ... trace=1 (all UNCOVERED - expected for slice 0)
+```
+
+### CONTRACT.md spot-check (10 greps against /sql)
+```
+01:CREATE TABLE.*admin_users        -> OK line 33
+01:CREATE TABLE.*plans              -> OK line 56
+01:CREATE TABLE.*licenses           -> OK line 114
+01:CREATE TABLE.*activation_codes   -> OK line 214
+01:redeem_activation_code           -> OK line 243
+01:has_support_grant                -> OK line 430
+01:v_license_state                  -> OK line 164
+02:CREATE TABLE.*branches           -> OK line 113
+02:CREATE TABLE.*staff_private      -> OK line 149
+02:CREATE TABLE.*salon_settings     -> OK line 224
+spot=True   (10/10)
+```
+
+### SQL_CHANGE_REQUESTS.md K1-K12 structure
+```
+K-headers: 12 (K1..K12); each has Scenario/Evidence/Client mitigation/Proposed fix/Severity
+field greps: S/E >70, P 53, Severity present - structure verified
+```
+
+### Supabase pricing (live fetch)
+```
+webfetch https://supabase.com/pricing (2026-11-18), verbatim:
+> "Free: $0/month, including 500 MB database size. Free projects are paused after
+   1 week of inactivity. Limit of 2 active projects."
+Q2 assumption CONFIRMED; pausing risk recorded in OPEN_QUESTIONS.md
+```
+
+### Hello-world re-runs (correction pass)
+```
+flutter analyze  (mobile/)
+> No issues found! (ran in 8.4s)   flutter=0
+npm run build    (admin/)
+> Route (app): / + /_not-found - prerendered as static content   next=0
+deno check supabase\functions\hello.ts
+> (silent success)   deno=0
+```
+
+### scan_secrets.ps1 race fix (correction-pass defect found + fixed)
+```
+BEFORE: scanner crashed when npm run build regenerated admin\.next during the scan:
+> Exception calling "ReadAllBytes": "Could not find file ...app-path-routes-manifest.json"  scan=1
+FIX: tools\scan_secrets.ps1 wraps ReadAllBytes/ReadAllLines in try-catch, skips
+vanished/transient files (committed files are stable and still scanned)
+AFTER:
+> SECRET SCAN: clean (364 files scanned, 15 rules)   scan=0
+```
+
+### Graphify rebuild (dev tool; CLI help read, no guessed commands)
+```
+& $python -m graphify --help        (full command list captured; no "build" subcommand - update is the code path)
+& $python -m graphify update .
+> [graphify watch] Rebuilt: 671 nodes, 958 edges, 74 communities   graphify=0
+```
+
+### Harness re-run (fresh evidence, same-day)
+```
+powershell -File tools\harness\test_rls.ps1
+> SUMMARY: 14 passed, 0 failed   rls=0
+setup_harness.ps1 idempotent re-run (earlier same day):
+> PostgREST :3000 -> HTTP 200 / :3001 -> HTTP 200 / exit=0
+```

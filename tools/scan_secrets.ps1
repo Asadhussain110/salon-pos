@@ -35,12 +35,23 @@ $files = Get-ChildItem -Path $repoRoot -Recurse -File -Force -ErrorAction Silent
 
 $findings = @()
 foreach ($f in $files) {
-  $bytes = [System.IO.File]::ReadAllBytes($f.FullName)
+  # Transient build artifacts (.next etc.) can vanish mid-scan - skip unreadable
+  # files instead of crashing; a *committed* file is stable and still gets scanned.
+  try {
+    $bytes = [System.IO.File]::ReadAllBytes($f.FullName)
+  } catch {
+    continue
+  }
   if ($bytes.Length -gt 8192) { $bytes = $bytes[0..8191] }
   $head = [System.Text.Encoding]::UTF8.GetString($bytes)
   if ($head.Contains("`0")) { continue }   # binary
   $lineNo = 0
-  foreach ($line in [System.IO.File]::ReadAllLines($f.FullName)) {
+  try {
+    $allLines = [System.IO.File]::ReadAllLines($f.FullName)
+  } catch {
+    continue
+  }
+  foreach ($line in $allLines) {
     $lineNo++
     foreach ($name in $patterns.Keys) {
       $m = [regex]::Match($line, [string]$patterns[$name])

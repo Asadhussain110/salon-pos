@@ -49,9 +49,24 @@
 
 **Open defects after fixes:** 0 BLOCKER / 0 MAJOR / 1 MINOR (F2 commit pending - closes this session) / F10-F11 tracked below.
 
+## Correction pass (2026-11-18, post-tag audit of the whole repo)
+
+| ID | Severity | File | What is Wrong | Fix | Status |
+|----|----------|------|---------------|-----|--------|
+| F13 | MAJOR | desktop/ | global.json + Directory.Build.props missing (no SDK/TFM lock); all 7 csproj duplicated TargetFramework/Nullable/ImplicitUsings; Salon.ViewModels was net10.0-windows with no Windows-only APIs | global.json (10.0.400, latestFeature, no prerelease) + Directory.Build.props (net10.0, latest, nullable, implicit usings, warnings-as-errors) created; csproj deduped; ViewModels now net10.0; build+test green | FIXED |
+| F14 | MAJOR | tools/scan_secrets.ps1 | Scanner crashed (ReadAllBytes FileNotFoundException) when npm build regenerated admin/.next mid-scan | try-catch skip of vanished files; re-run clean | FIXED |
+| F15 | MAJOR | docs/REQUIREMENTS.md | Descriptions were a character-normalised PARAPHRASE of 1.6 (backticks, unicode minus/×/Σ, quotes, trailing periods stripped) - correction rule demands verbatim | Regenerated mechanically from 1.6; round-trip diff 0; trace.py still parses 131 | FIXED |
+| F16 | MINOR | docs/OPEN_QUESTIONS.md | Q2 "verify on pricing page" never actually fetched; two-DB harness fidelity not an explicit row | Pricing fetched live (Free 500 MB/2 projects/1-week pause); Q7 added with Postgres 18.4-vs-16 decision | FIXED |
+| F17 | MINOR | AGENTS.md | Missing ".NET 10 only; do not change global.json/Directory.Build.props" bullet | Bullet added | FIXED |
+
+Checklist impact: all section-3.2 answers above remain valid; the correction pass only STRENGTHENED them (verbatim REQUIREMENTS, TFM lock, scanner hardening).
+
 ### Adversarial Tests Run
 
 1. Corrupt SHA256SUMS (remove 02 line) -> gate fails: DONE (exit 1, "missing required entries (fail-closed)")
 2. Dummy REQ ID (ZZZ-99) -> trace.py fails on it: DONE (listed UNCOVERED, exit 1)
 3. Plant fake secret (AWS key + assigned cred + GitHub token) -> scan catches it: DONE (3/3, exit 1)
 4. Planted TraceAdversarial.cs with SEC-02 -> trace flips to AUTO test: DONE (then reverted)
+
+### Adversarial note
+The scanner race (F14) was found by running the real gate immediately after a real `npm run build` - a live race condition, fixed and re-proven. No new adversarial scenario required beyond the three recorded for iteration 1.

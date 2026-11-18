@@ -33,24 +33,24 @@
 - NOTE: 0 covered is EXPECTED for slice 0 (no product tests yet); trace.py exits 1 and that is correct.
   First meaningful coverage arrives in slice 1.
 
-## Defect Counts by Severity (after iteration-1 REFINE, see CRITIC_LOG.md)
+## Defect Counts by Severity (after correction pass 2026-11-18, see CRITIC_LOG.md)
 | Severity | Open | Closed |
 |----------|------|--------|
 | CRITICAL/BLOCKER | 0 | 2 (F1 evidence, F2 commit) |
-| HIGH/MAJOR | 0 | 4 (F3-F6) |
+| HIGH/MAJOR | 0 | 4 (F3-F6) + 2 (F13 global.json/Build.props lock missing, F14 scanner race crash) |
 | MEDIUM | 0 | 0 |
-| LOW/MINOR | 2 (F10 stricter trace format doc, F11 mobile test rename - slice 13) | 5 (F7-F9, F12, F8) |
+| LOW/MINOR | 2 (F10 stricter trace format doc, F11 mobile test rename - slice 13) | 6 (F7-F9, F12, F8, F15 REQUIREMENTS paraphrase regen) |
 
-## Last Verification Summary (2026-11-18)
-- Slice 0, Iteration 1: COMPLETE
-- Build: dotnet build 0 err/0 warn (Salon.slnx, 7 projects); flutter analyze clean; next build clean; deno check clean
-- Tests: dotnet test 1/1; test_rls.ps1 14/14 (twice, incl. idempotent cleanup proof)
+## Last Verification Summary (2026-11-18, correction pass)
+- Slice 0, Iteration 1: COMPLETE + correction pass COMPLETE
+- Build: dotnet build 0 err/0 warn with new global.json + Directory.Build.props (10.0.400 pinned); flutter analyze clean; next build clean; deno check clean
+- Tests: dotnet test 1/1; test_rls.ps1 14/14 (re-run fresh)
 - Lint: N/A for slice 0 (no product lint configured yet)
-- trace.py: 131 REQ IDs, 0 covered (expected), adversarial checks passed
-- scan_secrets: clean (366 files, 15 rules); adversarial 3/3 caught
-- check_sql_hashes: all 5 OK + fail-closed adversarial passed
+- trace.py: 131 REQ IDs, 0 covered (expected), REQUIREMENTS.md regenerated verbatim from 1.6
+- scan_secrets: clean (364 files, 15 rules; race-crash fixed)
+- check_sql_hashes: all 5 OK (incl. MASTER_PROMPT.md integrity)
 - Harness: setup_harness.ps1 idempotent green; PostgREST :3000/:3001 health 200
-- Not verified: real GoTrue, real Edge Functions (see ADR-001 gates)
+- Not verified: real GoTrue, real Edge Functions (see ADR-001 gates); WPF UI not launched (no screens built yet)
 
 ## Graphify (dev navigation tool - NEVER evidence)
 Rebuild after code changes (no LLM needed):
@@ -62,13 +62,13 @@ subcommand - `update <path>` for code, `/graphify --update` (assistant) for docs
 (graphify-out/ is gitignored; excluded from scan + hash gate; `python -m graphify --help` for all commands)
 
 ## NEXT ACTION
-Slice 0 is COMPLETE (all gates green, evidence recorded, committed, tagged slice-0-done).
-Slice 1 (Salon.Core) requires starting a fresh iteration of the loop:
+Slice 0 is COMPLETE (correction pass done, all gates green, evidence in TEST_EVIDENCE.md,
+committed, tagged slice-0-done). **Await human approval to start slice 1.**
+When approved, a fresh session does:
 1. Read docs/MASTER_PROMPT.md 1.6 slice-1 REQ rows + relevant D#/K# sections (1.7/1.8) + 1.10/1.11/2.4.
-2. Confirm gates: run tools\check_sql_hashes.ps1, tools\scan_secrets.ps1, tools\trace.py (expect 131 uncovered).
+2. Confirm gates: tools\check_sql_hashes.ps1, tools\scan_secrets.ps1, tools\trace.py (expect 131 uncovered).
 3. Harness warm-up (only if DBs not running): powershell -File tools\harness\setup_harness.ps1
 4. PLAN slice 1 (TDD-first, money types), then GENERATE -> VERIFY -> CRITIQUE -> REFINE -> RECORD.
-Do NOT begin slice 1 in the same session that finished slice 0 - start fresh.
 
 ## How to Resume (fresh session)
 1. Read /docs/PROGRESS.md (this file) - slice table + NEXT ACTION.

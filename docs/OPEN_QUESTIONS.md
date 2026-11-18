@@ -14,11 +14,12 @@
 | ID | Question | Assumption | Impact if Wrong | Verified |
 |----|----------|------------|-----------------|----------|
 | Q1 | Google OAuth "production" status required for non-expiring refresh tokens? | Testing-status apps expire refresh tokens in 7 days; need production | Backups break after 7 days if testing status | PENDING |
-| Q2 | Supabase free tier: 500 MB DB, 2 active projects/org - still accurate? | Current pricing page says so | Alerts at 400 MB may fire early/late | PENDING |
+| Q2 | Supabase free tier: 500 MB DB, 2 active projects/org - still accurate? | Current pricing page says so | Alerts at 400 MB may fire early/late | VERIFIED (supabase.com/pricing fetched 2026-11-18: Free = 500 MB DB, 2 active projects, and free projects PAUSE after 1 week of inactivity - dev/test projects will pause; Pro from $25/mo) |
 | Q3 | Unsigned installer -> SmartScreen warning on Windows? | Yes, users will see warning | Adoption friction | PENDING |
 | Q4 | Postgres 16 + PostgREST run on Windows without Docker? | Yes, native binaries available | Test harness fails; need Docker or CI | VERIFIED (PG 18.4 native + PostgREST 16.6 native; two instances :3000/:3001, health 200; see note below) |
 | Q5 | Auth mock JWTs satisfy RLS policies in Postgres? | Yes, RLS uses auth.uid() from JWT | RLS tests invalid; must run real GoTrue | VERIFIED (shim auth.uid()/jwt() parse request.jwt.claims; test_rls.ps1 14/14 incl. denials) |
 | Q6 | GitHub Actions free tier sufficient for daily cron? | Yes, 2000 min/month free | Maintenance job must run manually | PENDING |
+| Q7 | Does the two-DB harness on Postgres 18.4 faithfully test the 01/02 SQL that targets Postgres 16? | Yes - 01/02 use only standard SQL/PLpgSQL features present in both 16 and 18 (RLS, triggers, EXCLUDE, btree_gist, pgcrypto) | A 16-only regression could slip through; CI on real Postgres 16 would catch it | CORRECTION-PASS DECISION (1.11): keep installed 18.4 rather than risk a mid-session install; harness proven (01/02 load 0 errors, RLS 14/14). Deviation documented in ADR-001; revisit if any 01/02 edit needs 16-specific semantics |
 
 ## Design Decisions
 
