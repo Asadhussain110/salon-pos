@@ -17,9 +17,12 @@ out/
 # IDE
 .vs/
 .vscode/
+.idea/
+*.iml
 *.swp
 *.swo
 *~
+**/local.properties
 
 # .NET
 *.user
@@ -33,6 +36,8 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
+.next/
+next-env.d.ts
 
 # Flutter
 .dart_tool/
@@ -64,3 +69,7 @@ logs/
 tmp/
 temp/
 *.tmp
+
+# Dev tooling (graphify knowledge graph is generated output; opencode command/ is kept)
+graphify-out/
+

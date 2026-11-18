@@ -1,0 +1,86 @@
+﻿# SQL_CHANGE_REQUESTS.md
+# Known gaps in 01/02 SQL (K1-K12) - client mitigations + proposed additive fixes
+
+## K1: Bill payments sum != bill total not enforced server-side
+- **Scenario**: Client bug or malicious request could insert bill_payments that do not sum to bills.total
+- **Evidence**: No CHECK constraint or trigger on bills/bill_payments enforcing Σ payments = total
+- **Client mitigation**: UI blocks mismatch; owner "integrity monitor" runs query G11 (04_salon_queries.sql)
+- **Proposed fix**: Add trigger on bill_payments AFTER INSERT/UPDATE/DELETE that verifies Σ amount = bills.total for completed bills; raise exception if mismatch
+- **Severity**: HIGH
+
+## K2: credit_limit not enforced server-side (only credit_allowed)
+- **Scenario**: Customer with credit_limit=5000 could accumulate 10000 in dues via multiple credit sales
+- **Evidence**: customers.credit_limit has CHECK (>=0) but no trigger enforcing it on bill_payments method=credit
+- **Client mitigation**: Client checks current dues against credit_limit before allowing credit sale
+- **Proposed fix**: Add trigger on bill_payments WHERE method=credit that sums customer dues (via journal_entries 1100) + new credit amount <= credit_limit
+- **Severity**: HIGH
+
+## K3: created_by not forced to my_staff_id()
+- **Scenario**: Malicious client could set created_by to another staff ID
+- **Evidence**: No BEFORE INSERT trigger setting created_by = my_staff_id()
+- **Client mitigation**: Per-actor sessions (D3) - each outbox row pushed with actors own Supabase session; RLS ensures created_by matches auth user
+- **Proposed fix**: Add BEFORE INSERT trigger on all business tables (bills, bill_items, bill_payments, expenses, etc.) setting NEW.created_by = public.my_staff_id()
+- **Severity**: MEDIUM
+
+## K4: Closed till session cannot be reopened
+- **Scenario**: Manager realizes opening count was wrong after close
+- **Evidence**: till_sessions EXCLUDE constraint prevents overlap; no reopen function
+- **Client mitigation**: No reopen feature; corrections via new entries (top-up/withdrawal) in next session
+- **Proposed fix**: None (design choice - append-only)
+- **Severity**: LOW (accepted)
+
+## K5: Over-payment of payables/receivables not blocked
+- **Scenario**: payable_payments could exceed expense/purchase amount; receivable_payments could exceed dues
+- **Evidence**: No trigger checking Σ payments <= original amount
+- **Client mitigation**: Client blocks over-payment
+- **Proposed fix**: Add triggers on payable_payments and receivable_payments verifying Σ <= source amount
+- **Severity**: MEDIUM
+
+## K6: purchases.total_amount vs Σ items not enforced
+- **Scenario**: purchase_items sum could differ from purchases.total_amount
+- **Evidence**: purchase_items has CHECK line_total = qty * unit_cost but no aggregate check
+- **Client mitigation**: Client sums items before insert
+- **Proposed fix**: Add trigger on purchase_items AFTER INSERT/UPDATE/DELETE updating purchases.total_amount = Σ line_total
+- **Severity**: MEDIUM
+
+## K7: Negative stock allowed
+- **Scenario**: Sale of more items than in stock
+- **Evidence**: stock_movements has no CHECK preventing negative running total
+- **Client mitigation**: UI warns on low stock; no hard block
+- **Proposed fix**: None (design choice - warn only)
+- **Severity**: LOW (accepted)
+
+## K8: Commission uses line_total (after line discount, before bill discount)
+- **Scenario**: Commission rate applies to line_total which excludes bill-level discount
+- **Evidence**: bill_items.commission_amount computed server-side from line_total; bill discount not factored
+- **Client mitigation**: Document assumption; owner sees it in rpt_commission
+- **Proposed fix**: None (documented behavior)
+- **Severity**: LOW (accepted)
+
+## K9: reverse_bill does not reverse receivable_payments/write-offs
+- **Scenario**: Void bill that already has dues payments/write-offs
+- **Evidence**: 04_salon_queries.sql G8 void only updates bills status; no reversal of receivable_payments
+- **Client mitigation**: Block void if any receivable_payments or writeoffs exist (D6)
+- **Proposed fix**: None (blocked at client)
+- **Severity**: LOW (accepted)
+
+## K10: No device credential column in central devices
+- **Scenario**: How does central verify device identity?
+- **Evidence**: central.devices has no token/credential column
+- **Client mitigation**: Token is the credential (D2); Edge Function validates token signature
+- **Proposed fix**: None (design choice)
+- **Severity**: LOW (accepted)
+
+## K11: pin_hash readable by managers for helpers
+- **Scenario**: Manager can read helper PIN hashes via staff_private
+- **Evidence**: RLS allows manager to read staff_private for helpers
+- **Client mitigation**: PIN hashes stay in encrypted local DB, never logged; only bcrypt hash stored
+- **Proposed fix**: None (mitigated by encryption + no logging)
+- **Severity**: LOW (accepted)
+
+## K12: Per-salon schema versioning absent
+- **Scenario**: Portal cannot track which migrations applied to which salon
+- **Evidence**: No schema_migrations table in 02_salon_template.sql
+- **Client mitigation**: Migration 000 (to be authored in slice 4) creates public.schema_migrations(version, applied_at)
+- **Proposed fix**: Migration 000 added in slice 4
+- **Severity**: HIGH (blocking portal feature ADM-15)
