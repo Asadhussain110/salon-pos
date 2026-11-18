@@ -11,7 +11,7 @@
 ### Bills (5 total)
 1. Cash bill: Services 1,000 + 2,000 = 3,000; line discount 100; subtotal 2,900; bill discount 100; tax 0; total 2,800; paid 1,000 cash + 1,000 easypaisa + 800 credit
 2. Retail bill: 2x Shampoo @ 800 = 1,600; total 1,600; paid 1,600 cash
-3. Custom bill: Bridal trial makeup 500; bill discount 10% = 50; total 450; paid 450 jazzcash
+3. Custom bill: Bridal trial makeup 500; bill discount 10% = 50; total 450; paid 450 cash   [FIXED F-D iter-1: originally jazzcash, but bill 5 refunds cash - non-cash voids have no drawer movement (02 reverse_bill only reverses journal entries), so the method must be cash for the E1 cash-flow to be consistent]
 4. Package bill: Bridal Basic (Haircut + Facial + Manicure) = 6,000; expanded lines; paid cash
 5. Void bill: Custom bill #3 voided (wrong service); cash 450 returned to till
 
@@ -21,7 +21,7 @@
 ### Expected Cash Calculation
 ```
 Opening:                    5,000
-+ Cash bill payments:       1,000 (bill 1) + 1,600 (bill 2) = 2,600
++ Cash bill payments:       1,000 (bill 1) + 1,600 (bill 2) + 450 (bill 3) = 3,050
 + Cash dues received:       0
 + Owner top-ups:            2,000
 - Cash payouts:             300
@@ -30,13 +30,13 @@ Opening:                    5,000
 - Cash supplier payments:   0
 - Cash voids/refunds:       450 (bill 3 void returns cash)
 ------------------------------------------------------------
-Expected:                   7,850
+Expected:                   8,300   [FIXED F-D iter-1: was 7,850 which omitted bill 3's cash payment]
 ```
 
 ### Closing Count
-- Counted: 7,800 (denominations: 1000x5, 500x2, 100x3, 50x1)
-- Variance: -50 (short)
-- Cash Over/Short entry: -50 (expense 5800)
+- Counted: 7,800 (denominations: 1000x7, 500x1, 100x2, 50x2)   [FIXED F18: original 1000x5,500x2,100x3,50x1 sums to 6,350, contradicting FIN-06 (total must equal the amount)]
+- Variance: -500 (short)   [FIXED F-D iter-1: was -50, based on the wrong 7,850 expected]
+- Cash Over/Short entry: -500 (expense 5800)
 
 ### Ledger Verification
 - Trial balance: Debits = Credits
@@ -58,29 +58,32 @@ Expected:                   7,850
 ### Punches (Karachi Time)
 | Date | Day | In | Out | Method | Notes |
 |------|-----|-----|-----|--------|-------|
-| Mon | 1 | 10:05 | 19:15 | pin | Late 5min, OT 15min |
-| Tue | 2 | 10:25 | 19:00 | pin | Late 15min |
+| Mon | 1 | 10:05 | 19:15 | pin | late_minutes 5; is_late FALSE (5 not > grace 10) [FIXED F19]; OT 15min |
+| Tue | 2 | 10:25 | 19:00 | pin | late_minutes 15; is_late TRUE (15 > 10) |
 | Wed | 3 | (no punch) | (no punch) | - | ABSENT |
-| Thu | 4 | 09:55 | 18:50 | pin | On time, early out |
+| Thu | 4 | 09:55 | 18:50 | pin | late_minutes 0 (floor of negative); on time; OT 0 (early out) |
 | Fri | 5 | OFF | OFF | - | Off day |
-| Sat | 6 | 11:10 | 19:30 | pin | Late 10min, OT 30min |
+| Sat | 6 | 11:10 | 19:30 | pin | late_minutes 10; is_late FALSE (10 not > grace 10) [FIXED F19]; OT 30min |
 | Sun | 0 | OFF | OFF | - | Off day |
 
 ### Expected Report (rpt_attendance)
-| Work Date | Status | Check-in | Check-out | Late Min | OT Min | Hours |
-|-----------|--------|----------|-----------|----------|--------|-------|
-| Mon | present | 10:05 | 19:15 | 5 | 15 | 9.17 |
-| Tue | present | 10:25 | 19:00 | 15 | 0 | 8.58 |
-| Wed | absent | - | - | - | - | 0 |
-| Thu | present | 09:55 | 18:50 | 0 | 0 | 8.92 |
-| Fri | off | - | - | - | - | 0 |
-| Sat | present | 11:10 | 19:30 | 10 | 30 | 8.33 |
-| Sun | off | - | - | - | - | 0 |
+Columns mirror rpt_attendance exactly: late_minutes = greatest(0, floor((check_in - expected)/60));
+is_late = late_minutes > grace_minutes; overtime_minutes = greatest(0, floor((check_out - expected_departure)/60));
+hours_worked = round((check_out - check_in)/3600, 2). SQL 02 rpt_attendance is the final authority.
+| Work Date | Status | Check-in | Check-out | Late Min | Is Late | OT Min | Hours |
+|-----------|--------|----------|-----------|----------|---------|--------|-------|
+| Mon | present | 10:05 | 19:15 | 5 | false | 15 | 9.17 |
+| Tue | present | 10:25 | 19:00 | 15 | true | 0 | 8.58 |
+| Wed | absent | - | - | - | - | - | 0 |
+| Thu | present | 09:55 | 18:50 | 0 | false | 0 | 8.92 |
+| Fri | off | - | - | - | - | - | 0 |
+| Sat | present | 11:10 | 19:30 | 10 | false | 30 | 8.33 |
+| Sun | off | - | - | - | - | - | 0 |
 
 ### Summary (month)
 - Days present: 3
 - Days absent: 1
 - Days leave: 0
-- Times late: 3
-- Late minutes total: 30
+- Times late (is_late): 1   [FIXED F19: was 3; SQL flags only Tue (15 > 10)]
+- Late minutes total (sum where is_late): 15   [FIXED F19: was 30]
 - Overtime minutes total: 45

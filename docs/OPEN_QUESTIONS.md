@@ -36,3 +36,13 @@
 | D9 | Google OAuth | Fake in tests only (never real) | 1.10: never touch real credentials |
 | D10 | Central pg_hba auth | Two loopback trust lines added (127.0.0.1/32, ::1/128, marked "SALON POS TEST HARNESS", revertible) + dedicated harness cluster with trust auth | Non-interactive local tests cannot do password prompts; scoped to loopback only |
 | D11 | PostgREST install | v16.6 portable exe + Postgres DLLs in %LOCALAPPDATA%\salon-harness | Latest self-contained zip lacked libpq/libssl/libcrypto/libintl on Windows |
+
+## Slice-1 Iteration-1 Interpretation Notes (recorded per 1.11, human may correct)
+
+| ID | Area | Interpretation | Impact if Wrong |
+|----|------|----------------|-----------------|
+| D5-ALLOC | Package price allocation (D5/BIL-03) | Largest-remainder apportionment at 2dp; tie-break = larger list price then input order; shares always sum EXACTLY to packagePrice | If the intended rule is a different apportionment, unit prices differ by at most a few paisa and slice 2 just swaps the helper |
+| D5-QTY | package_items.quantity (D5/BIL-03) | Expanded into [Quantity] separate quantity-1 lines; Quantity must be a positive whole number (schema allows 2dp but "2.5 haircuts" is not a separate line) | If fractional quantities are meaningful in a salon package, client must decide a unit-splitting rule |
+| D5-IDS | Package line identity | Allocate returns Description/Quantity/UnitPrice/Discount; package_id/service_id/staff_id are supplied by slice 2 (mapping per expanded line index) | If slice 2 needs identity at allocation time, add an id field to PackageItem |
+| D5-SCALE | Operand precision (BIL-04/D5) | Inputs with >2 decimal places are rejected client-side (numeric(10,2)/(12,2) parity) - Postgres rounds operands on insert then re-derives line_total, so sub-cent inputs would be dead-lettered | Strictly safer than the alternative (client-side dead-letter after checkout) |
+| D5-CLAMP | 100% discount on half-cent gross | If discount_amount would make line_total < 0 (gross half-cent rounds UP), client clamps discount_amount down by 1 cent; SQL stores discount_amount as given and accepts | Documents a sub-paisa edge; alternative (reject 100% discount) would block a legitimate use case |

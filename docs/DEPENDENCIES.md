@@ -8,7 +8,6 @@
 | NSec.Cryptography | 26.4.0 | MIT | Ed25519 signing for license tokens; .NET has no built-in Ed25519 (restore + runtime smoke verified, net10.0) | BouncyCastle (larger, older API) |
 | Velopack | 1.2.161 | MIT | Delta updates, free, D11 preference (restore + runtime smoke verified) | MSIX (requires Store/cert, no delta) |
 | Konscious.Security.Cryptography.Argon2 | 1.3.1 | MIT | Argon2id for backup encryption (D10) (restore + runtime smoke verified; NSec 26 also ships Argon2id - qualify usages) | PBKDF2-HMAC-SHA256 (weaker, fallback) |
-| Microsoft.Data.SqlClient | Latest | MIT | SQL Server / Postgres connectivity | Npgsql (if SQL Server needed) |
 | SQLitePCLRaw.bundle_e_sqlcipher | Latest | MIT | SQLCipher for encrypted local DB | System.Data.SQLite (no SQLCipher) |
 | CommunityToolkit.Mvvm | Latest | MIT | MVVM for ViewModels | Prism (heavier) |
 | Microsoft.Extensions.DependencyInjection | Latest | MIT | DI container | Autofac (heavier) |
@@ -16,7 +15,8 @@
 | Polly | Latest | MIT | Retry policies for sync | Custom (reinventing) |
 | FluentAssertions | Latest | Apache-2.0 | Readable test assertions | xUnit built-in (less readable) |
 | xunit | Latest | Apache-2.0 | Unit testing framework | NUnit (preference) |
-| FsCheck.Xunit | Latest | BSD-3 | Property-based testing for money math | None |
+| FsCheck.Xunit | 3.6.0 | BSD-3 | Property-based testing for money math vs real SQL CHECK constraints (Fluent API: Prop.ForAll(Gen->ToArbitrary())) | Example-based tests only (cannot cover the input space) |
+| Npgsql | 10.0.3 | PostgreSQL | Direct ADO.NET access to the local salon DB for SQL CHECK-constraint parity property tests (BEGIN..ROLLBACK) | EF Core for tests (adds unnecessary layer); PostgREST (cannot express the CHECK parity assert) |
 | Bogus | Latest | MIT | Test data generation | AutoFixture (heavier) |
 
 ## Flutter (mobile)

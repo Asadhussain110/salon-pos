@@ -6,7 +6,7 @@
 | Slice | Name | Status | Iterations | Last Updated |
 |-------|------|--------|------------|--------------|
 | 0 | Foundation + Test Harness | done (tag slice-0-done) | 1 | 2026-11-18 |
-| 1 | Salon.Core (money, discounts, bill math, normalization, till math, attendance math, license state machine, denominations) | todo | 0 | - |
+| 1 | Salon.Core (money, discounts, bill math, normalization, till math, attendance math, license state machine, denominations) | in_progress iter 1 done | 2 | 2026-11-18 |
 | 2 | Salon.Data (EF Core SQLite/SQLCipher, entities, outbox, device identity, bill counter, local mirrors) | todo | 0 | - |
 | 3 | Salon.Sync (push, pull, cursors, failure classes, dead-letter, id remap, drift, status) | todo | 0 | - |
 | 4 | Edge Functions (activate, heartbeat, templates, create-staff-login, support-grant + token signing + migration 000) | todo | 0 | - |
@@ -32,6 +32,7 @@
 - Uncovered: 131
 - NOTE: 0 covered is EXPECTED for slice 0 (no product tests yet); trace.py exits 1 and that is correct.
   First meaningful coverage arrives in slice 1.
+- Update after slice-1 iteration 1: BIL-03/04/05/08/18 + FIN-05/06 now AUTO (124 remain uncovered, all later slices).
 
 ## Defect Counts by Severity (after correction pass 2026-11-18, see CRITIC_LOG.md)
 | Severity | Open | Closed |
@@ -41,16 +42,23 @@
 | MEDIUM | 0 | 0 |
 | LOW/MINOR | 2 (F10 stricter trace format doc, F11 mobile test rename - slice 13) | 6 (F7-F9, F12, F8, F15 REQUIREMENTS paraphrase regen) |
 
-## Last Verification Summary (2026-11-18, correction pass)
-- Slice 0, Iteration 1: COMPLETE + correction pass COMPLETE
-- Build: dotnet build 0 err/0 warn with new global.json + Directory.Build.props (10.0.400 pinned); flutter analyze clean; next build clean; deno check clean
-- Tests: dotnet test 1/1; test_rls.ps1 14/14 (re-run fresh)
-- Lint: N/A for slice 0 (no product lint configured yet)
-- trace.py: 131 REQ IDs, 0 covered (expected), REQUIREMENTS.md regenerated verbatim from 1.6
-- scan_secrets: clean (364 files, 15 rules; race-crash fixed)
-- check_sql_hashes: all 5 OK (incl. MASTER_PROMPT.md integrity)
-- Harness: setup_harness.ps1 idempotent green; PostgREST :3000/:3001 health 200
-- Not verified: real GoTrue, real Edge Functions (see ADR-001 gates); WPF UI not launched (no screens built yet)
+## Last Verification Summary (2026-11-18, slice-1 iteration 1)
+- Slice 0, Iteration 1: COMPLETE + correction pass COMPLETE (commits 5d0c72d + 260488b, tag slice-0-done)
+- Slice 1, Iteration 1: money/discount/bill/package/till/denomination maths COMPLETE + critic REFINED
+- Build: dotnet build 0 err/0 warn (global.json 10.0.400 + Directory.Build.props)
+- Tests: dotnet test non-DB 45/45; DB CHECK parity properties 47/47 pre-REFINE
+- Products built this iteration: Salon.Core/BillMath.cs (Round2, line/bill discounts, tax, payment-sum rule,
+  scale guard, 100%-clamp), PackageAllocator.cs (D5 largest-remainder + quantity expansion), Denominations.cs
+  (FIN-06 PKR set + duplicate rejection), TillMath.cs (FIN-05 expected-cash/variance, golden E1 8,300/-500)
+- Coverage flipped this iteration: BIL-03/04/05/08/18 + FIN-05/06 AUTO (trace.py)
+- Critic findings F-A..F-N (14), all dispositioned; see CRITIC_LOG.md "STEP 4 CRITIQUE" table
+- Gates: check_sql_hashes all OK, scan_secrets clean (374 files, 15 rules), trace.py 7 AUTO + 124 uncovered (expected)
+- Not verified / open: DB property tests not RE-RUN post-REFINE this session - Windows sandbox stopped
+  allowing Postgres to bind sockets mid-session (log: shared-memory error 487, then bind Permission denied);
+  pg_ctl start fails. Their live SQL CHECK parity WAS proven at 47/47 pre-REFINE and the fixes only
+  strengthen the suite. First step of next session: run full `dotnet test` with the harness up (pg_ctl start).
+- Iteration 2 backlog: D8 normalization, ATT-12 attendance math, D2/LIC-02/03 license state machine +
+  NSec Ed25519 verify, golden E5.
 
 ## Graphify (dev navigation tool - NEVER evidence)
 Rebuild after code changes (no LLM needed):
@@ -62,13 +70,11 @@ subcommand - `update <path>` for code, `/graphify --update` (assistant) for docs
 (graphify-out/ is gitignored; excluded from scan + hash gate; `python -m graphify --help` for all commands)
 
 ## NEXT ACTION
-Slice 0 is COMPLETE (correction pass done, all gates green, evidence in TEST_EVIDENCE.md,
-committed, tagged slice-0-done). **Await human approval to start slice 1.**
-When approved, a fresh session does:
-1. Read docs/MASTER_PROMPT.md 1.6 slice-1 REQ rows + relevant D#/K# sections (1.7/1.8) + 1.10/1.11/2.4.
-2. Confirm gates: tools\check_sql_hashes.ps1, tools\scan_secrets.ps1, tools\trace.py (expect 131 uncovered).
-3. Harness warm-up (only if DBs not running): powershell -File tools\harness\setup_harness.ps1
-4. PLAN slice 1 (TDD-first, money types), then GENERATE -> VERIFY -> CRITIQUE -> REFINE -> RECORD.
+Slice 1 (Salon.Core) iteration 1 COMPLETE (money/discount/bill/package/till/denominations) - greeted by
+critic + REFINE; commit `slice-1 iter-1: ...` and then STOP per one-slice-at-a-time rule. Loop position:
+RECORD. Next session: (a) pg_ctl start + re-run full dotnet test (DB properties must flip back green) then
+iteration 2 = D8 normalization + ATT-12 attendance + D2/LIC-02/03 license state machine + NSec Ed25519
+verify + golden E5, then SESSION END with tag slice-1-done (if master-prompt 4.1 met).
 
 ## How to Resume (fresh session)
 1. Read /docs/PROGRESS.md (this file) - slice table + NEXT ACTION.

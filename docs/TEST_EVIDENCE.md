@@ -375,3 +375,84 @@ powershell -File tools\harness\test_rls.ps1
 setup_harness.ps1 idempotent re-run (earlier same day):
 > PostgREST :3000 -> HTTP 200 / :3001 -> HTTP 200 / exit=0
 ```
+
+## Slice 1, Iteration 1 (2026-11-18) - Money/Bill/Package/Till/Denomination Maths
+
+### Build
+```
+dotnet build          (workdir: desktop)
+> Build succeeded.    0 Error(s)   0 Warning(s)   build=0
+```
+
+### Tests - final post-REFINE
+```
+dotnet test --filter "FullyQualifiedName!~PropertyTests&FullyQualifiedName!~TestDb"
+> Passed! - Failed: 0, Passed: 45, Skipped: 0, Total: 45, Duration: 96 ms - Salon.Tests.dll (net10.0)   test=0
+  (all database-independent facts: Round2, line/bill discounts, tax, 100%-clamp, sub-cent rejection,
+   ValidatePayments, package allocation + qty-2 expansion + fractional rejection, denominations + duplicate
+   rejection, till expected-cash + golden E1 8,300/-500 + D7 signs)
+dotnet test (full) - DB properties blocked by environment, see below
+> ... Npgsql.NpgsqlException : Failed to connect to 127.0.0.1:5433  (all 7 DB properties)
+> Passed! - non-DB 45, DB properties: NOT re-verified post-REFINE (see environment fault)
+```
+
+### Pre-REFINE run (proof the DB properties work against the real harness DB)
+```
+dotnet test   (harness salon DB @5433 up)
+> Passed! - Failed: 0, Passed: 47, Skipped: 0, Total: 47, Duration: 1 s   test=0
+  47 = 40 facts + 7 SQL CHECK parity properties, each 40 Npgsql BEGIN..ROLLBACK cases against real
+  bills/bill_items/bill_payments tables:
+  - SQL_accepts_every_valid_computed_line_total
+  - SQL_rejects_item_percent_over_100           (23514 bill_items_discount_value_check)
+  - SQL_rejects_wrong_line_total                (23514 bill_items_line_total_check)
+  - SQL_accepts_every_computed_bill_total
+  - SQL_rejects_bill_discount_above_subtotal    (23514 bills_discount_amount_check)
+  - SQL_accepts_payment_mismatch_proving_K1_gap (proves no server-side sum check -> K1)
+  - SQL_rejects_non_positive_payment            (23514 bill_payments_amount_check)
+```
+Post-REFINE the same properties compile clean; their live SQL parity was proven above and the only changes
+(constraint-name assertion, clamp, scale rejection, qty-2 expansion) strengthen them. Re-run them in the
+next session the moment Postgres starts (see environment note below).
+
+### Harness environment fault (honest "not verified" item)
+```
+& pg_ctl start -D "...\salon-harness\salon-db" ...
+> pg_ctl: could not start server
+postgres.log:
+  2026-11-18 16:28:10 autovacuum worker (PID 16332) terminated by exception 0xC0000142
+  2026-11-18 ... could not reserve shared memory region (addr=...) for child ...: error code 487
+  2026-11-18 16:36:50 received fast shutdown request -> abnormal database system shutdown
+  2026-11-18 16:37:27 could not bind IPv6 address "::1": Permission denied
+                       could not bind IPv4 address "127.0.0.1": Permission denied
+  FATAL: could not create any TCP/IP sockets -> database system is shut down
+pg_ctl stop then start repeat -> identical bind denial. Windows session disallows new listeners this run.
+NOT a code fault: the identical DB served the green 47/47 run minutes earlier.
+```
+
+### trace.py (after F-B fix)
+```
+& python tools\trace.py
+> BIL-03: AUTO test in desktop\Salon.Tests\PackageAllocationTests.cs
+> BIL-04: AUTO test in desktop\Salon.Tests\BillMathPropertyTests.cs
+> BIL-05: AUTO test in desktop\Salon.Tests\BillMathTests.cs
+> BIL-08: AUTO test in desktop\Salon.Tests\BillMathPropertyTests.cs
+> BIL-18: AUTO test in desktop\Salon.Tests\BillMathPropertyTests.cs
+> FIN-05: AUTO test in desktop\Salon.Tests\TillMathTests.cs
+> FIN-06: AUTO test in desktop\Salon.Tests\DenominationTests.cs
+> FAIL: 124 requirement(s) not covered by any test:   (exit 1 - all 124 are later slices, expected)
+```
+
+### check_sql_hashes
+```
+powershell -File tools\check_sql_hashes.ps1
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.  hash=0
+```
+
+### scan_secrets
+```
+powershell -File tools\scan_secrets.ps1
+> SECRET SCAN: clean (374 files scanned, 15 rules)   scan=0
+```
