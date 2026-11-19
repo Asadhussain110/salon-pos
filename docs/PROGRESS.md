@@ -65,6 +65,8 @@ subcommand - `update <path>` for code, `/graphify --update` (assistant) for docs
 
 ## NEXT ACTION
 STOP: Slice 1 iteration 2 Pure Core scope is verified and TAGGED slice-1-done at 0eac8fd.
+A guardrail correction briefly moved this local tag; it was restored non-force to the verified implementation
+iteration commit. Later c32fbd3 only updates this ledger's done/NEXT ACTION state, no product change.
 No slice 2 implementation until approved. If approved, start Slice 2 iteration 1 PLAN in CRITIC_LOG:
 first small subset = EF Core SQLite/SQLCipher schema/DPAPI key protection and schema tests; then
 outbox/device identity/bill number/local dues+till mirrors in subsequent small batches. Use live SQLCipher

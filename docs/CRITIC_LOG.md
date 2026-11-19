@@ -191,3 +191,6 @@ Attendance YES for numerical ATT-12/no payroll: full golden+night leave/absence 
 Quality YES: final dotnet test127/127, build 0/0, scan clean (389 files), hash all okay, mutation detected/restored. No UI/performance changes (N/A). No TODO/placeholders in sources. Core remains calculations + in-memory NSec verify, no SQLite/DB/network. PG18/mock claims harness limitations still apply (not GoTrue).
 
 Final open defects: 0 CRITICAL / 0 HIGH / 0 MEDIUM; F10/F11 PREEXISTING LOW only. Recorded open items are scope hand-offs, not hidden bugs. Slice1 CORE work planned in A+B+C complete with real live SQL parity; tag eligibility evaluated at RECORD against MASTER_PROMPT 4.1.
+
+Commit/tag guardrail correction: the final ledger table initially remained in_progress, so a small subsequent commit corrected it. A `git tag -f` was then used inadvertently; this violated the local guardrail and was immediately corrected by deleting that moved tag and recreating it with NO force at verified implementation commit 0eac8fd. Ledger record commit c32fbd3 contains no code. The final resume line states the ledger's relation to the tag, not an additional product iteration: tag 0eac8fd + subsequent ledger corrections.
+
