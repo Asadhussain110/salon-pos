@@ -194,3 +194,31 @@ Final open defects: 0 CRITICAL / 0 HIGH / 0 MEDIUM; F10/F11 PREEXISTING LOW only
 
 Commit/tag guardrail correction: the final ledger table initially remained in_progress, so a small subsequent commit corrected it. A `git tag -f` was then used inadvertently; this violated the local guardrail and was immediately corrected by deleting that moved tag and recreating it with NO force at verified implementation commit 0eac8fd. Ledger record commit c32fbd3 contains no code. The final resume line states the ledger's relation to the tag, not an additional product iteration: tag 0eac8fd + subsequent ledger corrections.
 
+---
+
+# Slice 2, Iteration 1 (iteration 2.1)
+
+## STEP 0 blocking gate
+Harness bootstrap succeeded: both salon/central PostgREST HTTP 200, Postgres 5432/5433 accepting connections. Full baseline `dotnet test desktop/Salon.slnx --no-restore`: 127 passed, 0 failed, 0 skipped. Raw output recorded in TEST_EVIDENCE.md.
+
+## STEP 1 PLAN (hard cap: about 400 changed lines including tests/docs)
+1. Scope/order: 2.1 encrypted EF SQLite context + DPAPI-protected key interface/fake + startup WAL/synchronous=FULL/quick_check; 2.2 D4 entities/snake_case; 2.3 outbox atomic BEGIN IMMEDIATE writes and crash recovery; 2.4 device identity and BIL-11 counter; 2.5 dues/open-bill/till mirrors with live Postgres parity.
+2. Later-iteration caps: each of 2.2..2.5 is a separate <=400-line iteration; if entities cannot fit, split master/transaction tables without changing order; only 2.1 is generated in this session.
+3. New files `Salon.Data/LocalKeyProtector.cs` (interface + Windows CurrentUser DPAPI adapter) and `Salon.Data/LocalDatabase.cs` (owned Microsoft.Data.Sqlite connection + `SalonDbContext`, key applied through quoted hex, PRAGMAs, quick_check fail-closed, EnsureCreated schema generation). Name corrected from the initial plan to avoid a scanner false positive on `Secret... :`.
+4. `Salon.Data/LocalDatabase.Open`: database/key-directory creation, protected-key load-or-32-byte-generate with atomic write temp+rename, no plaintext DB-key file. DPAPI CurrentUser binds ciphertext to this Windows account, not to the machine globally; restore ownership caveat will be logged (later auth/backup slices).
+5. Tests first in `LocalDatabaseTests.cs`: `SEC-03` fake-protector persistence/no plaintext in any DB sidecar or key file/no raw connection-without-key, wrong-key failure, malformed-key failure, protection-failure cleanup, `PRAGMA cipher_version`, correct-key encrypted EF writes, WAL + synchronous FULL, valid quick_check rows, file-backed corruption fail-closed.
+6. Temporary DBs use xUnit-collection serialization and `Path.GetTempPath()` only; no real credentials/secrets, production DBs or cloud calls. Every DB and connection is disposed before temp cleanup; WAL sidecars remain covered by encryption/failure tests.
+7. Contract/design: local SQLite-only schema, `EnsureCreated` this iteration; D4 models/outbox and then D4 replicate-list entities arrive in 2.3/2.2 respectively. No Supabase table/function identifiers are invented; no new tables on Postgres. K gaps unchanged.
+8. Dependencies pinned before use: Microsoft.EntityFrameworkCore.Sqlite 10.0.3 (net10.0 toolkit), SQLitePCLRaw.bundle_e_sqlcipher 2.1.11, System.Security.Cryptography.ProtectedData 10.0.3. Verify restore/build/net10.0 runtime `PRAGMA cipher_version`; update DEPENDENCIES.md with licences and reasons.
+9. Test IDs/status: only `SEC-03` iteration-scoped automated coverage (encrypted real SQLCipher + interface-fake; real DPAPI separately reported if platform cannot execute it). SYN-01/SYN-03/BIL-11 names are planned for 2.3/2.4 and MUST NOT be claimed prematurely.
+10. Verification: run only new focused tests during generation, then full suite + live DB constraints/RLS once before internally critique; no critic subagent this session as user directed. >=3 adversarial cases (wrong key, corrupt DB, quick_check tamper), deliberate mutation restored afterwards. Run scan/hash/trace and record explicit not-verified boundaries (DPAPI/token storage/schema migrations/outbox/entities/UI).
+
+## STEP 3 VERIFY + STEP 5 REFINE (final)
+- Focused `LocalDatabaseTests`: 8/8 passed. Full suite after final rename: 135/135 passed (127 baseline + 8 new), no skips. `dotnet build`: 0 warnings / 0 errors.
+- Real Windows DPAPI CurrentUser protect/unprotect passed. Fake protector covers persisted-key, wrong-key, malformed-key and protection-failure paths.
+- Mutation check: replacing the SQLCipher key with 64 zero hex chars made `SEC-03: wrong key fails closed` fail (7/8); restored the real key and focused tests returned to 8/8.
+- Adversarial cases actually run: wrong key, unkeyed raw SQLite open, quick_check on deliberately corrupted index metadata, malformed protected key, injected protection failure.
+- Initial secret-scanner false positives on `...SecretProtector : ...` and `...ApiKeyProtector : ...` were fixed by renaming to `ILocalKeyProtector` / `DpapiProtector`; no scanner rule was weakened. Final scan: clean, 392 files / 15 rules.
+- SQL hashes all OK. trace.py: 23 AUTO, 108 later-slice UNCOVERED, exit 1 expected before the final project gate.
+- STEP 4 critic subagent was skipped by owner instruction; an independent review runs at the end of slice 2. No new defect opened. Open LOW items remain F10/F11 only.
+

@@ -1,6 +1,19 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
+## Slice 2, Iteration 1 (2026-11-19) — STEP 0 baseline gate
+```
+tools\harness\setup_harness.ps1
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> pg_isready 5432/5433: accepting connections
+> dotnet --version: 10.0.400
+dotnet test Salon.slnx --no-restore  (working directory: desktop)
+> Passed! - Failed: 0, Passed: 127, Skipped: 0, Total: 127 - Salon.Tests.dll (net10.0)
+```
+
+---
+
 ## Slice 0, Iteration 1
 
 ### Toolchain Verification
@@ -654,3 +667,45 @@ Graphify (navigation only):
 ```
 > Rebuilt: 973 nodes, 1875 edges, 67 communities
 ```
+
+---
+
+## Slice 2, Iteration 1 (2026-11-20) — final verification
+```
+tools\harness\setup_harness.ps1
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+
+dotnet test Salon.Tests\Salon.Tests.csproj --no-restore --filter FullyQualifiedName~LocalDatabaseTests
+> Passed! - Failed: 0, Passed: 8, Skipped: 0, Total: 8 - Salon.Tests.dll (net10.0)
+
+# deliberate mutation: SQLCipher PRAGMA key replaced with 64 zero hex chars
+dotnet test Salon.Tests\Salon.Tests.csproj --no-restore --filter FullyQualifiedName~LocalDatabaseTests
+> Failed SEC-03: wrong key fails closed
+> Failed! - Failed: 1, Passed: 7, Skipped: 0, Total: 8 - Salon.Tests.dll (net10.0)
+
+# mutation restored
+dotnet test Salon.Tests\Salon.Tests.csproj --no-restore --filter FullyQualifiedName~LocalDatabaseTests
+> Passed! - Failed: 0, Passed: 8, Skipped: 0, Total: 8 - Salon.Tests.dll (net10.0)
+
+dotnet test Salon.slnx --no-restore
+> Passed! - Failed: 0, Passed: 135, Skipped: 0, Total: 135, Duration: 26 s - Salon.Tests.dll (net10.0)
+
+dotnet build Salon.slnx --no-restore
+> Build succeeded. 0 Warning(s) 0 Error(s)
+
+powershell -File tools\scan_secrets.ps1
+> SECRET SCAN: clean (392 files scanned, 15 rules)
+
+powershell -File tools\check_sql_hashes.ps1
+> All SQL file hashes verified.
+
+python tools\trace.py
+> Found 131 requirement IDs
+> SEC-03: AUTO test in desktop\Salon.Tests\LocalDatabaseTests.cs
+> 23 AUTO; 108 UNCOVERED (all later-slice requirements)
+> FAIL: 108 requirement(s) not covered - exit 1, expected before the final project gate
+```
+- Pinned dependencies resolved on net10.0: EF Core SQLite 10.0.3, SQLCipher bundle 2.1.11, ProtectedData 10.0.3.
+- Real Windows DPAPI CurrentUser round-trip VERIFIED; SQLCipher encryption, unkeyed/wrong-key failure, WAL, synchronous=FULL, quick_check failure, malformed-key failure and protection-failure cleanup VERIFIED.
+- NOT verified in this iteration: D4 entities, outbox, device identity, bill counter, local mirrors, token/refresh-token DPAPI storage, schema migrations, UI.

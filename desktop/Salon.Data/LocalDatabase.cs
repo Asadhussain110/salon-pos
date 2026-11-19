@@ -1,0 +1,146 @@
+using System.Security.Cryptography;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+
+namespace Salon.Data;
+
+public sealed class LocalDatabaseIntegrityException(IReadOnlyList<string> results, Exception? innerException = null)
+    : InvalidOperationException("Local database quick_check failed; do not open or write this database.", innerException)
+{
+    public IReadOnlyList<string> Results { get; } = results;
+}
+
+/// <summary>An owned, non-pooled SQLCipher connection. EnsureCreated creates the EF model when a database is new.</summary>
+public sealed class LocalDatabase : IDisposable
+{
+    private readonly SqliteConnection _connection;
+    public SqliteConnection Connection => _connection;
+
+    private LocalDatabase(SqliteConnection connection) => _connection = connection;
+
+    public static LocalDatabase Open(string databasePath, string protectedKeyPath, ILocalKeyProtector protector)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(protectedKeyPath);
+        ArgumentNullException.ThrowIfNull(protector);
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(databasePath))!);
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(protectedKeyPath))!);
+        var key = LoadOrCreateKey(protectedKeyPath, protector);
+        try
+        {
+            var csb = new SqliteConnectionStringBuilder
+            {
+                DataSource = databasePath,
+                Mode = SqliteOpenMode.ReadWriteCreate,
+                Cache = SqliteCacheMode.Private,
+                Pooling = false,
+            };
+            var connection = new SqliteConnection(csb.ToString());
+            try
+            {
+                connection.Open();
+                using var keyCommand = connection.CreateCommand();
+                // Hex is generated in-process, cannot inject SQL, and avoids plaintext in the connection string.
+                keyCommand.CommandText = $"PRAGMA key = \"x'{Convert.ToHexString(key)}'\";";
+                keyCommand.ExecuteNonQuery();
+                Scalar<string>(connection, "SELECT count(*) FROM sqlite_schema;");
+                var cipher = Scalar<string>(connection, "PRAGMA cipher_version;");
+                if (string.IsNullOrWhiteSpace(cipher)) throw new InvalidOperationException("SQLCipher is not active.");
+                var checks = QuickCheck(connection);
+                if (checks.Count == 0 || checks.Any(result => !string.Equals(result, "ok", StringComparison.OrdinalIgnoreCase)))
+                    throw new LocalDatabaseIntegrityException(checks);
+                if (!string.Equals(Scalar<string>(connection, "PRAGMA journal_mode = WAL;"), "wal", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("SQLite could not enable WAL.");
+                Execute(connection, "PRAGMA synchronous = FULL;");
+                if (Scalar<long>(connection, "PRAGMA synchronous;") != 2)
+                    throw new InvalidOperationException("SQLite could not enable synchronous=FULL.");
+                Execute(connection, "PRAGMA foreign_keys = ON;");
+                if (Scalar<long>(connection, "PRAGMA foreign_keys;") != 1)
+                    throw new InvalidOperationException("SQLite could not enable foreign keys.");
+                return new LocalDatabase(connection);
+            }
+            catch
+            {
+                connection.Dispose();
+                throw;
+            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
+    }
+
+    public DbContextOptions<TContext> CreateContextOptions<TContext>() where TContext : DbContext =>
+        new DbContextOptionsBuilder<TContext>().UseSqlite(_connection).Options;
+
+    private static byte[] LoadOrCreateKey(string path, ILocalKeyProtector protector)
+    {
+        if (File.Exists(path)) return ValidateKey(protector.Unprotect(File.ReadAllBytes(path)));
+        var random = RandomNumberGenerator.GetBytes(32);
+        string? temp = null;
+        try
+        {
+            var protectedKey = protector.Protect(random);
+            temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(protectedKey);
+                stream.Flush(true);
+            }
+            File.Move(temp, path);
+            temp = null;
+            return random;
+        }
+        catch
+        {
+            CryptographicOperations.ZeroMemory(random);
+            if (temp is not null) File.Delete(temp);
+            throw;
+        }
+    }
+
+    private static byte[] ValidateKey(byte[] key)
+    {
+        if (key.Length == 32) return key;
+        CryptographicOperations.ZeroMemory(key);
+        throw new InvalidOperationException("Local database key is missing or malformed.");
+    }
+
+    private static void Execute(SqliteConnection connection, string sql)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    private static IReadOnlyList<string> QuickCheck(SqliteConnection connection)
+    {
+        var checks = new List<string>();
+        try
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA quick_check;";
+            using var reader = command.ExecuteReader();
+            while (reader.Read()) checks.Add(reader.GetString(0));
+            return checks;
+        }
+        catch (SqliteException exception)
+        {
+            throw new LocalDatabaseIntegrityException(
+                [$"SQLite error {exception.SqliteErrorCode}: integrity check could not complete."], exception);
+        }
+    }
+
+    private static T Scalar<T>(SqliteConnection connection, string sql)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return (T?)Convert.ChangeType(command.ExecuteScalar(), typeof(T))
+            ?? throw new InvalidOperationException($"SQLite PRAGMA/query returned no value: {sql}");
+    }
+
+    public void Dispose() => _connection.Dispose();
+}
+
+public sealed class SalonDbContext(DbContextOptions<SalonDbContext> options) : DbContext(options);

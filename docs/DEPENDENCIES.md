@@ -8,7 +8,9 @@
 | NSec.Cryptography | 26.4.0 | MIT | Ed25519 signing for license tokens; .NET has no built-in Ed25519 (restore + runtime smoke verified, net10.0) | BouncyCastle (larger, older API) |
 | Velopack | 1.2.161 | MIT | Delta updates, free, D11 preference (restore + runtime smoke verified) | MSIX (requires Store/cert, no delta) |
 | Konscious.Security.Cryptography.Argon2 | 1.3.1 | MIT | Argon2id for backup encryption (D10) (restore + runtime smoke verified; NSec 26 also ships Argon2id - qualify usages) | PBKDF2-HMAC-SHA256 (weaker, fallback) |
-| SQLitePCLRaw.bundle_e_sqlcipher | Latest | MIT | SQLCipher for encrypted local DB | System.Data.SQLite (no SQLCipher) |
+| Microsoft.EntityFrameworkCore.Sqlite.Core | 10.0.3 | MIT | EF Core net10.0 provider, deliberately without the unencrypted SQLite bundle (restore verified) | Full Sqlite metapackage (conflicting native sqlite3 provider) |
+| SQLitePCLRaw.bundle_e_sqlcipher | 2.1.11 | MIT wrapper; bundled SQLCipher BSD-3-Clause | Actual SQLCipher database encryption for EF Core SQLite (restore + runtime `PRAGMA cipher_version` verified) | System.Data.SQLite (no SQLCipher); bundle_e_sqlite3 (not encrypted) |
+| System.Security.Cryptography.ProtectedData | 10.0.3 | MIT | Windows CurrentUser DPAPI for local DB keys/tokens behind an interface (restore verified; runtime proof recorded in TEST_EVIDENCE) | Plaintext key files or custom home-grown encryption (forbidden) |
 | CommunityToolkit.Mvvm | Latest | MIT | MVVM for ViewModels | Prism (heavier) |
 | Microsoft.Extensions.DependencyInjection | Latest | MIT | DI container | Autofac (heavier) |
 | Microsoft.Extensions.Logging | Latest | MIT | Structured logging | Serilog (additional dep) |
