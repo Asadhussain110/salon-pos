@@ -84,11 +84,11 @@
 | LIC-09 | Announcements and update notices delivered in the heartbeat; update channels stable/beta, rollout %, `min_required`. |  |  | pending |
 | LIC-10 | Device limit per plan; revoke a PC instantly from the portal. |  |  | pending |
 | SYN-01 | Local SQLite is written first; every business write and its outbox row commit in ONE transaction. |  |  | pending |
-| SYN-02 | Client-generated UUIDv7 ids; server-side idempotency; no duplicates after any crash/retry. |  |  | pending |
+| SYN-02 | Client-generated UUIDv7 ids; server-side idempotency; no duplicates after any crash/retry. | 2 | EntityRoundTripTests | Guid id round-trip only; UUIDv7 generator + server idempotency in slice 3 |
 | SYN-03 | Crash-safe: after kill/reboot all unsent rows are sent on startup. |  |  | pending |
 | SYN-04 | Ordered: parents before children (bills → items/payments/shares; purchases → items; till session → dependent records; device registered before its records). |  |  | pending |
 | SYN-05 | Failure classes and retry policy (D4); validation errors go to a visible dead-letter list; a bad row never blocks the queue. |  |  | pending |
-| SYN-06 | Pull master and transaction data incrementally (D4 cursors) so a new PC rebuilds from the server. |  |  | pending |
+| SYN-06 | Pull master and transaction data incrementally (D4 cursors) so a new PC rebuilds from the server. | 2 | EntityRoundTripTests | Schema parity prerequisite only; pull cursors in slice 3 |
 | SYN-07 | Clock drift measured and warned; `device_sync_status` updated. | 1 | LicenseStateMachineTests (threshold only) | Drift policy fragment only; HTTP/storage slice 3 |
 | SYN-08 | Multiple PCs per branch; no number collisions; sessions assigned by timestamp. |  |  | pending |
 | SYN-09 | Two PCs creating the same customer/product offline reconcile by phone/barcode (D4 id-remap). |  |  | pending |
@@ -122,7 +122,7 @@
 | ADM-18 | The portal never displays salon cash, sales, customers, inventory or services (static test, 1.4). |  |  | pending |
 | SEC-01 | No secret in any client, repo, log or build artefact (`tools/scan_secrets.sh`, gitleaks-style, also scans compiled output). |  |  | pending |
 | SEC-02 | Cross-salon isolation holds because projects are separate; additionally automated tests prove each role's allow/deny matrix (1.5) against real RLS. |  |  | pending |
-| SEC-03 | Local DB encrypted (SQLCipher); key protected by Windows DPAPI; tokens/refresh tokens protected with DPAPI. | 2 | LocalDatabaseTests | SQLCipher + DPAPI key verified; token storage later |
+| SEC-03 | Local DB encrypted (SQLCipher); key protected by Windows DPAPI; tokens/refresh tokens protected with DPAPI. | 2 | LocalDatabaseTests, EntityRoundTripTests | SQLCipher + DPAPI key + core entity round-trip verified; token storage later |
 | SEC-04 | Login throttling: PIN 5 wrong tries → 5 min lock (server rule and local rule); Supabase Auth rate limits relied on and tested. |  |  | pending |
 | SEC-05 | Inputs validated (phone, CNIC, money, lengths); parameterized queries only; output encoded (URL-encode `wa.me` text, escape HTML in receipts/portal, neutralize CSV formula injection in exports). | 1 | NormalizationTests (D8/URL only) | Phone/CNIC/wa.me complete; remaining checks screens/export slices |
 | SEC-06 | CNIC masked in UI; PIN hashes never logged; no personal data in telemetry/logs. |  |  | pending |

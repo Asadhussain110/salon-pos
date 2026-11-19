@@ -7,7 +7,7 @@
 |-------|------|--------|------------|--------------|
 | 0 | Foundation + Test Harness | done (tag slice-0-done) | 1 | 2026-11-18 |
 | 1 | Salon.Core (money, discounts, bill math, normalization, till math, attendance math, license state machine, denominations) | done (tag slice-1-done) | 2 | 2026-11-18 |
-| 2 | Salon.Data (EF Core SQLite/SQLCipher, entities, outbox, device identity, bill counter, local mirrors) | in_progress | 1 | 2026-11-20 |
+| 2 | Salon.Data (EF Core SQLite/SQLCipher, entities, outbox, device identity, bill counter, local mirrors) | in_progress | 2 | 2026-11-20 |
 | 3 | Salon.Sync (push, pull, cursors, failure classes, dead-letter, id remap, drift, status) | todo | 0 | - |
 | 4 | Edge Functions (activate, heartbeat, templates, create-staff-login, support-grant + token signing + migration 000) | todo | 0 | - |
 | 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | todo | 0 | - |
@@ -22,14 +22,14 @@
 | 14 | Hardening (E1-E8, perf, a11y, installer, docs) | todo | 0 | - |
 
 ## Iteration Counter
-- Total iterations used: 3
+- Total iterations used: 4
 - Budget: 100
 
-## Requirement Coverage (trace.py output, 2026-11-20, slice-2 iter-1 final)
+## Requirement Coverage (trace.py output, 2026-11-20, slice-2 iter-2 final)
 - Total REQ IDs: 131
-- Covered by automated test names/tags: 23 (slice-1 22 + SEC-03)
+- Covered by automated test names/tags: 25 (slice-1 22 + SEC-03 + SYN-02 + SYN-06)
 - Covered by manual test: 0
-- Uncovered: 108 (ALL later slices: persistence/screens/sync/functions/portal/mobile/hardening)
+- Uncovered: 106 (ALL later slices: persistence/screens/sync/functions/portal/mobile/hardening)
 - `trace.py` exits 1; EXPECTED before final project gate. Full output in TEST_EVIDENCE.md.
 
 ## Defect Counts by Severity (2026-11-20, see CRITIC_LOG.md)
@@ -40,15 +40,15 @@
 | MEDIUM | 0 | C6-C8 fixture/validation/claims documented + mutation validation |
 | LOW/MINOR | 2 (F10 trace format doc, F11 mobile test rename - slice 13) | 6 historical + C9 |
 
-## Last Verification Summary (2026-11-20, slice-2 iteration 1)
-- Step0 blocking gate: harness healthy (PostgREST 3000/3001 HTTP 200); baseline `dotnet test` 127/127.
-- Built SQLCipher local DB + EF Core context + DPAPI key interface/real adapter; atomic protected-key file; no plaintext key on disk; WAL, synchronous=FULL, quick_check fail-closed.
-- Focused `LocalDatabaseTests` 8/8; full live suite 135/135 (127 baseline + 8 new); build 0 errors/0 warnings.
-- Real Windows DPAPI CurrentUser protect/unprotect VERIFIED; fake protector covers factory paths.
-- Mutation: all-zero SQLCipher key made wrong-key test fail (7/8), restored code, focused 8/8 again.
-- scan_secrets clean 392 files/15 rules; check_sql_hashes all OK; trace 23 AUTO/108 later uncovered (exit 1 expected).
+## Last Verification Summary (2026-11-20, slice-2 iteration 2)
+- Step0 blocking gate: harness healthy (PostgREST 3000/3001 HTTP 200); baseline `dotnet test` 135/135.
+- Built 18 core D4 entities + EF Core `SalonDbContext` with snake_case mapping, composite keys, UTC timestamps, decimal money, Guid ids.
+- Focused `EntityRoundTripTests` 4/4; full live suite 139/139 (135 baseline + 4 new); build 0 errors/0 warnings.
+- Schema parity: every entity table and column name exactly matches `/sql/02`; forbidden tables have no entity.
+- Code + tests only: 277 added / 2 removed lines (mechanical entity iteration; ~800 cap).
+- scan_secrets clean 395 files/15 rules; check_sql_hashes all OK; trace 25 AUTO/106 later uncovered (exit 1 expected).
 - Critic subagent skipped by owner instruction; independent review runs at end of slice 2.
-- NOT verified: D4 entities, outbox, device identity, bill counter, local mirrors, token DPAPI, schema migrations, UI; later slice-2 iterations.
+- NOT verified: remaining 11 D4 entities, outbox, device identity, bill counter, local mirrors, UUIDv7 generator, server idempotency, pull cursors, token DPAPI, migrations, UI.
 
 
 ## Graphify (dev navigation tool - NEVER evidence)
@@ -56,15 +56,15 @@ Rebuild after code changes (no LLM needed):
 ```
 & "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
 ```
-Last rebuild: 1045 nodes, 2012 edges, 67 communities (2026-11-20). There is no `build`
+Last rebuild: 1108 nodes, 2156 edges, 68 communities (2026-11-20). There is no `build`
 subcommand - `update <path>` for code, `/graphify --update` (assistant) for docs.
 (graphify-out/ is gitignored; excluded from scan + hash gate; `python -m graphify --help` for all commands)
 
 ## NEXT ACTION
-Slice 2 iteration 2: entities.
-- Add D4 replicate-list entities to `Salon.Data` with snake_case mapping; do NOT replicate staff_pay, salary_payments, commission_rules, ledger, or audit_log.
-- Reuse `LocalDatabase`/`SalonDbContext`; tests first; keep the batch under about 400 changed lines.
-- SYN-01/SYN-03 outbox tests belong to iteration 2.3, not 2.2. F10/F11 remain open LOW later work.
+Slice 2 iteration 2b (2.2b): remaining entities.
+- Add the remaining 11 D4 replicate-list entities to `Salon.Data`: staff_private, staff_schedule, staff_leaves, receivable_payments, receivable_writeoffs, payable_payments, purchases, purchase_items, stock_movements, attendance_logs, staff_advances.
+- Keep the same snake_case/schema-parity/round-trip/forbidden-table test pattern; do NOT add outbox, device identity, bill counter or mirrors.
+- After 2.2b, proceed to slice 2 iteration 3 (2.3): outbox and single-transaction write path. F10/F11 remain open LOW later work.
 
 ## How to Resume (fresh session)
 1. Read /docs/PROGRESS.md (this file) - slice table + NEXT ACTION.

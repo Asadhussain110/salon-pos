@@ -222,3 +222,27 @@ Harness bootstrap succeeded: both salon/central PostgREST HTTP 200, Postgres 543
 - SQL hashes all OK. trace.py: 23 AUTO, 108 later-slice UNCOVERED, exit 1 expected before the final project gate.
 - STEP 4 critic subagent was skipped by owner instruction; an independent review runs at the end of slice 2. No new defect opened. Open LOW items remain F10/F11 only.
 
+---
+
+# Slice 2, Iteration 2 (iteration 2.2) — entities
+
+## STEP 1 PLAN (mechanical entity iteration; cap about 800 code+test lines, docs excluded)
+1. Scope: the 18 core transaction/master tables the user listed first — branches, staff, staff_branches, devices, app_state, salon_settings, customers, service_categories, services, packages, package_items, products, bills, bill_items, bill_payments, till_sessions, till_entries, expenses. Remaining D4 tables go to iteration 2.2b (staff_private, staff_schedule, staff_leaves, receivable_payments, receivable_writeoffs, payable_payments, purchases, purchase_items, stock_movements, attendance_logs, staff_advances).
+2. New file `Salon.Data/SalonDbContext.cs` (replace the empty placeholder): DbSet per core entity, snake_case table names, snake_case column mapping, composite keys for staff_branches/package_items, UTC `DateTimeOffset` timestamps, `decimal` money, `Guid` ids. No navigation collections; FKs stay scalar `Guid?` to keep this batch small.
+3. New file `Salon.Data/Entities/CoreEntities.cs`: one sealed record per core table, property names matching SQL columns in PascalCase, no invented identifiers. Types come from `/sql/02` (uuid→Guid, numeric→decimal, timestamptz→DateTimeOffset, date→DateOnly, jsonb→string, boolean→bool, int→int, smallint→short).
+4. Tests first in `Salon.Tests/EntityRoundTripTests.cs`: `SEC-03` all core entities persist/reload through the encrypted SQLCipher DB; `SYN-02` client-generated Guid ids round-trip unchanged (UUIDv7 generation itself is slice 3); `SYN-06` EF table/column names exactly match `/sql/02` create-table blocks (schema-parity prerequisite for pull, cursors later).
+5. Add a guard test proving forbidden tables have no entity: staff_pay, salary_payments, commission_rules, ledger_accounts, journal_entries, journal_lines, audit_log.
+6. Schema-parity test parses `/sql/02` create-table blocks and compares every EF table/column name; it fails on any missing or extra identifier. It reads the SQL file only; no live Postgres needed for this check.
+7. Round-trip test uses one `LocalDatabase` fixture, creates one valid instance of every core entity in FK order, saves once, reloads each by key, and asserts ids plus representative fields. No fake data in production paths; test-only fixtures.
+8. No outbox, device identity, bill counter, mirrors, migrations, UI, or sync logic in this iteration. `EnsureCreated` remains the local schema creator.
+9. Update REQUIREMENTS rows SYN-02/SYN-06 as scope-limited (entity persistence/schema parity only) and SEC-03 to include entity round-trip; do not claim full sync coverage.
+10. Verification: focused EntityRoundTripTests while generating, then full suite once, scan/hash/trace, graphify rebuild, commit `slice-2 iter-2: entities`, and stop with NEXT ACTION 2.2b for the remaining D4 tables.
+
+## STEP 3 VERIFY + STEP 5 REFINE (final)
+- Focused `EntityRoundTripTests`: 4/4 passed. Full live suite: 139/139 passed (135 baseline + 4 new), no skips. `dotnet build`: 0 warnings / 0 errors.
+- Schema parity: every EF table and column name exactly matches the parsed `/sql/02` create-table blocks; no invented identifiers.
+- Forbidden tables guard: staff_pay, salary_payments, commission_rules, ledger_accounts, journal_entries, journal_lines, audit_log have no entity.
+- Code + tests only: 277 added lines / 2 removed lines, inside the ~800 mechanical-entity cap.
+- scan_secrets clean 395 files/15 rules; check_sql_hashes all OK; trace 25 AUTO/106 later-slice UNCOVERED (exit 1 expected).
+- Critic subagent skipped by owner instruction; independent review runs at end of slice 2. No new defect opened. F10/F11 remain the only open LOW items.
+

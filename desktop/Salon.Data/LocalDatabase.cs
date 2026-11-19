@@ -142,5 +142,3 @@ public sealed class LocalDatabase : IDisposable
 
     public void Dispose() => _connection.Dispose();
 }
-
-public sealed class SalonDbContext(DbContextOptions<SalonDbContext> options) : DbContext(options);

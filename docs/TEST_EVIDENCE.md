@@ -1,6 +1,49 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
+## Slice 2, Iteration 2 (2026-11-20) — STEP 0 baseline gate
+```
+tools\harness\setup_harness.ps1
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+dotnet test Salon.slnx --no-restore  (working directory: desktop)
+> Passed! - Failed: 0, Passed: 135, Skipped: 0, Total: 135 - Salon.Tests.dll (net10.0)
+```
+
+## Slice 2, Iteration 2 (2026-11-20) — final verification
+```
+dotnet test Salon.Tests\Salon.Tests.csproj --no-restore --filter FullyQualifiedName~EntityRoundTripTests
+> Passed! - Failed: 0, Passed: 4, Skipped: 0, Total: 4 - Salon.Tests.dll (net10.0)
+
+dotnet test Salon.slnx --no-restore
+> Passed! - Failed: 0, Passed: 139, Skipped: 0, Total: 139 - Salon.Tests.dll (net10.0)
+
+dotnet build Salon.slnx --no-restore
+> Build succeeded. 0 Warning(s) 0 Error(s)
+
+powershell -File tools\scan_secrets.ps1
+> SECRET SCAN: clean (395 files scanned, 15 rules)
+
+powershell -File tools\check_sql_hashes.ps1
+> All SQL file hashes verified.
+
+python tools\trace.py
+> Found 131 requirement IDs
+> SEC-03: AUTO test in desktop\Salon.Tests\EntityRoundTripTests.cs
+> SYN-02: AUTO test in desktop\Salon.Tests\EntityRoundTripTests.cs
+> SYN-06: AUTO test in desktop\Salon.Tests\EntityRoundTripTests.cs
+> 25 AUTO; 106 UNCOVERED (all later-slice requirements)
+> FAIL: 106 requirement(s) not covered - exit 1, expected before the final project gate
+```
+
+### Scope notes
+- Code + tests only: 277 added lines / 2 removed lines (mechanical entity iteration; cap ~800).
+- 18 core entities round-trip through the encrypted SQLCipher DB; table and column names exactly match `/sql/02`; forbidden tables have no entity.
+- Remaining D4 entities for 2.2b: staff_private, staff_schedule, staff_leaves, receivable_payments, receivable_writeoffs, payable_payments, purchases, purchase_items, stock_movements, attendance_logs, staff_advances.
+- NOT verified in this iteration: outbox, device identity, bill counter, local mirrors, UUIDv7 generator, server idempotency, pull cursors, token DPAPI storage, migrations, UI.
+
+---
+
 ## Slice 2, Iteration 1 (2026-11-19) — STEP 0 baseline gate
 ```
 tools\harness\setup_harness.ps1
