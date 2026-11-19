@@ -6,7 +6,7 @@
 | Slice | Name | Status | Iterations | Last Updated |
 |-------|------|--------|------------|--------------|
 | 0 | Foundation + Test Harness | done (tag slice-0-done) | 1 | 2026-11-18 |
-| 1 | Salon.Core (money, discounts, bill math, normalization, till math, attendance math, license state machine, denominations) | in_progress iter 2 | 2 | 2026-11-18 |
+| 1 | Salon.Core (money, discounts, bill math, normalization, till math, attendance math, license state machine, denominations) | done (tag slice-1-done) | 2 | 2026-11-18 |
 | 2 | Salon.Data (EF Core SQLite/SQLCipher, entities, outbox, device identity, bill counter, local mirrors) | todo | 0 | - |
 | 3 | Salon.Sync (push, pull, cursors, failure classes, dead-letter, id remap, drift, status) | todo | 0 | - |
 | 4 | Edge Functions (activate, heartbeat, templates, create-staff-login, support-grant + token signing + migration 000) | todo | 0 | - |
@@ -64,7 +64,7 @@ subcommand - `update <path>` for code, `/graphify --update` (assistant) for docs
 (graphify-out/ is gitignored; excluded from scan + hash gate; `python -m graphify --help` for all commands)
 
 ## NEXT ACTION
-STOP: Slice 1 iteration 2 Pure Core scope is verified and ready for its iteration commit/tag.
+STOP: Slice 1 iteration 2 Pure Core scope is verified and TAGGED slice-1-done at 0eac8fd.
 No slice 2 implementation until approved. If approved, start Slice 2 iteration 1 PLAN in CRITIC_LOG:
 first small subset = EF Core SQLite/SQLCipher schema/DPAPI key protection and schema tests; then
 outbox/device identity/bill number/local dues+till mirrors in subsequent small batches. Use live SQLCipher
