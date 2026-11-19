@@ -47,7 +47,7 @@ Expected:                   8,300   [FIXED F-D iter-1: was 7,850 which omitted b
 ## E5: Attendance Golden Data
 
 ### Week Schedule (Helper Sana)
-- Weekday 0 (Sun): OFF
+- Weekday 0 (Sun): 22:00-06:00 next day, grace 10min (night shift)
 - Weekday 1 (Mon): 10:00-19:00, grace 10min
 - Weekday 2 (Tue): 10:00-19:00, grace 10min
 - Weekday 3 (Wed): 10:00-19:00, grace 10min
@@ -55,35 +55,46 @@ Expected:                   8,300   [FIXED F-D iter-1: was 7,850 which omitted b
 - Weekday 5 (Fri): OFF
 - Weekday 6 (Sat): 11:00-19:00, grace 10min
 
+The concrete E5 week is 2026-11-02 through 2026-11-08 (Mon..Sun, Asia/Karachi).
+Karachi is UTC+05:00 year-round. This extends the old draft E5, which omitted the
+required leave and night-shift rows and said Days present=3 despite four completed
+daytime rows. Wednesday is now a recorded leave; Thursday is a no-punch absent day.
+All figures below are hand-calculated; rpt_attendance on 02 is the authority.
+
 ### Punches (Karachi Time)
-| Date | Day | In | Out | Method | Notes |
-|------|-----|-----|-----|--------|-------|
-| Mon | 1 | 10:05 | 19:15 | pin | late_minutes 5; is_late FALSE (5 not > grace 10) [FIXED F19]; OT 15min |
-| Tue | 2 | 10:25 | 19:00 | pin | late_minutes 15; is_late TRUE (15 > 10) |
-| Wed | 3 | (no punch) | (no punch) | - | ABSENT |
-| Thu | 4 | 09:55 | 18:50 | pin | late_minutes 0 (floor of negative); on time; OT 0 (early out) |
-| Fri | 5 | OFF | OFF | - | Off day |
-| Sat | 6 | 11:10 | 19:30 | pin | late_minutes 10; is_late FALSE (10 not > grace 10) [FIXED F19]; OT 30min |
-| Sun | 0 | OFF | OFF | - | Off day |
+| Work Date | Day | In | Out | Method | Notes |
+|-----------|-----|-----|-----|--------|-------|
+| Mon 2026-11-02 | 1 | 10:05 | 19:15 | pin | late_minutes 5; is_late FALSE (5 not > grace 10); OT 15min; 9.17h |
+| Tue 2026-11-03 | 2 | 10:25 | 19:00 | pin | late_minutes 25; is_late TRUE (25 > grace 10, NOT 15); OT 0; 8.58h |
+| Wed 2026-11-04 | 3 | (no punch) | (no punch) | leave | LEAVE, not absent |
+| Thu 2026-11-05 | 4 | (no punch) | (no punch) | - | ABSENT |
+| Fri 2026-11-06 | 5 | OFF | OFF | - | Off day |
+| Sat 2026-11-07 | 6 | 11:10 | 19:30 | pin | late_minutes 10; is_late FALSE; OT 30min; 8.33h |
+| Sun 2026-11-08 | 0 | 22:15 | Mon 06:30 | pin | work date remains Sun; late 15/is_late TRUE; OT 30min; 8.25h |
 
 ### Expected Report (rpt_attendance)
 Columns mirror rpt_attendance exactly: late_minutes = greatest(0, floor((check_in - expected)/60));
-is_late = late_minutes > grace_minutes; overtime_minutes = greatest(0, floor((check_out - expected_departure)/60));
-hours_worked = round((check_out - check_in)/3600, 2). SQL 02 rpt_attendance is the final authority.
+is_late = floor((check_in - expected)/60) > grace_minutes (negative raw minute is NOT clamped first);
+overtime = greatest(0, floor((check_out - expected_departure)/60)); hours = round(seconds/3600,2).
+The SQL uses the first check-in of a work date and only that in-row's paired check-out.
 | Work Date | Status | Check-in | Check-out | Late Min | Is Late | OT Min | Hours |
 |-----------|--------|----------|-----------|----------|---------|--------|-------|
 | Mon | present | 10:05 | 19:15 | 5 | false | 15 | 9.17 |
-| Tue | present | 10:25 | 19:00 | 15 | true | 0 | 8.58 |
-| Wed | absent | - | - | - | - | - | 0 |
-| Thu | present | 09:55 | 18:50 | 0 | false | 0 | 8.92 |
-| Fri | off | - | - | - | - | - | 0 |
+| Tue | present | 10:25 | 19:00 | 25 | true | 0 | 8.58 |
+| Wed | leave | - | - | null | null | null | null |
+| Thu | absent | - | - | null | null | null | null |
+| Fri | off | - | - | null | null | null | null |
 | Sat | present | 11:10 | 19:30 | 10 | false | 30 | 8.33 |
-| Sun | off | - | - | - | - | - | 0 |
+| Sun | present | 22:15 | Mon 06:30 | 15 | true | 30 | 8.25 |
 
-### Summary (month)
-- Days present: 3
+### Summary (week)
+- Complete daytime rows plus night-shift row: 4
 - Days absent: 1
-- Days leave: 0
-- Times late (is_late): 1   [FIXED F19: was 3; SQL flags only Tue (15 > 10)]
-- Late minutes total (sum where is_late): 15   [FIXED F19: was 30]
-- Overtime minutes total: 45
+- Days leave: 1
+- Times late (is_late): 2 (Tuesday, Sunday)
+- Late minutes total (sum where is_late): 40 (Tuesday 25 + Sunday 15)
+- Overtime minutes total: 75
+
+The old draft's Thursday 09:55-18:50 row is kept as an ADDITIONAL on-time/early-exit
+unit golden outside E5: late 0, is_late false, OT 0, hours 8.92. A further `in`/`out`
+pair on the same work date is recorded but does not replace SQL's first-pair report row.

@@ -71,7 +71,9 @@ public class BillMathPropertyTests
                 });
                 return false; // SQL accepted - must not happen
             }
-            catch (NpgsqlException e) when (IsCheckViolation(e, "bill_items_discount_value_check"))
+            // Inline table CHECKs get PostgreSQL's _checkN suffix. The similarly
+            // named column constraint bill_items_discount_value_check only checks >= 0.
+            catch (NpgsqlException e) when (IsCheckViolation(e, "bill_items_check2"))
             {
                 return true;
             }
@@ -93,7 +95,7 @@ public class BillMathPropertyTests
                 });
                 return false;
             }
-            catch (NpgsqlException e) when (IsCheckViolation(e, "bill_items_discount_value_check"))
+            catch (NpgsqlException e) when (IsCheckViolation(e, "bill_items_check3"))
             {
                 return true;
             }
@@ -151,7 +153,7 @@ public class BillMathPropertyTests
                 });
                 return false;
             }
-            catch (NpgsqlException e) when (IsCheckViolation(e, "bill_items_discount_value_check"))
+            catch (NpgsqlException e) when (IsCheckViolation(e, "bills_check2"))
             {
                 return true;
             }

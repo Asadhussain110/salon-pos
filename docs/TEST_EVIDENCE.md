@@ -456,3 +456,201 @@ powershell -File tools\check_sql_hashes.ps1
 powershell -File tools\scan_secrets.ps1
 > SECRET SCAN: clean (374 files scanned, 15 rules)   scan=0
 ```
+
+## Slice 1, Iteration 2 (2026-11-18) - Blocking post-REFINE gate
+
+### Harness setup and health (real commands, before new code)
+```
+& tools\harness\setup_harness.ps1
+> central schema already loaded - skipping 01
+> salon schema already loaded - skipping 02 and seed
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+
+psql -U postgres -h localhost -p 5432 -d central -At -c "select 'central OK: ' || current_database();"
+> central OK: central
+psql -U postgres -h localhost -p 5433 -d salon -At -c "select 'salon OK: ' || current_database();"
+> salon OK: salon
+(Invoke-WebRequest http://127.0.0.1:3000/).StatusCode
+> 200
+(Invoke-WebRequest http://127.0.0.1:3001/).StatusCode
+> 200
+
+Both Postgres 18.4 instances were already accepting connections; the idempotent script did
+not need pg_ctl. No listener was refused and no pg_ctl error occurred in this session.
+```
+
+### Full desktop dotnet test, slice 1 iter 2, post-REFINE: initial failure
+```
+[xUnit.net 00:00:03.36]     BIL-04: SQL rejects item percent discounts over 100 [FAIL]
+[xUnit.net 00:00:03.40]     BIL-04/D5: SQL rejects a wrong line_total (rounding mismatch) [FAIL]
+[xUnit.net 00:00:03.85]     BIL-04: SQL rejects a bill discount above subtotal [FAIL]
+  Failed BIL-04: SQL rejects item percent discounts over 100 [10 ms]
+  Error Message:
+   FsCheck.Xunit.PropertyFailedException :
+Falsifiable, after 1 test (0 shrinks) (9384170865199566112,15603803853199100765).
+Last step was invoked with size of 3 and seed of (3506688364751385116,17320856981389817293):
+Original:
+<null>
+909.44M
+25417.6M
+
+---- Npgsql.PostgresException : 23514: new row for relation "bill_items" violates check constraint "bill_items_check2"
+
+DETAIL: Detail redacted as it may contain sensitive data. Specify 'Include Error Detail' in the connection string to include this information.
+
+  Failed BIL-04/D5: SQL rejects a wrong line_total (rounding mismatch) [7 ms]
+  Error Message:
+   FsCheck.Xunit.PropertyFailedException :
+Falsifiable, after 1 test (0 shrinks) (16577509383984221927,5435896734946888857).
+Last step was invoked with size of 3 and seed of (1343597974370066461,2550085311088176363):
+Original:
+<null>
+struct (551.62M, 16176.52M, Percent, 94.58M)
+
+---- Npgsql.PostgresException : 23514: new row for relation "bill_items" violates check constraint "bill_items_check3"
+
+DETAIL: Detail redacted as it may contain sensitive data. Specify 'Include Error Detail' in the connection string to include this information.
+
+  Failed BIL-04: SQL rejects a bill discount above subtotal [3 ms]
+  Error Message:
+   FsCheck.Xunit.PropertyFailedException :
+Falsifiable, after 1 test (0 shrinks) (14699925564349296027,12494160505815705395).
+Last step was invoked with size of 3 and seed of (13232797384551836172,16231792150133289121):
+Original:
+<null>
+599.69M
+88111.96M
+
+---- Npgsql.PostgresException : 23514: new row for relation "bills" violates check constraint "bills_check2"
+
+DETAIL: Detail redacted as it may contain sensitive data. Specify 'Include Error Detail' in the connection string to include this information.
+
+Failed!  - Failed:     3, Passed:    50, Skipped:     0, Total:    53, Duration: 2 s - Salon.Tests.dll (net10.0)
+```
+The SQL rejected all three invalid inputs as intended. The defects are the expected constraint
+names in the *assertions*, not incorrectly stored rows or money maths. Inline table constraints
+have PostgreSQL's `_checkN` names; `bill_items_discount_value_check` is instead the distinct
+`discount_value >= 0` constraint. A false earlier pass requires no behavioral weakening: FsCheck
+stops at the first actual assertion mismatch, so sample output alone proves only that it stopped
+there. Corrected only the wrong expected names (F20; see CRITIC_LOG.md), preserving the
+`23514 + exact constraint` assertion. No product code or test input/generator was changed.
+
+Live catalog proof:
+```
+select conrelid::regclass, conname, pg_get_constraintdef(oid)
+from pg_constraint where contype='c' and conrelid in ('public.bills','public.bill_items');
+> bill_items | bill_items_check2 | CHECK (((discount_type <> 'percent') OR (discount_value <= 100)))
+> bill_items | bill_items_check3 | CHECK ((line_total = round(((quantity * unit_price) - discount_amount), 2)))
+> bills      | bills_check2      | CHECK ((discount_amount <= subtotal))
+```
+
+### Full desktop dotnet test, slice 1 iter 2, post-REFINE: green baseline
+```
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    53, Skipped:     0, Total:    53, Duration: 3 s - Salon.Tests.dll (net10.0)
+```
+Blocking carry-over **"not verified: SQL CHECK parity post-REFINE" is resolved** by this run.
+
+### GENERATE/VERIFY gate details: normalization, attendance, license
+The full `dotnet test` was first green at 112/112; the independent critic's temporary
+external probe then found real defects. Refinement added regression cases and, at the final
+full gate, 127/127 tests pass. Key intermediate failures stayed blocking and were fixed:
+- D2 heartbeat had been interpreted using the last heartbeat (+14 extension); now uses the
+  signed token's valid_until, +14/+30day deadlines. This was caught by C1 and is fixed.
+- Clock rollback had allowed other writes; both checkout and new writes now block.
+- Omitted LIC-02 fields and timestamps having 100ns precision are rejected (SQL microseconds).
+- Attendance hours no longer depends on an expected departure schedule; sparse schedule and
+  no-departure row have actual SQL parity tests. Different test fixtures were corrected (actual
+  Sana staffId mapped into local Report; only real joined_on adjusted inside rollback).
+- `set role authenticated` session state plus empty request.jwt.claims='' broke audit triggers.
+  TestDb now serializes shared DB cases, disables pooling, and resets claims to JSON '{}'.
+  Use role ONLY before rpt_attendance after superuser fixture setup. No test is skipped.
+- Scan false-positive was merely a C# exception class declaration, not a credential; changed
+  class layout, no scanner rules weakened. Final scan clean (389 files, 15 rules).
+
+### Shadow Critic findings + re-critique after REFINE
+See CRITIC_LOG.md F21..F29. Fresh-context agent reproduced C1-C4 with temporary tests outside
+workspace. Its title C1 incorrectly reset reference based on heartbeat; D2 explicitly anchors
+read_only/lock to token valid_until, which is now exact and tested both ordinary and 1us after
+boundaries. Re-critic final test result: 74 focused +17 targeted +127 complete passes;
+0 reproduced CRITICAL or HIGH after fixes. Test-the-tester mutation check:
+```
+# intentional temporary code: isLate=false
+> Failed 2, Passed 0 / 2:
+# golden E5 expects true at ATT-08/ATT-12 -> actual false
+# SQL E5 parity expects false -> actual true
+# RESTORED source: isLate = signed > schedule.GraceMinutes
+```
+
+### Final complete gates (real output)
+```
+dotnet test (desktop; live salon DB @5433)
+> Passed! - Failed: 0, Passed: 127, Skipped: 0, Total: 127, Duration: 23 s   test=0
+
+dotnet build --no-restore (desktop)
+> Build succeeded.    0 Warning(s)    0 Error(s)
+
+& tools\scan_secrets.ps1
+> SECRET SCAN: clean (389 files scanned, 15 rules)   scan=0
+
+& tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.   hash=0
+```
+
+### Slice 1 iteration 2 traceability summary
+tools/trace.py finds 22 requirements with AUTO names/tags and 109 UNCOVERED requirements.
+All 109 belong to LATER slices (UI, persistence, sync, functions, portal, mobile, hardening).
+The tool therefore exits 1 at this stage, which remains expected until the entire slice-14 gates.
+Current AUTO requirements include BIL-07/STF-01/SEC-05 (normalization); ATT-03/08/09/11/12
+and REP-08 (attendance); LIC-02/03/05/06 (licensing) plus iteration-1 money/till coverage.
+REP-08 here is report arithmetic and a manager-authenticated SQL call, not report-screen RLS/UI
+or role matrix proof. BIL-12 here is only the wa.me URL-building SHARE-building fragment, not
+template substitution, bill_shares persistence, extension, or WhatsApp/network operation.
+
+### Requirement verbatim integrity and adversarial focused runs
+```
+Independent description round-trip check (all 131 master register rows)
+> Verbatim description mismatches: 0
+
+dotnet test --filter FullyQualifiedName~NormalizationTests
+> Passed! - Failed: 0, Passed: 20, Skipped: 0, Total: 20   test=0
+
+dotnet test --filter FullyQualifiedName~LicenseStateMachineTests
+> Passed! - Failed: 0, Passed: 44, Skipped: 0, Total: 44   test=0
+
+dotnet test --filter FullyQualifiedName~AttendanceMathTests|FullyQualifiedName~AttendanceSqlParityTests
+> Passed! - Failed: 0, Passed: 10, Skipped: 0, Total: 10   test=0
+
+tools/trace.py (complete output examined)
+> Found 131 requirement IDs
+> 22 AUTO; 109 UNCOVERED (list consists entirely of requirements with pending later-slice work).
+> FAIL: 109 requirement(s) not covered by any test - exit 1, expected during slice 1, not a claim of whole-project coverage.
+```
+
+### Final session summary before commit
+- Real rpt_attendance parity is VERIFIED on salon@5433 for Golden2026-11-02..08 (Mon,Tue/Wed leave,Thu absent,Frioff,Sat,Sun night->Mon); consecutive duplicate-'in' missing checkout; sparse schedule (null time fields but hours); arrival without expected departure (valid late butOTnull). All fields/timestamps compared explicitly without skipped DB tests.
+- D2/LIC-03/05/06 is VERIFIED as a pure Core policy, not WPF/hardclock/device activation proof.
+- DB harness remains Postgres18.4+PostgREST mock claims (NOT real GoTrue), so no production-auth parity is claimed.
+- Mobile/admin/functions/WPF UI not rerun this iteration. No real server deployment, private-key signing service, Google,WhatsApp, OTP, backup/drawer hardware or production credentials were touched.
+- Iteration final aggregate changed scope exceeds ~800 lines once docs and full adversarial test fixture output included; next sessions must smaller batches. Slice1 code/data already atomic tested as committed with this session, no partial code follow-ups intentionally deferred except those listed in scope of slice2+.
+
+Graphify (navigation only):
+```
+> Rebuilt: 973 nodes, 1875 edges, 67 communities
+```
