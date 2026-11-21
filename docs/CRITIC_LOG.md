@@ -589,3 +589,47 @@ Unlike remediation A/B (service unavailable, self-critique fallback), the fresh-
 - **New target:** the `slice-2 remediation C: real local foreign keys and deferred pull transactions` commit created at the end of THIS session (deterministically: `git log -1 --grep "slice-2 remediation C"`). It is the first commit that contains every slice-2 fix (F37-F42, F44-F46 closed) plus the ADR-004 pull contract slice 3 must follow.
 - **Why move at all:** `b29b493` still contains the F41 defect class (no local FKs, tautological F31 test). A slice tag should identify the commit that passed final review; leaving it at `b29b493` would keep "tagged slice-2-done" meaning "the commit before the last two defects were fixed".
 - **Conditions (all must hold before the single permitted move):** (1) an independent re-check of the whole slice by a DIFFERENT model (not this session's STEP 4 critic, which is the same model) against master prompt 3 and 4.1 passes with no new CRITICAL/HIGH; (2) 0 open CRITICAL and 0 open HIGH at the target commit; (3) the full suite is green at that commit. Then move the tag exactly ONCE (`git tag -f slice-2-done <target>` or delete + recreate at the target) and NEVER again. If any condition fails, fix first and re-target the new final commit with the same rule.
+
+---
+
+# Independent re-check, slice 2 (2026-11-22)
+
+**Reviewer stance:** independent re-check in a fresh context, findings only; **nothing was fixed** (no product code, test, SQL or doc claim altered). The remediation-C report, the earlier "Independent review 2" and the PROGRESS defect counts were treated as claims to falsify, not as input.
+**Commit under check:** `2ba4fd8` = HEAD = `slice-2 remediation C: real local foreign keys and deferred pull transactions`. Tag still `b29b493`; **no tag was moved.**
+**Environment:** local harness healthy (Postgres 5433; PostgREST 3000/3001 HTTP 200); PowerShell 5.1; .NET 10.
+**Method:** 17 purpose-built temporary probes (SQLite + live `till_expected`/`rpt_attendance` harness), written in `desktop/Salon.Tests/RecheckProbes.cs`, run against HEAD, then **deleted**. Result: **16 passed, 1 failed** (the one failure is R8-1). After deletion: build 0 warnings / 0 errors, product suite **177/177**, `scan_secrets` clean (415 files), SQL hashes OK, `trace.py` 32 AUTO / 99 later-slice uncovered (exit 1 expected). Raw output in TEST_EVIDENCE.md.
+
+## Verdict per item
+
+| Item | Behaviour re-checked for real | Verdict |
+|------|-------------------------------|---------|
+| F37 same-PC | Opening 5000 + cash bill 500 − cash salary 1000: server `till_expected` **4500.00**, local mirror **4500**, `IsEstimate=true`; a marker recorded for a *different* session (999) is excluded. Open-session variant: server **4750** = local **4750**, a marker before `opened_at` excluded, one after included. | **PASS** |
+| F37 other-PC | Cash commission paid on another PC (server 4000, local 5000): divergence is exactly `net_paid` (1000), always flagged `IsEstimate=true`, and `salary_payments` is absent from `OutboxTables.Replicated` (structural, D4). | **PASS** (documented, pinned divergence - not parity) |
+| F38 | `PurchaseItem` payload keeps `unit_cost:"250.50"` (and `line_total`, `quantity`, `purchase_id`, `created_by`), including the payload actually stored in `outbox` through `LocalWriteSession`; `synced_at` still stripped; `BillItem` still strips `unit_cost`/`commission_*`. `/sql/02:790` re-read: `unit_cost numeric(12,2) not null` with no default. | **PASS** |
+| F40 missing key | Existing DB + deleted key: `LocalDatabaseKeyMissingException` ("key missing, restore from backup"), **no** replacement key and no `*.tmp`, DB preserved, restoring the original key reopens with `quick_check=ok`. | **PASS** |
+| F40 wrong key (second clause of the original finding) | Overwriting the key with a different valid 32-byte key still surfaces `SQLite Error 26: 'file is not a database'`; the message never mentions the key and there is no dedicated exception. This is the exact incident shape F40 described. See **R8-1**. | **FAIL** |
+| F41 | Fresh DB: **75** physical FK rows across the 29 replicated tables, **0** on local-only tables; `ON DELETE CASCADE` physically removes `staff_branches`/`staff_schedule` when the staff row goes; `NO ACTION` blocks deleting a device a customer references (SQLite 19). Mid-pull: a `bill_payments` child applied before its `bills` parent, mirror answers mid-pull, commit succeeds; after commit the same orphan is rejected immediately (**deferral does not leak**). Unresolved `receivable_payments` orphan: commit fails 19, table stays empty, same insert rejected outside a pull. The ADR-004 receipt case self-heals to **-75**. | **PASS** |
+| F42 | Unversioned shipped-shape legacy DB (tables stripped to no-FK, `schema_version` + `local_cash_payments` dropped, `package_items` deleted) opens twice at **version 3**, keeps branch/device/customer sentinels and their relationships, heals the missing table empty, leaves no `legacy_v3_*`. Legacy orphan upgrade fails deterministically with the restore message, and removing only the orphan lets the same file upgrade (no partial version). An unknown legacy column aborts naming the column. `version=99` fails closed as "newer than supported". | **PASS** |
+
+## New adversarial probes (as required, 3)
+
+| Probe | Attack | Result |
+|-------|--------|--------|
+| Outbox | `LocalWriteSession.Add(entity, "branches", "update", ...)` for a row that does not exist, then `Commit()` | **PASS (fail-closed)**: commit throws, **no** outbox row and no branch row persist - a phantom update can never be pushed. |
+| Bill counter | `BillNumberCounter.Next()` while a `BeginPullTransaction()` is open (the composition slice 3 could trip over) | **PASS (fail-closed)**: throws, `bill_counter` stays empty (no number burned), then the first legitimate call returns `D1-000001`. |
+| FK + outbox | Stage a `bill_items` row whose `bill_id` does not exist with its outbox row | **PASS**: `SaveChanges` fails with SQLite 19 and **both** rows roll back - the new FKs also protect the queue write path. |
+| Extra (F31 arithmetic) | Receipt applied before its customer mid-pull; customer arrives; commit | **PASS**: mid-pull mirror returns the known customer only; after commit the new customer's due is **-75**, matching ADR-004. |
+
+## New finding
+
+| ID | Severity | File:Line | What is wrong | REQ / K / D | How to reproduce | Evidence |
+|----|----------|-----------|---------------|-------------|------------------|----------|
+| R8-1 (F40 partial) | MEDIUM | `desktop/Salon.Data/LocalDatabase.cs:131-156` (`LoadOrCreateKey`/`ValidateKey`) + `:46-50` | F40 had two clauses: never regenerate a key over an existing DB, and "a mismatch needs its own error type". Only the first was implemented. If the protected key **exists but does not open the DB** (restored the wrong backup, key file replaced by AV/OneDrive/housekeeping), `ValidateKey` accepts any 32-byte key and the failure surfaces later as a raw `SqliteException` `SQLite Error 26: 'file is not a database'` - indistinguishable from corruption, no recovery instruction, and the leading "fix" (delete the DB) is destructive. The log currently records F40 as CLOSED, which overstates this. | SEC-03; F40; checklist 3.2 "key DPAPI-protected, never plain text on disk" (storage is fine; diagnosis is not). | Create a DB, overwrite `.key` with `protect(random32)`, call `LocalDatabase.Open`; require the message to name the key. | `R8_F40_KeyMismatch_ReportsActionableError` at `2ba4fd8`: `Assert.Contains("key", message)` failed; `String: "SQLite Error 26: 'file is not a database'"`, `Not found: "key"` (`RecheckProbes.cs:242`, deleted after the run). |
+
+**No new CRITICAL or HIGH finding.** R8-1 is a MEDIUM diagnosability gap in an already-accepted recovery area; it does not lose or corrupt money/data by itself and does not change the F37/F38/F41/F42 behaviours. Suggested (not implemented, per "report only"): a `LocalDatabaseKeyMismatchException` raised when a key-protected open fails its first schema read, carrying the same restore-from-backup instruction.
+
+## Overall
+
+The five re-checked behaviours reproduce at HEAD: **F37 PASS, F38 PASS, F40 missing-key PASS, F41 PASS, F42 PASS**; 3/3 new adversarial probes fail closed correctly. The only defect found is R8-1 (F40's mismatch clause), MEDIUM. Consequently the F43 gate condition "no new CRITICAL/HIGH" is met and the full suite is green (177/177), but the CRITIC_LOG/PROGRESS claim "F40 CLOSED" should be read as **F40 closed for the missing-key path only** until R8-1 is dispositioned. Per the instruction for this re-check, **no fix and no tag move** were made; the owner decides whether R8-1 blocks the single permitted `slice-2-done` move or is carried as a MEDIUM backlog item.
+
+**Not verified by this re-check:** real multi-PC slice-3 pull worker adherence to ADR-004, real DPAPI on a second Windows account/machine, backup/restore of the key pair (slice 11), and any UI path.

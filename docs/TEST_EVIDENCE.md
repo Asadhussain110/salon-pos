@@ -1350,3 +1350,40 @@ dotnet build .\desktop\Salon.slnx --no-restore
 git diff --numstat -- desktop   (final, code+tests only)
 > 653 added, 37 removed + LocalPullTransaction.cs (new, 51 lines)
 ```
+
+---
+
+## Independent re-check, slice 2 (2026-11-22)
+
+Commit under check: `2ba4fd8` (HEAD, `slice-2 remediation C`). Harness up: PostgREST 3000/3001 HTTP 200. Reviewer wrote 17 temporary probes in `desktop/Salon.Tests/RecheckProbes.cs`, ran them, then deleted the file (product suite unchanged at 177).
+
+```
+dotnet test desktop/Salon.slnx --filter "FullyQualifiedName~RecheckProbes"
+> Failed R8_F40 wrong key: recovery message names the key problem [1 s]
+>   Assert.Contains() Failure: Sub-string not found
+>   String:    "SQLite Error 26: 'file is not a database'"
+>   Not found: "key"
+>   at Salon.Tests.RecheckProbes.R8_F40_KeyMismatch_ReportsActionableError() ... RecheckProbes.cs:line 242
+> Total tests: 17
+>   Passed: 16
+>   Failed: 1
+```
+
+All other probes passed, including: F37 same-PC (server 4500.00 = local 4500, IsEstimate), F37 other-PC (server 4000 vs local 5000, exactly net_paid, IsEstimate), F37 open session (server 4750 = local 4750, pre-open marker excluded), F38 (`unit_cost:"250.50"` retained end-to-end, bill_items still strips it), F40 missing key (typed exception, no replacement key, backup key reopens), F41 (75 physical FKs, cascade and NO ACTION honoured, mid-pull child-before-parent commit, unresolved orphan rejected, deferral not leaked, receipt self-heal -75), F42 (unversioned legacy upgrade v3, idempotent, missing table healed, orphan/extra-column/future-version fail-closed), and the three new adversarial probes (outbox update-of-missing-row queues nothing; counter inside a pull fails closed burning no number; FK-violating bill_item rolls back its queue row).
+
+Probe oracle correction (not a product defect): the first F38 run failed on my own regex expecting `numeric(10,2)`; `/sql/02:790` is `numeric(12,2)`. Corrected, re-ran, passed.
+
+```
+dotnet test desktop/Salon.slnx --no-build --filter "FullyQualifiedName~FIN05_|...|FullyQualifiedName~SYN06_OldSchema"
+> Total tests: 12, Passed: 12   (product tests behind F37/F38/F40/F41/F42)
+
+Remove-Item desktop/Salon.Tests/RecheckProbes.cs
+dotnet build desktop/Salon.slnx --no-restore
+> Build succeeded. 0 Warning(s) 0 Error(s)
+dotnet test desktop/Salon.slnx --no-build
+> Passed! - Failed: 0, Passed: 177, Skipped: 0, Total: 177
+tools\scan_secrets.ps1   > SECRET SCAN: clean (415 files scanned, 15 rules)
+tools\check_sql_hashes.ps1 > All SQL file hashes verified.
+tools\trace.py           > Found 131 requirement IDs; 32 AUTO / 99 later-slice UNCOVERED; exit 1 (expected)
+```
+
