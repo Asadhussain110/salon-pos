@@ -1170,3 +1170,183 @@ Final conclusions: F39/F40/F44/F45/F46 closed; F41/F43 deliberately remain for r
 > [graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
 > Code graph updated. (Known pre-existing parser warning: mobile/linux/runner/my_application.h)
 ```
+
+## Slice 2, Iteration 7 (remediation C, 2026-11-21) — STEP 0 baseline gate
+```
+$PSVersionTable.PSVersion.ToString()
+> 5.1.26100.9818
+
+git log -1 --format="%H %s"
+> 2a13bd40fd6c3f3b177437bc93d9d55cca0dd737 slice-2 remediation B: key recovery, bill ordering, outbox policies
+
+git rev-parse refs/tags/slice-2-done
+> b29b4934ef3ba9ec5ccfffc5dc9b5a9825530637
+
+& .\tools\harness\setup_harness.ps1
+> central schema already loaded - skipping 01
+> salon schema already loaded - skipping 02 and seed
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 173, Skipped: 0, Total: 173, Duration: 26 s - Salon.Tests.dll (net10.0)
+```
+Baseline is green at the expected 173 tests. The pre-existing `opencode.json` modification remains uncommitted and excluded. No tag will move in this session.
+
+## Slice 2, Iteration 7 (remediation C, 2026-11-22) — STEP 2/3, tests-first RED before any product change
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~SYN06_ForeignKeys_MatchSql02|FullyQualifiedName~SEC03_ForeignKeys_RejectOrphanChildInsert"
+> Failed SEC-03/F41: PRAGMA foreign_keys=ON rejects an orphan child insert
+>   Assert.Throws() Failure: No exception was thrown
+>   Expected: typeof(Microsoft.Data.Sqlite.SqliteException)
+> Failed SYN-06/F41: local model and SQLite schema declare exactly the /sql/02 foreign keys
+>   Assert.Equal() Failure: HashSets differ
+>   Expected: [Tuple ("staff_branches", "staff_id", "staff", "cascade"), ... 75 tuples]
+>   Actual:   []
+> Failed!  - Failed: 2, Passed: 0, Skipped: 0, Total: 2 - Salon.Tests.dll (net10.0)
+> Exit code: 1
+```
+RED reproduces F41 exactly: the model declares ZERO foreign keys (Actual: []) and an orphan
+bill_payments insert is silently accepted (no exception). The /sql/02 parser enumerates 75
+in-scope references (107 total minus those with an unreplicated principal or child).
+
+## Slice 2, Iteration 7 (remediation C, 2026-11-22) — STEP 3 generation and verification
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~SYN06_ForeignKeys_MatchSql02|FullyQualifiedName~SEC03_ForeignKeys_RejectOrphanChildInsert"
+> Passed!  - Failed: 0, Passed: 2, Skipped: 0, Total: 2, Duration: 1 s - Salon.Tests.dll (net10.0)
+# After adding the 75 FKs to SalonDbContext: model, physical pragma_foreign_key_list and /sql/02 agree
+# exactly, and the orphan insert now fails with SQLite error 19 (FOREIGN KEY constraint failed).
+
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~LocalDataSchemaTests|FullyQualifiedName~LocalMirrorParityTests|FullyQualifiedName~RemainingEntityTests|FullyQualifiedName~EntityRoundTripTests|FullyQualifiedName~OutboxTests|FullyQualifiedName~DeviceAndBillNumberTests|FullyQualifiedName~LocalDatabaseTests"
+> Passed!  - Failed: 0, Passed: 50, Skipped: 0, Total: 50, Duration: 5 s - Salon.Tests.dll (net10.0)
+# Covers: legacy no-FK DB upgrades to v3 with branch/device/customer sentinels preserved and
+# idempotent reopen; legacy orphan aborts the upgrade fail-closed (deterministic, message names the
+# recovery path); F31 mid-pull orphan via a real deferred transaction (mirror answers mid-pull,
+# parent-arrival self-heal commits, unresolved orphan cannot commit and is rejected outright
+# outside a pull); remaining-entity round-trip with real parent rows.
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 177, Skipped: 0, Total: 177, Duration: 22 s - Salon.Tests.dll (net10.0)
+# 173 baseline + 5 new (FK parity, orphan rejection, legacy-orphan rejection, 2 F31 rewrites) - 1 replaced tautology.
+```
+
+### Mutation check (deliberately remove bills.customer_id FK, then restore)
+```
+# Remove: entity.HasOne<Customer>().WithMany().HasForeignKey(row => row.CustomerId)...
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~SYN06_ForeignKeys_MatchSql02"
+> Failed SYN-06/F41: local model and SQLite schema declare exactly the /sql/02 foreign keys
+>   Assert.Equal() Failure: HashSets differ
+> Failed!  - Failed: 1, Passed: 0, Skipped: 0, Total: 1 - Salon.Tests.dll (net10.0)
+> Exit code 1
+# Exact line restored:
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~SYN06_ForeignKeys_MatchSql02"
+> Passed!  - Failed: 0, Passed: 1, Skipped: 0, Total: 1, Duration: 1 s - Salon.Tests.dll (net10.0)
+```
+
+### Adversarial probes (temporary, deleted afterwards)
+```
+# 1. ON DELETE CASCADE physically honored (staff -> staff_private/staff_schedule/staff_branches):
+#    first attempt FAILED because the probe interpolated the Guid as a lowercase literal, which
+#    matched 0 rows (EF binds Guid text differently) - a slice-3 lesson recorded in ADR-004 §4:
+#    raw SQL against EF-stored Guids MUST use typed parameters.
+#    With a typed parameter (delete from staff where id = @id; Assert.Equal(1, ExecuteNonQuery())):
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~CascadeProbeTests"
+> Passed!  - Failed: 0, Passed: 1, Skipped: 0, Total: 1 - Salon.Tests.dll (net10.0)
+# Staff row deleted (1 row affected); all three cascade dependents removed; probe file deleted.
+
+# 2. Unresolved mid-pull orphan (crash/parent-never-arrives class): FIN14_DuesMirror_UnresolvedOrphan_CannotCommit
+#    proves commit fails with FK 19, nothing persists after rollback, and the same insert is rejected
+#    immediately outside a pull transaction.
+
+# 3. Legacy corrupt DB (orphan accumulated in a pre-FK local DB): SYN06_OldSchema_Upgrade_RejectsLegacyOrphans
+#    proves the v3 upgrade rolls back, fails identically on reopen, and the message directs to
+#    backup restore/repair instead of silently importing the orphan.
+```
+
+## Slice 2, Iteration 7 (remediation C, 2026-11-22) — final gates
+```
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 177, Skipped: 0, Total: 177, Duration: 24 s - Salon.Tests.dll (net10.0)
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded.
+>     0 Warning(s)
+>     0 Error(s)
+> Time Elapsed 00:00:11.01
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (415 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+> Found 131 requirement IDs
+> 32 AUTO (unchanged set: SEC-03/SYN-06 now include the FK-parity and upgrade tests)
+> FAIL: 99 requirement(s) not covered by any test
+> Exit code 1 (expected before final project gate; all 99 are later-slice REQ IDs)
+
+git diff --stat -- desktop   (code+tests only, docs excluded)
+> 9 files changed, 630 insertions(+), 36 deletions(-)  + LocalPullTransaction.cs (new, 51 lines)
+```
+Cap note: ~681 code+test lines vs the ~400 remediation-C cap (recorded in CRITIC_LOG): the 75
+verbatim /sql/02 FK declarations (~147 mechanical lines) and the legacy-DB test machinery are
+irreducible for F41+F42+F31 in one coherent change; all scope items are complete and green rather
+than handed off half-done. No SQL/MASTER_PROMPT/global.json/Directory.Build.props edit; no new
+dependency; `opencode.json` stays uncommitted; no tag moved.
+
+## Slice 2, Iteration 7 (remediation C, 2026-11-22) — STEP 4 independent critique + STEP 5 REFINE + final gates
+```
+# Fresh-context subagent critique RETURNED this time (ses_e00831a12ffefO0IaKTKNnhtR3), unlike
+# remediation A/B where the service failed. It independently reproduced 177/177, re-enumerated
+# the 107 sql/02 REFERENCES by hand and by its own PowerShell parse (75 in-scope, matching),
+# verified sql hashes/secrets/no-dependency/TFM-lock, and ran three of its own probe tests
+# (deleted afterwards). Verdict: NO CRITICAL or HIGH defects; 1 MEDIUM + 5 LOW findings.
+
+# REFINE fixes applied (see CRITIC_LOG for all seven dispositions):
+#   R7-1 MEDIUM: legacy simulation now drops `bills`, so the "missing table healed empty" F42
+#               claim is pinned by the test instead of assumed.
+#   R7-2 LOW:    LocalDatabase.Open now re-verifies PRAGMA foreign_keys AFTER LocalSchema.Upgrade.
+#   R7-4 LOW:    CanonicalDdl scratch database is now Pooling=False (truly throwaway).
+#   R7-5 LOW:    a legacy column unknown to the model aborts the upgrade with a diagnostic
+#               instead of being silently discarded by the copy.
+#   R7-6 LOW:    the FK-parity regex now matches schema-qualified parents explicitly and pins
+#               the total parse count (107), so no reference can silently vanish.
+
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~LocalDataSchemaTests|FullyQualifiedName~EntityRoundTripTests"
+> Passed!  - Failed: 0, Passed: 8, Skipped: 0, Total: 8, Duration: 5 s - Salon.Tests.dll (net10.0)
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 177, Skipped: 0, Total: 177, Duration: 41 s - Salon.Tests.dll (net10.0)
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded.
+>     0 Warning(s)
+>     0 Error(s)
+> Time Elapsed 00:00:19.78
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (415 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+> Found 131 requirement IDs
+> 32 AUTO; FAIL: 99 requirement(s) not covered by any test
+> Exit code 1 (expected before final project gate; same later-slice set as remediation B)
+
+git diff --numstat -- desktop   (final, code+tests only)
+> 653 added, 37 removed + LocalPullTransaction.cs (new, 51 lines)
+```

@@ -22,7 +22,7 @@ public static class LocalMirrors
         LocalDatabase database, string? search = null, bool onlyWithDues = true)
     {
         ArgumentNullException.ThrowIfNull(database);
-        using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
+        using var context = database.CreateMirrorContext();
 
         var bills = context.Bills.AsNoTracking()
             .Select(row => new { row.Id, row.CustomerId, row.Status, row.TaxAmount, row.DiscountAmount, row.CreatedAt })
@@ -71,7 +71,7 @@ public static class LocalMirrors
     public static IReadOnlyList<CustomerOpenBill> CustomerOpenBills(LocalDatabase database, Guid customerId)
     {
         ArgumentNullException.ThrowIfNull(database);
-        using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
+        using var context = database.CreateMirrorContext();
 
         var bills = context.Bills.AsNoTracking()
             .Where(row => row.CustomerId == customerId && row.Status == "completed")
@@ -108,7 +108,7 @@ public static class LocalMirrors
     public static TillExpectedResult TillExpected(LocalDatabase database, Guid tillSessionId)
     {
         ArgumentNullException.ThrowIfNull(database);
-        using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
+        using var context = database.CreateMirrorContext();
         var session = context.TillSessions.AsNoTracking().SingleOrDefault(row => row.Id == tillSessionId)
             ?? throw new InvalidOperationException("Till session not found in the local mirror.");
         var end = session.ClosedAt ?? DateTimeOffset.MaxValue;
@@ -179,7 +179,7 @@ public static class LocalMirrors
     {
         ArgumentNullException.ThrowIfNull(database);
         if (to < from) throw new ArgumentException("Report end cannot precede start.", nameof(to));
-        using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
+        using var context = database.CreateMirrorContext();
         var staff = context.Staff.AsNoTracking().SingleOrDefault(row => row.Id == staffId)
             ?? throw new InvalidOperationException("Staff member not found in the local mirror.");
         if (!staff.IsActive) return Array.Empty<AttendanceDay>();

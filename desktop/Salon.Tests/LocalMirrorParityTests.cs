@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Salon.Core;
@@ -128,8 +129,52 @@ public sealed class LocalMirrorParityTests : IDisposable
         });
     }
 
-    [Fact(DisplayName = "FIN-14: mid-pull orphan receipt/writeoff does not crash the dues mirror")]
-    public void FIN14_DuesMirror_OrphanReceipts_DoNotCrash()
+    [Fact(DisplayName = "FIN-14/F31: mid-pull orphan receipt does not crash the mirror and self-heals when the parent arrives")]
+    public void FIN14_DuesMirror_MidPullOrphan_DeferredTransaction_SelfHeals()
+    {
+        using var db = Open();
+        var branch = Guid.NewGuid();
+        var device = Guid.NewGuid();
+        var owner = Guid.NewGuid();
+        var known = Guid.NewGuid();
+        var lateCustomer = Guid.NewGuid();
+        var t = new DateTimeOffset(2026, 11, 10, 4, 0, 0, TimeSpan.Zero);
+        SeedLocalBase(db, branch, device, owner, known, Guid.NewGuid(), Guid.NewGuid());
+
+        using (var pull = db.BeginPullTransaction())
+        {
+            // ADR-004: the receivable_payments cursor delivered a receipt whose customers row has
+            // not been applied yet. Outside a pull transaction this insert is rejected immediately
+            // by FK 19 (proven below); defer_foreign_keys allows it TEMPORARILY inside the one
+            // pull transaction so per-table cursor order cannot deadlock the pull.
+            Exec(db, pull.Transaction, """
+                insert into receivable_payments (id,customer_id,bill_id,branch_id,device_id,method,amount,reference,note,created_at,created_by,synced_at)
+                values (@id,@customer,null,@branch,@device,'cash',75.00,null,null,@at,@by,@at)
+                """,
+                ("@id", Guid.NewGuid()), ("@customer", lateCustomer), ("@branch", branch), ("@device", device),
+                ("@at", t), ("@by", owner));
+            // The mirror runs MID-PULL and must not crash; the orphan is invisible until its
+            // customer row arrives (the mirror skips rows whose customer is not yet present).
+            var rows = LocalMirrors.CustomerDues(db, onlyWithDues: false);
+            Assert.Equal(3, rows.Count);
+            Assert.All(rows, row => Assert.Equal(0m, row.Dues));
+            // The customers cursor catches up inside the SAME transaction; the constraint resolves.
+            Exec(db, pull.Transaction, """
+                insert into customers (id,phone,full_name,email,birthday,notes,credit_allowed,credit_limit,is_active,device_id,created_by,created_at,updated_at)
+                values (@id,'03219999999','Late Arrival',null,null,null,false,null,true,null,null,@at,@at)
+                """,
+                ("@id", lateCustomer), ("@at", t));
+            pull.Commit();
+        }
+
+        // After commit the self-healed balance is visible: the late customer nets -75.
+        var after = LocalMirrors.CustomerDues(db, onlyWithDues: false);
+        Assert.Equal(4, after.Count);
+        Assert.Equal(-75m, after.Single(row => row.CustomerId == lateCustomer).Dues);
+    }
+
+    [Fact(DisplayName = "FIN-14/F31: an unresolved mid-pull orphan cannot commit and is rejected outright outside a pull")]
+    public void FIN14_DuesMirror_UnresolvedOrphan_CannotCommit()
     {
         using var db = Open();
         var branch = Guid.NewGuid();
@@ -139,21 +184,36 @@ public sealed class LocalMirrorParityTests : IDisposable
         var missing = Guid.NewGuid();
         var t = new DateTimeOffset(2026, 11, 10, 4, 0, 0, TimeSpan.Zero);
         SeedLocalBase(db, branch, device, owner, known, Guid.NewGuid(), Guid.NewGuid());
-        using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+        string orphanSql = """
+            insert into receivable_payments (id,customer_id,bill_id,branch_id,device_id,method,amount,reference,note,created_at,created_by,synced_at)
+            values (@id,@customer,null,@branch,@device,'cash',75.00,null,null,@at,@by,@at)
+            """;
+        var orphanArgs = new (string Name, object? Value)[]
         {
-            // Receipts/writeoffs whose customer row has not been pulled yet: local FK enforcement is
-            // OFF for these because EnsureCreated created FKs; use a raw insert with FKs deferred off
-            // to simulate the mid-pull state (the sync worker writes rows in table-cursor order).
-            context.Database.ExecuteSqlRaw("PRAGMA foreign_keys = OFF;");
-            AddLocalReceivable(context, missing, null, branch, device, "cash", 75m, t, owner);
-            AddLocalWriteoff(context, missing, null, branch, device, 25m, t, owner);
-            context.SaveChanges();
-            context.Database.ExecuteSqlRaw("PRAGMA foreign_keys = ON;");
-        }
+            ("@id", Guid.NewGuid()), ("@customer", missing), ("@branch", branch), ("@device", device),
+            ("@at", t), ("@by", owner),
+        };
 
-        var rows = LocalMirrors.CustomerDues(db, onlyWithDues: false);
-        Assert.Equal(3, rows.Count);
-        Assert.All(rows, row => Assert.Equal(0m, row.Dues));
+        using (var pull = db.BeginPullTransaction())
+        {
+            Exec(db, pull.Transaction, orphanSql, orphanArgs);
+            // The mirror still answers mid-pull without crashing (F31 behavior kept).
+            var rows = LocalMirrors.CustomerDues(db, onlyWithDues: false);
+            Assert.Equal(3, rows.Count);
+            Assert.All(rows, row => Assert.Equal(0m, row.Dues));
+            // The parent never arrived: commit fails closed on the deferred constraint.
+            var error = Assert.Throws<SqliteException>(pull.Commit);
+            Assert.Equal(19, error.SqliteErrorCode);
+        }
+        // The failed pull left nothing behind.
+        Assert.Equal(0L, Scalar(db, "select count(*) from receivable_payments;"));
+
+        // And outside a deferred pull transaction the SAME insert is rejected immediately - the
+        // F31 simulation now exercises a real constraint, not a PRAGMA no-op tautology.
+        var immediate = Assert.Throws<SqliteException>(() => Exec(db, null, orphanSql, orphanArgs));
+        Assert.Equal(19, immediate.SqliteErrorCode);
+        Assert.Contains("FOREIGN KEY constraint failed", immediate.Message, StringComparison.Ordinal);
+        Assert.Equal(0L, Scalar(db, "select count(*) from receivable_payments;"));
     }
 
     [Fact(DisplayName = "FIN-05: local expected till cash matches till_expected with voids, non-cash and out-of-window rows")]
@@ -469,6 +529,24 @@ public sealed class LocalMirrorParityTests : IDisposable
     }
 
     private static DateTimeOffset Now => new(2026, 11, 21, 10, 0, 0, TimeSpan.Zero);
+
+    private static void Exec(LocalDatabase db, SqliteTransaction? transaction, string sql,
+        params (string Name, object? Value)[] args)
+    {
+        using var command = db.Connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = sql;
+        foreach (var (name, value) in args)
+            command.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        command.ExecuteNonQuery();
+    }
+
+    private static long Scalar(LocalDatabase db, string sql)
+    {
+        using var command = db.Connection.CreateCommand();
+        command.CommandText = sql;
+        return Convert.ToInt64(command.ExecuteScalar());
+    }
 
     private static void Authenticate(NpgsqlConnection conn, NpgsqlTransaction tx)
     {

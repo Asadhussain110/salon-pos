@@ -130,6 +130,77 @@ public sealed class EntityRoundTripTests : IDisposable
         Assert.All(forbidden, table => Assert.DoesNotContain(table, tables));
     }
 
+    [Fact(DisplayName = "SYN-06/F41: local model and SQLite schema declare exactly the /sql/02 foreign keys")]
+    public void SYN06_ForeignKeys_MatchSql02()
+    {
+        using var db = Open();
+        using var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
+        context.Database.EnsureCreated();
+
+        // Expected set: every /sql/02 REFERENCES whose child AND parent are both in the 29-table
+        // replicate list. References whose principal is not replicated (auth.users, suppliers,
+        // ledger_accounts) or that live on non-replicated tables are out of local scope by D4.
+        // The pattern matches schema-qualified parents (auth.users, public.staff) explicitly so
+        // out-of-scope references are EXCLUDED by the filter, never skipped by non-match.
+        var sql = File.ReadAllText(FindSql02());
+        var expected = new HashSet<(string Child, string Column, string Parent, string OnDelete)>();
+        var parsedReferences = 0;
+        foreach (Match table in Regex.Matches(sql, @"create\s+table\s+public\.(\w+)\s*\((.*?)\);",
+                     RegexOptions.Singleline | RegexOptions.IgnoreCase))
+        {
+            var child = table.Groups[1].Value;
+            foreach (Match column in Regex.Matches(table.Groups[2].Value,
+                         @"^\s*(\w+)\s+[^,]*?references\s+(?:(\w+)\.)?(\w+)\s*\((\w+)\)(?:\s+on\s+delete\s+(cascade|set\s+null|restrict|no\s+action))?",
+                         RegexOptions.Multiline | RegexOptions.IgnoreCase))
+            {
+                parsedReferences++;
+                var onDelete = column.Groups[5].Value.Replace(" ", "", StringComparison.Ordinal).ToLowerInvariant();
+                if (OutboxTables.Replicated.Contains(child) &&
+                    OutboxTables.Replicated.Contains(column.Groups[3].Value))
+                    expected.Add((child, column.Groups[1].Value, column.Groups[3].Value,
+                        onDelete.Length == 0 ? "noaction" : onDelete));
+            }
+        }
+        // /sql/02 declares exactly 107 REFERENCES; a schema qualifier or line wrap that the
+        // pattern missed would shrink this count and fail here instead of silently vanishing.
+        Assert.Equal(107, parsedReferences);
+        // Of those, 75 have both sides replicated (F41 enumeration).
+        Assert.Equal(75, expected.Count);
+
+        // The EF model declares exactly those relationships with matching delete behaviour.
+        var model = context.Model.GetEntityTypes()
+            .Where(entity => OutboxTables.Replicated.Contains(entity.GetTableName()!))
+            .SelectMany(entity => entity.GetForeignKeys())
+            .Select(fk => (
+                Child: fk.DeclaringEntityType.GetTableName()!,
+                Column: string.Join(",", fk.Properties.Select(property => property.GetColumnName())),
+                Parent: fk.PrincipalEntityType.GetTableName()!,
+                OnDelete: fk.DeleteBehavior switch
+                {
+                    DeleteBehavior.Cascade => "cascade",
+                    DeleteBehavior.SetNull => "setnull",
+                    DeleteBehavior.NoAction => "noaction",
+                    _ => fk.DeleteBehavior.ToString().ToLowerInvariant(),
+                }))
+            .ToHashSet();
+        Assert.Equal(expected, model);
+
+        // The physical SQLite schema enforces them - pragma_foreign_key_list rows, not metadata claims.
+        var physical = new HashSet<(string, string, string, string)>();
+        using (var command = db.Connection.CreateCommand())
+        {
+            foreach (var child in OutboxTables.Replicated)
+            {
+                command.CommandText = $"PRAGMA foreign_key_list({child});";
+                using var reader = command.ExecuteReader();
+                while (reader.Read())
+                    physical.Add((child, reader.GetString(3), reader.GetString(2),
+                        reader.GetString(6).Replace(" ", "", StringComparison.Ordinal).ToLowerInvariant()));
+            }
+        }
+        Assert.Equal(expected, physical);
+    }
+
     private static void SeedCoreEntities(SalonDbContext context)
     {
         var now = DateTimeOffset.UtcNow;

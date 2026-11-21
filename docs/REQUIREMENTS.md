@@ -88,7 +88,7 @@
 | SYN-03 | Crash-safe: after kill/reboot all unsent rows are sent on startup. | 2 | OutboxTests | startup inflight→pending recovery preserves attempts/backoff (F45 decision); actual push after reboot in slice 3 |
 | SYN-04 | Ordered: parents before children (bills → items/payments/shares; purchases → items; till session → dependent records; device registered before its records). |  |  | pending |
 | SYN-05 | Failure classes and retry policy (D4); validation errors go to a visible dead-letter list; a bad row never blocks the queue. |  |  | pending |
-| SYN-06 | Pull master and transaction data incrementally (D4 cursors) so a new PC rebuilds from the server. | 2 | EntityRoundTripTests | Schema parity prerequisite only; pull cursors in slice 3 |
+| SYN-06 | Pull master and transaction data incrementally (D4 cursors) so a new PC rebuilds from the server. | 2 | EntityRoundTripTests | Schema parity incl. real /sql/02 FK parity (75 in-scope, model+physical) and legacy-DB v3 upgrade without data loss (ADR-004); pull cursors + deferred pull transaction consumer in slice 3 |
 | SYN-07 | Clock drift measured and warned; `device_sync_status` updated. | 1 | LicenseStateMachineTests (threshold only) | Drift policy fragment only; HTTP/storage slice 3 |
 | SYN-08 | Multiple PCs per branch; no number collisions; sessions assigned by timestamp. | 1 | DeviceAndBillNumberTests, LocalMirrorParityTests | Per-prefix counters + `[opened_at, closed_at)` session window parity proven; real multi-PC sync later |
 | SYN-09 | Two PCs creating the same customer/product offline reconcile by phone/barcode (D4 id-remap). |  |  | pending |

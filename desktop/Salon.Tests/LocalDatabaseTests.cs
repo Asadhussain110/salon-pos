@@ -159,6 +159,24 @@ public sealed class LocalDatabaseTests : IDisposable
         Assert.Equal(1L, Scalar(db, "PRAGMA foreign_keys;"));
     }
 
+    [Fact(DisplayName = "SEC-03/F41: PRAGMA foreign_keys=ON rejects an orphan child insert")]
+    public void SEC03_ForeignKeys_RejectOrphanChildInsert()
+    {
+        using var db = Open();
+        // bill_payments.bill_id references bills (sql/02 line 672); no bills row exists.
+        using var command = db.Connection.CreateCommand();
+        command.CommandText = """
+            insert into bill_payments (id,bill_id,branch_id,device_id,method,amount,created_at,created_by,synced_at)
+            values ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002',
+                    '30000000-0000-0000-0000-000000000003','40000000-0000-0000-0000-000000000004',
+                    'cash',100.00,'2026-11-21 10:00:00+00:00',null,'2026-11-21 10:00:00+00:00');
+            """;
+        var error = Assert.Throws<SqliteException>(() => command.ExecuteNonQuery());
+        Assert.Equal(19, error.SqliteErrorCode);
+        Assert.Contains("FOREIGN KEY constraint failed", error.Message, StringComparison.Ordinal);
+        Assert.Equal(0L, Scalar(db, "select count(*) from bill_payments;"));
+    }
+
     [Fact(DisplayName = "SEC-03: startup quick_check fails closed on index corruption")]
     public void SEC03_Startup_Quick_Check_Fails_Closed_On_Index_Corruption()
     {

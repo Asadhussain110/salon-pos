@@ -69,13 +69,24 @@ public sealed class RemainingEntityTests : IDisposable
         var purchaseId = Guid.NewGuid();
         var expenseId = Guid.NewGuid();
 
+        // Principals first: with the /sql/02 foreign keys now real in the local schema, every
+        // seeded child must reference rows that exist (suppliers/ledger stay FK-free locally
+        // because those principals are never replicated).
         context.AddRange(
+            new Staff(staffId, null, "Sana Ali", "helper", null, null, new DateOnly(2026, 1, 1), null, true, now, now),
+            new Branch(branchId, "Main Branch", null, null, true, now, now),
+            new Device(deviceId, branchId, "Front desk PC", "D1", "windows", true, false, now, now),
+            new Customer(customerId, "03211234567", "Sana", null, null, null, false, null, true, deviceId, staffId, now, now),
+            new Bill(billId, "D1-000001", branchId, deviceId, customerId, "Sana", "03211234567",
+                300m, "none", 0m, 0m, 0m, 300m, "completed", null, null, null, null, now, staffId, now),
+            new Product(productId, null, "Shampoo", null, 300m, true, 0m, true, now, now),
+            new Purchase(purchaseId, branchId, deviceId, Guid.NewGuid(), "INV-1", 900m, null, now, staffId, now),
+            new Expense(expenseId, branchId, deviceId, "5600", "Tea", 100m, "paid", "cash", null, null, now, staffId, now),
             new StaffPrivate(staffId, "4210112345671", "$2a$12$hash", 1, null, "Lahore", "03001234567", now),
             new StaffSchedule(staffId, 1, false, new TimeOnly(9, 30), new TimeOnly(18, 0), 10, now),
             new StaffLeave(Guid.NewGuid(), staffId, new DateOnly(2026, 11, 20), "sick", "fever", staffId, now),
             new ReceivablePayment(Guid.NewGuid(), customerId, billId, branchId, deviceId, "cash", 200m, null, "part payment", now, staffId, now),
             new ReceivableWriteoff(Guid.NewGuid(), customerId, billId, branchId, deviceId, 50m, "uncollectable", now, staffId, now),
-            new Purchase(purchaseId, branchId, deviceId, Guid.NewGuid(), "INV-1", 900m, null, now, staffId, now),
             new PurchaseItem(Guid.NewGuid(), purchaseId, branchId, deviceId, productId, "Shampoo", "stock", 3m, 300m, 900m, now, staffId, now),
             new PayablePayment(Guid.NewGuid(), expenseId, null, branchId, deviceId, 100m, "bank_transfer", "TX-1", null, now, staffId, now),
             new StockMovement(Guid.NewGuid(), branchId, deviceId, productId, 3m, "purchase", "purchase", purchaseId, null, now, staffId, now),

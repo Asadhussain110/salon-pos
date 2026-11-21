@@ -6,10 +6,11 @@ namespace Salon.Data;
 /// <summary>Versioned local SQLite schema. EnsureCreated bootstraps version 1 only; every later change is an ordered step.</summary>
 public static class LocalSchema
 {
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
     private static readonly IReadOnlyList<Action<SqliteConnection, SqliteTransaction>> UpgradeSteps =
     [
         AddLocalCashPayments,
+        AddForeignKeysV3,
     ];
 
     public static void Upgrade(SqliteConnection connection)
@@ -19,17 +20,32 @@ public static class LocalSchema
         if (version > CurrentVersion)
             throw new InvalidOperationException($"Local database schema version {version} is newer than supported version {CurrentVersion}.");
 
-        while (version < CurrentVersion)
+        if (version < CurrentVersion)
         {
-            using var transaction = connection.BeginTransaction(deferred: false);
-            UpgradeSteps[version - 1](connection, transaction);
-            using var command = connection.CreateCommand();
-            command.Transaction = transaction;
-            command.CommandText = "update schema_version set version = $version where id = 1;";
-            command.Parameters.AddWithValue("$version", version + 1);
-            command.ExecuteNonQuery();
-            transaction.Commit();
-            version++;
+            // The v3 table rebuild performs renames/drops that SQLite rejects while FK enforcement
+            // is active. foreign_keys is a no-op inside a transaction, so it is toggled around the
+            // whole loop; integrity is enforced instead by PRAGMA foreign_key_check before commit
+            // and LocalDatabase.Open re-verifies enforcement after the upgrade.
+            Execute(connection, "PRAGMA foreign_keys = OFF;");
+            try
+            {
+                while (version < CurrentVersion)
+                {
+                    using var transaction = connection.BeginTransaction(deferred: false);
+                    UpgradeSteps[version - 1](connection, transaction);
+                    using var command = connection.CreateCommand();
+                    command.Transaction = transaction;
+                    command.CommandText = "update schema_version set version = $version where id = 1;";
+                    command.Parameters.AddWithValue("$version", version + 1);
+                    command.ExecuteNonQuery();
+                    transaction.Commit();
+                    version++;
+                }
+            }
+            finally
+            {
+                Execute(connection, "PRAGMA foreign_keys = ON;");
+            }
         }
     }
 
@@ -67,6 +83,128 @@ public static class LocalSchema
               on local_cash_payments (till_session_id);
             """);
 
+    /// <summary>
+    /// F41/F42 version 3: rebuild the 29 replicated tables so they carry the /sql/02 foreign keys.
+    /// Existing rows are copied unchanged; any row that would violate a foreign key aborts the
+    /// upgrade (rollback) so legacy orphans are never silently imported. Fresh databases created
+    /// by the current model already declare the keys and skip the rebuild.
+    /// </summary>
+    private static void AddForeignKeysV3(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        if (ForeignKeyCount(connection, transaction, "bill_payments") > 0) return;
+
+        var (tables, indexes) = CanonicalDdl();
+        foreach (var table in OutboxTables.Replicated)
+        {
+            if (!TableExists(connection, transaction, table)) continue;
+            DropIndexes(connection, transaction, table);
+            Execute(connection, transaction, $"alter table \"{table}\" rename to \"legacy_v3_{table}\";");
+        }
+        foreach (var table in OutboxTables.Replicated)
+        {
+            if (!tables.TryGetValue(table, out var createSql))
+                throw new InvalidOperationException($"Local model has no canonical DDL for replicated table '{table}'.");
+            Execute(connection, transaction, createSql);
+        }
+        foreach (var createIndex in indexes)
+            Execute(connection, transaction, createIndex);
+        foreach (var table in OutboxTables.Replicated)
+        {
+            if (!TableExists(connection, transaction, $"legacy_v3_{table}")) continue;
+            // A legacy column the current model does not know would be silently discarded by the
+            // copy; abort instead so the operator can inspect the database before any rebuild.
+            var extra = ColumnNames(connection, transaction, $"legacy_v3_{table}")
+                .Except(ColumnNames(connection, transaction, table), StringComparer.Ordinal).ToList();
+            if (extra.Count > 0)
+                throw new InvalidOperationException(
+                    $"Legacy table '{table}' has columns unknown to the current model ({string.Join(", ", extra)}); " +
+                    "the upgrade was rolled back rather than silently discard them.");
+            var columns = ColumnNames(connection, transaction, table);
+            var list = string.Join(", ", columns.Select(column => $"\"{column}\""));
+            Execute(connection, transaction,
+                $"insert into \"{table}\" ({list}) select {list} from \"legacy_v3_{table}\";");
+        }
+
+        // Integrity gate INSIDE the transaction: legacy orphans roll the whole upgrade back.
+        using (var check = connection.CreateCommand())
+        {
+            check.Transaction = transaction;
+            check.CommandText = "PRAGMA foreign_key_check;";
+            using var reader = check.ExecuteReader();
+            if (reader.Read())
+                throw new InvalidOperationException(
+                    $"Local database rows violate the /sql/02 foreign keys (first offending table '{reader.GetString(0)}'). " +
+                    "The upgrade was rolled back; restore from backup or repair those rows first.");
+        }
+
+        foreach (var table in OutboxTables.Replicated)
+            if (TableExists(connection, transaction, $"legacy_v3_{table}"))
+                Execute(connection, transaction, $"drop table \"legacy_v3_{table}\";");
+    }
+
+    /// <summary>The canonical current-model DDL, generated on a throwaway non-pooled in-memory
+    /// database so it can never drift from (or be shared with) any other database.</summary>
+    private static (Dictionary<string, string> Tables, List<string> Indexes) CanonicalDdl()
+    {
+        using var scratch = new SqliteConnection("Data Source=:memory:;Pooling=False;");
+        scratch.Open();
+        using (var context = new SalonDbContext(
+            new DbContextOptionsBuilder<SalonDbContext>().UseSqlite(scratch).Options))
+        {
+            context.Database.EnsureCreated();
+        }
+
+        var tables = new Dictionary<string, string>(StringComparer.Ordinal);
+        var indexes = new List<string>();
+        using (var command = scratch.CreateCommand())
+        {
+            command.CommandText = "select type, name, tbl_name, sql from sqlite_master where sql is not null;";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                if (reader.GetString(0) == "table") tables[reader.GetString(1)] = reader.GetString(3);
+                else if (reader.GetString(0) == "index" && OutboxTables.Replicated.Contains(reader.GetString(2)))
+                    indexes.Add(reader.GetString(3));
+            }
+        }
+        return (tables, indexes);
+    }
+
+    private static long ForeignKeyCount(SqliteConnection connection, SqliteTransaction transaction, string table)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = $"select count(*) from pragma_foreign_key_list('{table}');";
+        return Convert.ToInt64(command.ExecuteScalar());
+    }
+
+    private static void DropIndexes(SqliteConnection connection, SqliteTransaction transaction, string table)
+    {
+        var indexNames = new List<string>();
+        using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText =
+                "select name from sqlite_master where type = 'index' and tbl_name = $table and sql is not null;";
+            command.Parameters.AddWithValue("$table", table);
+            using var reader = command.ExecuteReader();
+            while (reader.Read()) indexNames.Add(reader.GetString(0));
+        }
+        foreach (var name in indexNames)
+            Execute(connection, transaction, $"drop index if exists \"{name}\";");
+    }
+
+    private static IReadOnlyList<string> ColumnNames(SqliteConnection connection, SqliteTransaction transaction, string table)
+    {
+        var columns = new List<string>();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = $"select name from pragma_table_info('{table}') order by cid;";
+        using var reader = command.ExecuteReader();
+        while (reader.Read()) columns.Add(reader.GetString(0));
+        return columns;
+    }
+
     private static int ReadVersion(SqliteConnection connection)
     {
         using var command = connection.CreateCommand();
@@ -82,10 +220,26 @@ public static class LocalSchema
         return Convert.ToInt64(command.ExecuteScalar()) > 0;
     }
 
+    private static bool TableExists(SqliteConnection connection, SqliteTransaction transaction, string table)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "select count(*) from sqlite_schema where type = 'table' and name = $table;";
+        command.Parameters.AddWithValue("$table", table);
+        return Convert.ToInt64(command.ExecuteScalar()) > 0;
+    }
+
     private static void Execute(SqliteConnection connection, SqliteTransaction transaction, string sql)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    private static void Execute(SqliteConnection connection, string sql)
+    {
+        using var command = connection.CreateCommand();
         command.CommandText = sql;
         command.ExecuteNonQuery();
     }

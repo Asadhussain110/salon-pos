@@ -17,6 +17,7 @@ public sealed class LocalDatabaseKeyMissingException()
 public sealed class LocalDatabase : IDisposable
 {
     private readonly SqliteConnection _connection;
+    private SqliteTransaction? _pullTransaction;
     public SqliteConnection Connection => _connection;
 
     private LocalDatabase(SqliteConnection connection) => _connection = connection;
@@ -62,6 +63,10 @@ public sealed class LocalDatabase : IDisposable
                     throw new InvalidOperationException("SQLite could not enable foreign keys.");
                 Execute(connection, "PRAGMA busy_timeout = 5000;");
                 LocalSchema.Upgrade(connection);
+                // The upgrade toggles foreign_keys off for its table rebuild; enforcement must be
+                // verified again AFTER it, or a future step could leave the database unprotected.
+                if (Scalar<long>(connection, "PRAGMA foreign_keys;") != 1)
+                    throw new InvalidOperationException("SQLite foreign key enforcement was lost during the local schema upgrade.");
                 ResetInflightOutbox(connection);
                 return new LocalDatabase(connection);
             }
@@ -79,6 +84,49 @@ public sealed class LocalDatabase : IDisposable
 
     public DbContextOptions<TContext> CreateContextOptions<TContext>() where TContext : DbContext =>
         new DbContextOptionsBuilder<TContext>().UseSqlite(_connection).Options;
+
+    /// <summary>
+    /// ADR-004: pull-scope transaction. BEGIN IMMEDIATE plus PRAGMA defer_foreign_keys = ON, so
+    /// slice-3 per-table cursors may apply child rows before their parents inside one commit;
+    /// an unresolved orphan fails Commit and rolls the whole pull back. Mirrors opened while a
+    /// pull is active are enlisted automatically (CreateMirrorContext).
+    /// </summary>
+    public LocalPullTransaction BeginPullTransaction()
+    {
+        var transaction = _connection.BeginTransaction(deferred: false);
+        try
+        {
+            using (var command = _connection.CreateCommand())
+            {
+                command.Transaction = transaction;
+                command.CommandText = "PRAGMA defer_foreign_keys = ON;";
+                command.ExecuteNonQuery();
+            }
+            var pull = new LocalPullTransaction(this, transaction);
+            _pullTransaction = transaction;
+            return pull;
+        }
+        catch
+        {
+            transaction.Dispose();
+            throw;
+        }
+    }
+
+    internal void EndPullTransaction(LocalPullTransaction pull)
+    {
+        if (_pullTransaction == pull.Transaction)
+            _pullTransaction = null;
+    }
+
+    /// <summary>Mirror context that enlists in the active pull transaction, if any, so read-only
+    /// mirror queries observe mid-pull state on the same connection (ADR-004).</summary>
+    internal SalonDbContext CreateMirrorContext()
+    {
+        var context = new SalonDbContext(CreateContextOptions<SalonDbContext>());
+        if (_pullTransaction is not null) context.Database.UseTransaction(_pullTransaction);
+        return context;
+    }
 
     private static byte[] LoadOrCreateKey(string path, ILocalKeyProtector protector, bool databaseExists)
     {
