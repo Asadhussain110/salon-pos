@@ -37,8 +37,8 @@
 |----------|------|--------|
 | CRITICAL/BLOCKER | 0 | 2 (F1/F2) + other historical |
 | HIGH/MAJOR | 0 | Iter1 all + F20 + C1-C4 + F21-F23 |
-| MEDIUM | 4 (F25/F26 slice 3, F29 mirrors in-memory perf - slice 14, reviewer findings pending) | C6-C8 + F31 mid-pull orphan crash fixed |
-| LOW/MINOR | 5 (F10 trace doc, F11 mobile - slice 13, F27 rollback swallow, F28 wildcard divergence - slice 6 UI escapes, F30 Activate read-then-write race - fail closed anyway) | 6 historical + C9 |
+| MEDIUM | 3 (F25/F26 slice 3, F29 mirrors in-memory perf - slice 14) | C6-C8 + F31 mid-pull orphan crash fixed + F32 purchase-unit_cost payload fix |
+| LOW/MINOR | 6 (F10 trace doc, F11 mobile - slice 13, F27 rollback swallow, F28 wildcard divergence - slice 6 UI escapes, F30 Activate race - fail closed, F36 first-run key race - slice 5 single-instance) | 6 historical + C9 + F33 today-boundary + F34 cross-branch isolation fixed |
 
 ## Last Verification Summary (2026-11-21, slice-2 iteration 4 final + independent review - DONE)
 - Step0 gate: harness healthy (PostgREST 3000/3001 HTTP 200); baseline 152/152.
@@ -50,7 +50,7 @@
 - Code + tests 1,323 added lines (over ~800 cap; four mirrors each need a full parity dataset - accepted and recorded).
 - scan_secrets clean 408 files/15 rules; check_sql_hashes all OK; trace 32 AUTO/99 later uncovered (exit 1 expected).
 - NOT verified: push/pull, failure classes, dead-letter, id remap, drift, UI, migrations on existing DBs.
-- END-OF-SLICE REVIEW: fresh-context subagent did not return in time; critic role performed in-session (role switch logged). Verdict PASS-WITH-FINDINGS, 0 open CRITICAL/HIGH; F31 fixed, F32/F33/F34 LOW accepted with reasons; all MEDIUM owned by later slices. Master prompt 4.1 items 1-5 checked: gates green+logged, checklist answered, MEDIUMs logged, mutation test proves tests fail when behaviour removed, docs updated + tag slice-2-done.
+- END-OF-SLICE REVIEW: fresh-context subagent returned PASS-WITH-FINDINGS; F32 (MEDIUM, purchase_items.unit_cost wrongly stripped from outbox payload) fixed with per-entity exclusion + regression test; F33/F34 (LOW test gaps) fixed with today-boundary and cross-branch tests; F35 was the already-fixed F31; F36 LOW logged for slice 5. Full suite now 167/167. Verdict PASS-WITH-FINDINGS, 0 open CRITICAL/HIGH; all remaining MEDIUM owned by later slices. Master prompt 4.1 items 1-5 met; tag slice-2-done.
 
 
 ## Graphify (dev navigation tool - NEVER evidence)

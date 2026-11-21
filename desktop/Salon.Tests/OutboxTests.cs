@@ -191,6 +191,30 @@ public sealed class OutboxTests : IDisposable
         Assert.True(root.TryGetProperty("branch_id", out _));
     }
 
+    [Fact(DisplayName = "D1/F32: purchase_items payload RETAINS client-supplied unit_cost (NOT NULL, no default)")]
+    public void D1_OutboxPayload_PurchaseItem_RetainsUnitCost()
+    {
+        // F32: /sql/02 purchase_items.unit_cost is client-supplied NOT NULL with no default; only
+        // bill_items has unit_cost server-set. The payload must keep it or every offline purchase
+        // dead-letters on a NOT NULL violation when slice 3 pushes it.
+        var item = new PurchaseItem(
+            Id: Guid.NewGuid(), PurchaseId: Guid.NewGuid(), BranchId: Guid.NewGuid(), DeviceId: Guid.NewGuid(),
+            ProductId: Guid.NewGuid(), Description: "Shampoo bottle", Category: "stock",
+            Quantity: 2m, UnitCost: 250.50m, LineTotal: 501m,
+            CreatedAt: DateTimeOffset.UtcNow, CreatedBy: Guid.NewGuid(), SyncedAt: DateTimeOffset.UtcNow);
+        var payload = OutboxPayload.Serialize(item);
+        using var json = JsonDocument.Parse(payload);
+        var root = json.RootElement;
+
+        Assert.True(root.TryGetProperty("unit_cost", out var cost));
+        Assert.Equal("250.50", cost.GetString());
+        Assert.True(root.TryGetProperty("line_total", out _));
+        Assert.True(root.TryGetProperty("quantity", out _));
+        Assert.False(root.TryGetProperty("synced_at", out _));   // still server-set on every table
+        Assert.True(root.TryGetProperty("purchase_id", out _));
+        Assert.True(root.TryGetProperty("created_by", out _));
+    }
+
     [Fact(DisplayName = "SYN-01: update path modifies the local row and records op update")]
     public void SYN01_UpdatePath_ModifiesLocalRow()
     {

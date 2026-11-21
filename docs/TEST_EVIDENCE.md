@@ -899,3 +899,17 @@ dotnet test Salon.Tests/Salon.Tests.csproj   (full, final for iter-4 checkpoint 
 graphify update .
 > Rebuilt: 1357 nodes, 2907 edges, 80 communities (graphify-out/, gitignored)
 ```
+
+### Subagent review findings fixed (2026-11-21, after in-session review)
+```
+dotnet test --filter FullyQualifiedName~OutboxTests
+> Passed! - Failed: 0, Passed: 12, Skipped: 0, Total: 12   (incl. D1_OutboxPayload_PurchaseItem_RetainsUnitCost - F32)
+
+dotnet test --filter FullyQualifiedName~LocalMirrorParityTests
+> Passed! - Failed: 0, Passed: 7, Skipped: 0, Total: 7
+  ATT12_AttendanceMirror_TodayBoundary_NotInYet   (F33 - same-day Karachi not_in_yet vs rpt_attendance)
+  FIN05_TillExpected_CrossBranchIsolation         (F34 - branch B cash 5000/700/900 excluded, expected stays 1300)
+
+dotnet test Salon.Tests/Salon.Tests.csproj   (full)
+> Passed! - Failed: 0, Passed: 167, Skipped: 0, Total: 167   (164 + F32 + F33 + F34)
+```

@@ -370,3 +370,12 @@ BIL-11 reinstall-restore clause (needs slice 11 backup/restore; BIL11-RESTORE no
 
 ### VERDICT
 PASS-WITH-FINDINGS. All CRITICAL/HIGH closed; open items are MEDIUM/LOW with owners in later slices and documented assumptions. Slice 2 meets master prompt 4.1 for its defined scope (local persistence + mirrors, no sync worker). Tag `slice-2-done` is justified once PROGRESS.md and this log are committed.
+
+## SUBAGENT REVIEW RETURNED - findings disposition (2026-11-21, after the in-session review)
+The fresh-context subagent (ses_e024ba1ccffe2ZvdPbN2wpjAbx) eventually returned PASS-WITH-FINDINGS with 5 new findings. It caught one real defect the in-session review missed. Dispositions:
+- F32 MEDIUM (FIXED): `OutboxPayload` stripped `unit_cost`/`commission_*` from EVERY entity, but `purchase_items.unit_cost` is CLIENT-supplied NOT NULL with no default (sql/02 line 790); only `bill_items` has those columns server-set (651-654 + trigger 1251-1256). Slice 3 would have dead-lettered every offline purchase. Fix: exclusion is now per-entity (`BillItem` only); `SyncedAt` remains globally excluded. Regression test `D1_OutboxPayload_PurchaseItem_RetainsUnitCost` proves `unit_cost: "250.50"` is kept and `synced_at` is still stripped. The D1-vs-sql/02 wording conflict is logged in OPEN_QUESTIONS (D1-PAYLOAD-SCOPE).
+- F33 LOW (FIXED): attendance parity never covered the today-dependent `not_in_yet` branch. New `ATT12_AttendanceMirror_TodayBoundary_NotInYet` seeds a same-day Karachi check-in and asserts status + check_in equality with `rpt_attendance` on the actual SQL run date.
+- F34 LOW (FIXED): till parity was single-branch; a broken branch filter would still pass. New `FIN05_TillExpected_CrossBranchIsolation` adds a second branch with in-window cash (bill 5000, receipt 700, top-up 900) and asserts expected cash stays 1300 (1000 opening + 300 own-branch bill).
+- F35 LOW (NO CHANGE - already fixed as F31): the orphan-customer crash the reviewer describes was fixed earlier this session (skip-and-continue, test `FIN14_DuesMirror_OrphanReceipts_DoNotCrash`). The reviewer read the pre-fix file.
+- F36 LOW (LOGGED): `LoadOrCreateKey` first-run race (File.Exists then File.Move) - a concurrent second process gets a raw IOException. Accepted: one app instance per DB is a slice-5 assumption; logged as F36 in the defect table, fix belongs to slice 5 (single-instance guard) with the catch-and-reread suggestion recorded.
+Verification after fixes: outbox 12/12, mirrors 7/7, full suite 167/167 (164 + F32 + F33 + F34).

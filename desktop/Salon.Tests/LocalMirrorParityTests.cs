@@ -321,6 +321,105 @@ public sealed class LocalMirrorParityTests : IDisposable
         });
     }
 
+    [Fact(DisplayName = "ATT-12/F33: not_in_yet today-boundary row matches rpt_attendance on the SQL run date")]
+    public void ATT12_AttendanceMirror_TodayBoundary_NotInYet()
+    {
+        // F33: rpt_attendance uses now() for the today-dependent not_in_yet branch; the E5 parity set
+        // only covers past dates. Seed a same-day check-in (Karachi-local) so both sides emit a
+        // not_in_yet/present row for the actual SQL run date.
+        using var db = Open();
+        TestDb.InTx((conn, tx) =>
+        {
+            var branch = Guid.Parse(TestDb.MainBranchIdAsync(conn, tx).GetAwaiter().GetResult());
+            var device = Guid.Parse(TestDb.DeviceD1);
+            var owner = OwnerId(conn, tx);
+            var staff = HelperId(conn, tx);
+            Exec(conn, tx, "update public.staff set joined_on='2026-01-01' where id=@id", ("@id", staff));
+            foreach (var schedule in AttendanceMathTests.E5Schedules().Values)
+                InsertSchedule(conn, tx, staff, schedule);
+
+            // Compute today's Karachi work date and this morning's check-in from the server's own clock.
+            using var todayCmd = new NpgsqlCommand("select (now() at time zone 'Asia/Karachi')::date", conn, tx);
+            var today = (DateOnly)todayCmd.ExecuteScalar()!;
+            var checkInLocal = today.ToDateTime(new TimeOnly(9, 0));       // 09:00 Karachi
+            var checkInUtc = new DateTimeOffset(checkInLocal, TimeSpan.FromHours(5)).ToUniversalTime();
+            Exec(conn, tx, "insert into public.attendance_logs (staff_id,branch_id,device_id,kind,method,created_at) values (@s,@b,@d,'in','pin',@at)",
+                ("@s", staff), ("@b", branch), ("@d", device), ("@at", checkInUtc));
+
+            Authenticate(conn, tx);
+            using var query = new NpgsqlCommand(@"select status,check_in from public.rpt_attendance(@d::date,@d::date,@s)", conn, tx);
+            query.Parameters.AddWithValue("@d", today.ToDateTime(TimeOnly.MinValue));
+            query.Parameters.AddWithValue("@s", staff);
+            using var reader = query.ExecuteReader();
+            Assert.True(reader.Read());
+            var sqlStatus = reader.GetString(0);
+            var sqlCheckIn = reader.IsDBNull(1) ? (DateTimeOffset?)null : new DateTimeOffset(reader.GetDateTime(1));
+            reader.Close();
+
+            SeedLocalBase(db, branch, device, owner, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+            using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+            {
+                context.Staff.Add(LocalStaff(staff, "Sana Ali", "helper") with { JoinedOn = new DateOnly(2026, 1, 1) });
+                foreach (var schedule in AttendanceMathTests.E5Schedules().Values)
+                    context.StaffSchedule.Add(new Salon.Data.StaffSchedule(staff, (short)schedule.Weekday, schedule.IsOff,
+                        schedule.ExpectedArrival, schedule.ExpectedDeparture, schedule.GraceMinutes, Now));
+                context.AttendanceLogs.Add(new AttendanceLog(Guid.NewGuid(), staff, branch, device,
+                    "in", "pin", null, null, checkInUtc, owner, checkInUtc));
+                context.SaveChanges();
+            }
+
+            var local = LocalMirrors.Attendance(db, staff, today, today, today);
+            var row = Assert.Single(local);
+            Assert.Equal(today, row.WorkDate);
+            Assert.Equal(sqlStatus, row.Status);
+            Assert.Equal(sqlCheckIn, row.CheckInUtc);
+        });
+    }
+
+    [Fact(DisplayName = "FIN-05/F34: cash rows in a second branch do not change the session's expected cash")]
+    public void FIN05_TillExpected_CrossBranchIsolation()
+    {
+        using var db = Open();
+        var branchA = Guid.NewGuid();
+        var branchB = Guid.NewGuid();
+        var deviceA = Guid.NewGuid();
+        var owner = Guid.NewGuid();
+        var customer = Guid.NewGuid();
+        var t = new DateTimeOffset(2026, 11, 10, 4, 0, 0, TimeSpan.Zero);
+        var session = Guid.NewGuid();
+        var opened = t.AddHours(1);
+        var closed = t.AddHours(11);
+
+        using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+        {
+            context.Database.EnsureCreated();
+            context.Branches.Add(new Branch(branchA, "A", null, null, true, Now, Now));
+            context.Branches.Add(new Branch(branchB, "B", null, null, true, Now, Now));
+            context.Devices.Add(new Device(deviceA, branchA, "A", "D1", "windows", true, false, Now, Now));
+            context.Staff.Add(LocalStaff(owner, "Owner", "owner"));
+            context.AppState.Add(new AppState(1, "G", "S", null, "PKR", "Asia/Karachi", "{}", false, false, false, null, null, null, null, Now));
+            context.Customers.Add(LocalCustomer(customer, "03211234567", "C"));
+
+            AddLocalTillSession(context, session, branchA, deviceA, opened, owner, 1000m, closed, owner, 1300m);
+            // In-window in-branch cash: +300.
+            var billA = Guid.NewGuid();
+            AddLocalBill(context, billA, "D1-1", branchA, deviceA, customer, 300m, "none", 0m, 0m, 0m, 300m, t.AddHours(2), owner);
+            AddLocalItem(context, billA, branchA, deviceA, "A", 1m, 300m, "none", 0m, 0m, 300m, t.AddHours(2), owner);
+            AddLocalPayment(context, billA, branchA, deviceA, "cash", 300m, t.AddHours(2), owner);
+            // In-window cash in branch B: +5000 must NOT leak into A's expected cash.
+            var billB = Guid.NewGuid();
+            AddLocalBill(context, billB, "D1-2", branchB, deviceA, customer, 5000m, "none", 0m, 0m, 0m, 5000m, t.AddHours(2), owner);
+            AddLocalItem(context, billB, branchB, deviceA, "B", 1m, 5000m, "none", 0m, 0m, 5000m, t.AddHours(2), owner);
+            AddLocalPayment(context, billB, branchB, deviceA, "cash", 5000m, t.AddHours(2), owner);
+            AddLocalReceivable(context, customer, null, branchB, deviceA, "cash", 700m, t.AddHours(3), owner);
+            AddLocalTillEntry(context, branchB, deviceA, "owner_cash_in", 900m, t.AddHours(3), owner);
+            context.SaveChanges();
+        }
+
+        // 1000 + 300 = 1300; branch B's 5000 + 700 + 900 are excluded.
+        Assert.Equal(1300m, LocalMirrors.TillExpected(db, session));
+    }
+
     private static DateTimeOffset Now => new(2026, 11, 21, 10, 0, 0, TimeSpan.Zero);
 
     private static void Authenticate(NpgsqlConnection conn, NpgsqlTransaction tx)
