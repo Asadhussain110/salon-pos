@@ -358,9 +358,9 @@ Role switch recorded per master-prompt 2.4: the fresh-context subagent (ses_e024
 
 ### Findings
 - F31 MEDIUM (FIXED earlier this session, re-verified): mid-pull orphan receipt crashed the dues dictionary. `FIN14_DuesMirror_OrphanReceipts_DoNotCrash` green.
-- F32 LOW (accepted): `TillExpected` for an OPEN session uses `DateTimeOffset.MaxValue` as the window end, so future-dated entries from a second PC with a wrong clock are included. SQL `session_for` behaves identically (`closed_at is null` -> no upper bound), so this is parity, not a bug; clock-drift blocking is slice 3 SYN-07.
-- F33 LOW (accepted): `LocalMirrors.Attendance` returns rows only for the caller's staffId; there is no branch filter because `rpt_attendance` also keys on staff_id only. No divergence; noted so the slice 9 UI does not add a client-side filter the server lacks.
-- F34 LOW (accepted): `BillNumbers.Format` accepts prefixes that collide after zero-trimming is irrelevant because the whole `bill_no` is unique; two prefixes `D1`/`D01` stay distinct. No action.
+- R2-O1 OBSERVATION (formerly old F32; not a defect): `TillExpected` for an OPEN session uses `DateTimeOffset.MaxValue` as the window end, so future-dated entries from a second PC with a wrong clock are included. SQL `session_for` behaves identically (`closed_at is null` -> no upper bound), so this is parity, not a bug; clock-drift blocking is slice 3 SYN-07.
+- R2-O2 OBSERVATION (formerly old F33; not a defect): `LocalMirrors.Attendance` returns rows only for the caller's staffId; there is no branch filter because `rpt_attendance` also keys on staff_id only. No divergence; noted so the slice 9 UI does not add a client-side filter the server lacks.
+- R2-O3 OBSERVATION (formerly old F34; not a defect): `BillNumbers.Format` accepts prefixes that collide after zero-trimming is irrelevant because the whole `bill_no` is unique; two prefixes `D1`/`D01` stay distinct. No action.
 - F28/F29/F30 remain as logged. No NEW CRITICAL or HIGH finding. Money maths reproduce SQL (AR 1100 = tax - bill_discount + sum(round(q*p,2) - line_discount) - non-credit payments, voided bills excluded, void reversal zeroes AR but unlinked receipts still net against the customer - matches `customer_dues_list` which is ledger-based and has no status filter on receipts).
 
 ### Slice-2 requirements verified as properly tested
@@ -370,6 +370,9 @@ BIL-11 reinstall-restore clause (needs slice 11 backup/restore; BIL11-RESTORE no
 
 ### VERDICT
 PASS-WITH-FINDINGS. All CRITICAL/HIGH closed; open items are MEDIUM/LOW with owners in later slices and documented assumptions. Slice 2 meets master prompt 4.1 for its defined scope (local persistence + mirrors, no sync worker). Tag `slice-2-done` is justified once PROGRESS.md and this log are committed.
+
+### Finding-ID mapping (F46, remediation B)
+To eliminate duplicate defect IDs without breaking old citations, the pre-subagent observations at the end of the in-session review are renamed as follows: **old F32 → R2-O1** (open-session window end), **old F33 → R2-O2** (attendance branch filter), **old F34 → R2-O3** (prefix zero-trimming). Independent-review evidence subsequently classified all three as non-defects. The later SUBAGENT findings **F32 (purchase payload), F33 (attendance today boundary), and F34 (cross-branch till parity) retain those exact IDs**. Thus a historical reference containing "old F32/F33/F34" resolves to R2-O1/O2/O3; an unqualified current F32/F33/F34 resolves to the subagent defects below.
 
 ## SUBAGENT REVIEW RETURNED - findings disposition (2026-11-21, after the in-session review)
 The fresh-context subagent (ses_e024ba1ccffe2ZvdPbN2wpjAbx) eventually returned PASS-WITH-FINDINGS with 5 new findings. It caught one real defect the in-session review missed. Dispositions:
@@ -414,15 +417,15 @@ All ten probes ran against the live harness (Postgres 5433 healthy, PostgREST 30
 4. **Plaintext SQLCipher key** - none found in logs, exception text, or temp files. The key only reaches `PRAGMA key = "x'..'"` via a command text that is never interpolated into an exception, `Scalar<>` is never called with the key, the `.tmp` file holds only DPAPI ciphertext, and there is no logger in `Salon.Data` at all. **No leak.** The remediation problem is F40, not exposure.
 5. **staff_private CNIC / pin_hash** - `ToString()` masks to `*********5671` and omits the hash (verified by reading the code plus `SEC06_..._MasksCnic_AndOmitsPinHash`); `grep` shows no other consumer of `.Cnic`/`PinHash` and no logging API in the project. The leak surface is the outbox payload only (F44).
 6. **Mirror parity edges** - voided bills: parity holds, including the untested-by-the-author case of a cash bill voided in a *later* session (`R5_void_in_a_later_session_keeps_cash_parity`: first session +1500, second -1500, exactly `till_expected`); write-offs and unlinked receipts: parity holds (ledger-based by construction); receipts before the customer row: safe (skip + self-heal, F31); session boundaries: `[opened_at, closed_at)` matches `session_for`, and overlapping sessions are impossible server-side (`exclude using gist`, `/sql/02:544-547`) so the mirror's window arithmetic cannot double-count. The one real divergence is F37 (cash salary).
-7. **F28 / old F32-F34** - see below.
+7. **F28 / R2-O1..R2-O3** - see below.
 
-## Challenge to the accepted LOW findings (F28, old F32-F34)
+## Challenge to the accepted LOW findings (F28, R2-O1..R2-O3)
 
 - **F28 (LOW, wildcards) - correctly LOW, but the disposition is weaker than written.** The divergence is two-sided: local `Contains` is literal while SQL is `ilike`/`like`, and `FIN14_DuesSearch_WildcardsDivergeAsDocumented` *asserts the divergence as permanent*, so it can never fail in the direction that matters (a local regression toward SQL behaviour would fail the test - a pinned limitation rather than a guard). Also `FullName.Contains(..., OrdinalIgnoreCase)` vs `ilike` will disagree on non-ASCII/Urdu names independently of `%`/`_`; nobody tested that. Still LOW.
-- **old F32 (LOW, `DateTimeOffset.MaxValue` window end) - not HIGH, and not really a finding.** `session_for` has no upper bound when `closed_at is null`, so a future-dated entry from a second PC is counted by `till_expected` too. Mine and the author's reading agree; parity, not a bug. Had it diverged, the wrong party would be whichever side ignored the other's clock policy, and SYN-07 owns that.
-- **old F33 (LOW, "no branch filter") - not a finding.** `rpt_attendance` joins `staff` only and the local mirror filters `staff_id` only (`LocalMirrors.cs:171-207`); there is nothing to diverge. Recording a non-divergence as an accepted defect makes the "0 HIGH" verdict look better than it is.
-- **old F34 (LOW, "prefixes D1/D01 could collide") - not a finding, and the premise is wrong.** `/sql/02:177` makes `devices.bill_prefix` **globally unique** with `^[A-Z0-9]{1,6}$`, so two devices can never hold `D1` and `D01` for the same prefix slot, and `D1-000001` ≠ `D01-000001` as text anyway. "No action" was the only correct outcome, but it should not have consumed a defect ID.
-- **Net answer to "is any of them really HIGH?": none of F28/F32/F33/F34 is HIGH.** The HIGH that was really present at the time (F38, purchase payload) is not in that list at all - it was found later and re-used the F32 ID (F46). That is the strongest reason to distrust the "0 open CRITICAL/HIGH" line as it stood in `a429cbc`.
+- **R2-O1 (formerly old F32, `DateTimeOffset.MaxValue` window end) - not HIGH, and not really a finding.** `session_for` has no upper bound when `closed_at is null`, so a future-dated entry from a second PC is counted by `till_expected` too. Mine and the author's reading agree; parity, not a bug. Had it diverged, the wrong party would be whichever side ignored the other's clock policy, and SYN-07 owns that.
+- **R2-O2 (formerly old F33, "no branch filter") - not a finding.** `rpt_attendance` joins `staff` only and the local mirror filters `staff_id` only (`LocalMirrors.cs:171-207`); there is nothing to diverge. Recording a non-divergence as an accepted defect makes the "0 HIGH" verdict look better than it is.
+- **R2-O3 (formerly old F34, "prefixes D1/D01 could collide") - not a finding, and the premise is wrong.** `/sql/02:177` makes `devices.bill_prefix` **globally unique** with `^[A-Z0-9]{1,6}$`, so two devices can never hold `D1` and `D01` for the same prefix slot, and `D1-000001` ≠ `D01-000001` as text anyway. "No action" was the only correct outcome, but it should not have consumed a defect ID.
+- **Net answer to "is any of them really HIGH?": none of F28/R2-O1/R2-O2/R2-O3 is HIGH.** The HIGH that was really present at the time (F38, purchase payload) is not in that list at all - it was found later and initially re-used the F32 ID (F46). That is the strongest reason to distrust the "0 open CRITICAL/HIGH" line as it stood in `a429cbc`; it was FALSE then, although current open CRITICAL/HIGH is 0 after F37/F38 closure.
 
 ## Verdict
 
@@ -478,3 +481,51 @@ Adversarial re-critique (3.3 #2/#3 and upgrade/privacy probes) found no further 
 - **F37 CLOSED (HIGH):** ADR-002 + same-PC live parity + pinned other-PC estimate divergence + `IsEstimate`; FIN-05/FIN05-SALARY now state the actual limits and server-authoritative close rule.
 - **F42 CLOSED (MEDIUM):** ordered `schema_version` upgrade step, unversioned-lossless-idempotent test, `EnsureCreated` restricted to bootstrap.
 - **F39/F40/F41/F43 remain OPEN MEDIUM; F44/F45/F46 remain OPEN LOW.** F38 stays closed. No tag move and no 4.1/exit claim in this split iteration. Next: remediation B exactly as recorded in PROGRESS.md.
+
+---
+
+# Slice 2, Iteration 6 (remediation B: F39/F40/F44/F45/F46)
+
+## STEP 0 blocking gate
+Harness setup succeeded (PostgREST 3000/3001 HTTP 200). Baseline full suite: **169 passed, 0 failed, 0 skipped**. Start commit `44a0d4d04929d8b36c0b55b12470eea8971ec8f1`; `slice-2-done` remains `b29b4934ef3ba9ec5ccfffc5dc9b5a9825530637` and will not move. `opencode.json` is excluded.
+
+## STEP 1 PLAN (about 400 code+test lines, docs/evidence excluded)
+1. `LocalDatabase.cs` + `LocalDatabaseTests.cs`: tests first for existing-DB/missing-key versus first-run key creation; add a distinct fail-closed key-missing exception before any random generation.
+2. F40 exact contract: message contains `key missing, restore from backup`, existing DB remains, and neither the protected key nor a temp replacement is created; first run with no DB may create both.
+3. `BillNumberCounter.cs` XML + `docs/ADR/003-bill-number-checkout-order.md`: allocate/commit number BEFORE `LocalWriteSession.Begin`; bill+outbox then commit together or roll back together.
+4. `DeviceAndBillNumberTests.cs`: stage a bill with its outbox row and abandon the checkout; prove the bill rolls back, its number is burned, and the following number is next with no reuse.
+5. `OutboxTests.cs`: exact `staff_private` JSON property/value set (raw CNIC/hash only inside encrypted queue) plus entity and outbox `ToString()`/interpolated-log non-disclosure; decision in OPEN_QUESTIONS under D4/K11/SEC-06.
+6. F45 decision: KEEP attempts and `next_attempt_at` across inflight→pending reset, preserving bounded-retry budgets/backoff over crashes; seed a non-default timestamp and assert both survive while stale error text clears.
+7. F46 docs: rename only the three pre-subagent non-defect IDs to `R2-O1..R2-O3`; retain later real F32/F33/F34 IDs and add an explicit old→new mapping so citations resolve.
+8. Update scoped REQUIREMENTS statuses for BIL-11/SEC-03/SEC-06/SYN-03 without claiming checkout UI, push retry implementation, real logging infrastructure, or slice-3 work.
+9. No current-schema change, new dependency, PostgreSQL identifier, or SQL/master/TFM edit. D4 atomic write/recovery and K11 encrypted-hash handling remain the design anchors.
+10. Run focused then full tests/build/scan/hash/trace, >=3 adversarial probes and a mutation/restore; independent critique if available, evidence, graphify, untagged commit `slice-2 remediation B: ...`; hand off exactly remediation C F41/F43/re-check/tag.
+
+## STEP 2/3 GENERATE + VERIFY
+- F40 reproduced RED first: existing DB + deleted key generated another key and surfaced SQLite error 26 instead of the recovery instruction. `LocalDatabaseKeyMissingException` now fires before random generation only when DB already exists; first run may still generate. Restoring the original protected key reopens successfully.
+- F39's abandoned checkout has no bill/outbox row, leaves D1-000001 burned, and next returns D1-000002. ADR-003 + counter XML make `Next` BEFORE `Begin` the required two-commit order. F45 deliberately retains its existing attempts/backoff behavior with a pinned attempts=4/non-default timestamp test.
+- Exact staff_private payload keys are `staff_id,cnic,pin_hash,pin_failed_count,pin_locked_until,address,emergency_contact,updated_at`; raw values are required for authorised replication, but all four entity/message/direct/interpolated renderings omit CNIC, hash and emergency contact.
+- Focused remediation suites: **30/30**. Full suite: **173/173**. Build 0 warnings/0 errors. Code+tests 123 changed lines.
+
+## STEP 4 CRITIQUE (self-critique fallback per 2.4)
+A new fresh-context reviewer (`ses_e01209000ffeKyFMjWBsqGYoYj`) was dispatched after the full green run but returned **`service temporarily unavailable`**. Explicit skeptical-critic role switch. No independent verdict is claimed and remediation C still requires its re-check. Five evidence-backed review probes and dispositions:
+
+| ID | Severity/status | Evidence and disposition |
+|----|-----------------|--------------------------|
+| F39 | CLOSED MEDIUM | `BIL11_AbandonedCheckout_BurnsNumber_AndNeverReusesIt` proves bill+outbox rollback while the counter persists; next value D1-000002, plus ADR-003 and code ordering rule. No number reuse or nested allocation introduced. |
+| F40 | CLOSED MEDIUM | Exact key-missing subtype/message; no key or temp file generated; DB preserved; original key restores access; first-run generation separate passing test. Deliberately removing the guard made this test fail with SQLite error 26; restored green. |
+| F44 | CLOSED LOW | Exact eight-field payload/value test and four safe rendering paths. K11 boundary remains encrypted DB + actor-authorised POST; screen/export/support redaction duties recorded, not overstated as implemented. |
+| F45 | CLOSED LOW | Existing behavior accepted explicitly: attempts/backoff are retained, stale error fields cleared. Test seeds attempts=4 and fixed `next_attempt_at`; both survive. Slice 3 must honor that timestamp. |
+| F46 | CLOSED LOW | Two search engines (`grep` then PowerShell `Select-String`) confirm exactly one current definition each of F32/F33/F34. R2-O1..O3 replace only old non-defects; mapping note preserves old citations. |
+
+No additional CRITICAL/HIGH evidence arose in adversarial checks for killed checkout, missing/replaced key, secret-bearing outbox rendering, repeated startup recovery, or duplicate IDs. No finding was invented to meet a quota.
+
+## STEP 5 REFINE + CHECKLIST (applicable scope)
+- **Spec fidelity YES:** BIL-11, SYN-03, SEC-03, SEC-06 all have tagged tests and trace AUTO. No out-of-scope feature, new identifiers/dependencies, or SQL/master-prompt/TFM edits. ADR-003 resolves the BIL-11/D4 transaction-boundary interaction; K11 payload containment is explicit.
+- **Sync/offline YES for current data-layer scope:** number commits before write; bill+outbox roll back together; restart attempts/backoff survive. Real checkout orchestration and actual push/retry scheduling remain slices 6/3 and are not claimed.
+- **Security YES for scope:** missing key never causes replacement over an existing DB; original-key restore works; raw staff-private fields stay inside the encrypted queue and out of tested renderings; secret scan clean 413 files/15 rules. Future raw-payload consumers are redaction requirements, not verified implementations.
+- **Quality YES:** full 173/173, build 0/0, SQL hashes OK, trace 32 AUTO/99 later uncovered. Mutation/restore caught F40 regression. F46 definitions unique with mapping preserved.
+- **N/A:** money formulas, licensing UI, attendance changes, admin portal/functions and hardware were untouched.
+
+### Remediation dispositions
+**F39/F40/F44/F45/F46 are CLOSED.** F37/F38/F42 stay closed. F41/F43 remain open for remediation C; all current CRITICAL/HIGH findings are closed (0 open at this writing). No 4.1 or independent-review pass is claimed and NO tag moved.

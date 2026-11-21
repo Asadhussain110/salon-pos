@@ -1065,3 +1065,108 @@ Adversarial scenarios actually executed: (1) other-PC cash commission while offl
 > Code graph updated. (Known pre-existing parser warning: mobile/linux/runner/my_application.h)
 ```
 - NOT verified here: actual slice-7 close UI/server refresh (slice 7), slice-8 salary workflow calling the marker API, real multi-PC sync, and schema changes beyond version 2.
+
+## Slice 2, Iteration 6 remediation B - F39/F40/F44/F45/F46 (2026-11-21)
+
+STEP 0, starting commit `44a0d4d04929d8b36c0b55b12470eea8971ec8f1`:
+```
+& .\tools\harness\setup_harness.ps1
+> central schema already loaded - skipping 01
+> salon schema already loaded - skipping 02 and seed
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 169, Skipped: 0, Total: 169, Duration: 20 s - Salon.Tests.dll (net10.0)
+```
+Tag `slice-2-done` remains at `b29b4934ef3ba9ec5ccfffc5dc9b5a9825530637`; it will not move in this session. Pre-existing `opencode.json` modification stays uncommitted.
+
+F40 tests-first reproduction (before production fix):
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~LocalDatabaseTests.SEC03_FirstRun_NoExistingDb_CreatesProtectedKey|FullyQualifiedName~LocalDatabaseTests.SEC03_ExistingDb_MissingKey_FailsClosed_AndDoesNotGenerateKey"
+> Failed SEC-03/F40: existing DB with a missing key fails without creating a replacement key
+> Expected: typeof(System.InvalidOperationException)
+> Actual:   typeof(Microsoft.Data.Sqlite.SqliteException)
+> Microsoft.Data.Sqlite.SqliteException : SQLite Error 26: 'file is not a database'.
+> Failed!  - Failed: 1, Passed: 1, Skipped: 0, Total: 2, Duration: 868 ms - Salon.Tests.dll (net10.0)
+> Exit code: 1
+```
+
+Generation and initial STEP 3 outputs:
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~LocalDatabaseTests|FullyQualifiedName~DeviceAndBillNumberTests|FullyQualifiedName~OutboxTests"
+> Passed!  - Failed: 0, Passed: 30, Skipped: 0, Total: 30, Duration: 3 s - Salon.Tests.dll (net10.0)
+# Includes exact LocalDatabaseKeyMissingException, original-protected-key restoration, first-run generation,
+# abandoned bill+outbox rollback and D1-000001 -> D1-000002 burn, exact staff_private payload/safe renderings,
+# and attempts=4 + fixed next_attempt_at preserved through inflight recovery.
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 173, Skipped: 0, Total: 173, Duration: 22 s - Salon.Tests.dll (net10.0)
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded.
+>     0 Warning(s)
+>     0 Error(s)
+> Time Elapsed 00:00:05.62
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (413 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+python .\tools\trace.py
+> Found 131 requirement IDs
+> BIL-11: AUTO test in desktop\Salon.Tests\DeviceAndBillNumberTests.cs
+> SYN-03: AUTO test in desktop\Salon.Tests\OutboxTests.cs
+> SEC-03: AUTO test in desktop\Salon.Tests\EntityRoundTripTests.cs
+> SEC-06: AUTO test in desktop\Salon.Tests\OutboxTests.cs
+> 32 AUTO; 99 UNCOVERED (same later-slice set as remediation A)
+> FAIL: 99 requirement(s) not covered by any test
+> Exit code: 1 (expected before final project gate)
+```
+Code+tests changed: 123 lines, inside the ~400 cap. Scope remains remediation B only; F41/F43 belong to remediation C and no tag movement is permitted here.
+
+STEP 4 fallback / STEP 5 mutation and post-critique final suite:
+```
+# Fresh-context review was attempted (ses_e01209000ffeKyFMjWBsqGYoYj) but returned:
+> service temporarily unavailable
+# Self-critique fallback used and explicitly recorded; no independent pass claimed.
+
+# Deliberate product mutation: remove `if (databaseExists) throw new LocalDatabaseKeyMissingException();`
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~LocalDatabaseTests.SEC03_ExistingDb_MissingKey_FailsClosed_AndDoesNotGenerateKey"
+> Expected: typeof(Salon.Data.LocalDatabaseKeyMissingException)
+> Actual:   typeof(Microsoft.Data.Sqlite.SqliteException)
+> Microsoft.Data.Sqlite.SqliteException : SQLite Error 26: 'file is not a database'.
+> Failed!  - Failed: 1, Passed: 0, Skipped: 0, Total: 1, Duration: 831 ms - Salon.Tests.dll (net10.0)
+> Exit code: 1
+# Exact guard restored:
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~LocalDatabaseTests.SEC03_ExistingDb_MissingKey_FailsClosed_AndDoesNotGenerateKey"
+> Passed!  - Failed: 0, Passed: 1, Skipped: 0, Total: 1, Duration: 826 ms - Salon.Tests.dll (net10.0)
+
+# Full post-critique/mutation-restore suite:
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 173, Skipped: 0, Total: 173, Duration: 21 s - Salon.Tests.dll (net10.0)
+
+# F46 second, contrasting search engine (definitions only):
+Select-String -Path .\docs\CRITIC_LOG.md -Pattern '^\s*(?:- |\| )F(32|33|34)\b'
+> 379: - F32 MEDIUM (FIXED): OutboxPayload ... purchase_items ...
+> 380: - F33 LOW (FIXED): attendance parity ... ATT12_AttendanceMirror_TodayBoundary_NotInYet ...
+> 381: - F34 LOW (FIXED): till parity ... FIN05_TillExpected_CrossBranchIsolation ...
+# Exactly three definitions: R2-O1..R2-O3 mapping eliminated the duplicate meanings without deleting history.
+```
+Final conclusions: F39/F40/F44/F45/F46 closed; F41/F43 deliberately remain for remediation C. All current CRITICAL/HIGH are closed at this writing. No overall independent slice verdict or 4.1 claim is made.
+
+```
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
+> AST extraction: 14/14 uncached files (100%)
+> [graphify watch] Rebuilt: 1419 nodes, 3105 edges, 90 communities
+> [graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+> Code graph updated. (Known pre-existing parser warning: mobile/linux/runner/my_application.h)
+```

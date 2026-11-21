@@ -116,6 +116,38 @@ public sealed class LocalDatabaseTests : IDisposable
         Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
     }
 
+    [Fact(DisplayName = "SEC-03/F40: existing DB with a missing key fails without creating a replacement key")]
+    public void SEC03_ExistingDb_MissingKey_FailsClosed_AndDoesNotGenerateKey()
+    {
+        using (var db = Open()) { }
+        var protectedKeyBackup = File.ReadAllBytes(KeyPath);
+        File.Delete(KeyPath);
+
+        var error = Assert.Throws<LocalDatabaseKeyMissingException>(() => Open());
+        Assert.Contains("key missing, restore from backup", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.False(File.Exists(KeyPath));
+        Assert.True(File.Exists(DbPath));
+        Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
+
+        // Restoring the ORIGINAL protected key is the recovery path; no new key is involved.
+        File.WriteAllBytes(KeyPath, protectedKeyBackup);
+        using var recovered = Open();
+        Assert.Equal("ok", Scalar(recovered, "PRAGMA quick_check;"));
+    }
+
+    [Fact(DisplayName = "SEC-03/F40: first run with no DB may create a protected key")]
+    public void SEC03_FirstRun_NoExistingDb_CreatesProtectedKey()
+    {
+        Assert.False(File.Exists(DbPath));
+        Assert.False(File.Exists(KeyPath));
+
+        using (var db = Open()) { }
+
+        Assert.True(File.Exists(DbPath));
+        Assert.True(File.Exists(KeyPath));
+        Assert.NotEqual(new byte[32], new FakeProtector().Unprotect(File.ReadAllBytes(KeyPath)));
+    }
+
     [Fact(DisplayName = "SEC-03: startup enforces WAL and synchronous=FULL")]
     public void SEC03_Startup_Enforces_WAL_And_Synchronous_FULL()
     {

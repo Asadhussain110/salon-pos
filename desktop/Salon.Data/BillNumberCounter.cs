@@ -29,6 +29,9 @@ public static class BillNumbers
 /// <summary>
 /// BIL-11: allocates the next number under BEGIN IMMEDIATE, commits the counter before returning,
 /// and never reuses a number. A crash can leave a gap but cannot produce a duplicate.
+/// ORDER (ADR-003): call Next BEFORE LocalWriteSession.Begin. These are deliberately two commits;
+/// an abandoned/failed/killed checkout burns the returned number rather than risking reuse.
+/// Calling Next inside an open write transaction is invalid (SQLite has no nested transactions).
 /// </summary>
 public static class BillNumberCounter
 {

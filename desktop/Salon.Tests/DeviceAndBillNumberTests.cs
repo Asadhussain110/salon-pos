@@ -115,6 +115,41 @@ public sealed class DeviceAndBillNumberTests : IDisposable
         }
     }
 
+    [Fact(DisplayName = "BIL-11/F39: abandoned checkout burns its committed number and never reuses it")]
+    public void BIL11_AbandonedCheckout_BurnsNumber_AndNeverReusesIt()
+    {
+        using var db = Open();
+        var branchId = Guid.NewGuid();
+        var deviceId = Guid.NewGuid();
+        var actor = Guid.NewGuid();
+        using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+        {
+            context.Branches.Add(Branch(branchId));
+            context.Devices.Add(Device(deviceId, branchId, "D1"));
+            context.Staff.Add(new Staff(actor, null, "Owner", "owner", null, null,
+                new DateOnly(2026, 1, 1), null, true, Now, Now));
+            context.SaveChanges();
+        }
+        DeviceIdentityStore.Activate(db, deviceId);
+
+        var burned = BillNumberCounter.Next(db); // ADR-003: counter commit precedes the write transaction.
+        Assert.Equal("D1-000001", burned);
+        using (var checkout = LocalWriteSession.Begin(db, actor))
+        {
+            var bill = new Bill(Guid.NewGuid(), burned, branchId, deviceId, null, null, null,
+                100m, "none", 0m, 0m, 0m, 100m, "completed", null, null, null, null, Now, actor, Now);
+            checkout.Add(bill, "bills", "insert", bill.Id);
+            // Simulated kill/failure: Dispose rolls back bill + outbox because Commit is never called.
+        }
+
+        using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+        {
+            Assert.Empty(context.Bills);
+            Assert.Empty(context.Outbox);
+        }
+        Assert.Equal("D1-000002", BillNumberCounter.Next(db));
+    }
+
     [Fact(DisplayName = "BIL-11/SYN-08: concurrent callers get distinct numbers and never reuse one")]
     public async Task BIL11_SYN08_ConcurrentCallersGetDistinctNumbers()
     {

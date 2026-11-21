@@ -7,7 +7,7 @@
 |-------|------|--------|------------|--------------|
 | 0 | Foundation + Test Harness | done (tag slice-0-done) | 1 | 2026-11-18 |
 | 1 | Salon.Core (money, discounts, bill math, normalization, till math, attendance math, license state machine, denominations) | done (tag slice-1-done) | 2 | 2026-11-18 |
-| 2 | Salon.Data (EF Core SQLite/SQLCipher, entities, outbox, device identity, bill counter, local mirrors) | in_progress (remediation; old slice-2-done tag retained until final gate) | 5 | 2026-11-21 |
+| 2 | Salon.Data (EF Core SQLite/SQLCipher, entities, outbox, device identity, bill counter, local mirrors) | in_progress (remediation; old slice-2-done tag retained until final gate) | 6 | 2026-11-21 |
 | 3 | Salon.Sync (push, pull, cursors, failure classes, dead-letter, id remap, drift, status) | todo | 0 | - |
 | 4 | Edge Functions (activate, heartbeat, templates, create-staff-login, support-grant + token signing + migration 000) | todo | 0 | - |
 | 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | todo | 0 | - |
@@ -22,10 +22,10 @@
 | 14 | Hardening (E1-E8, perf, a11y, installer, docs) | todo | 0 | - |
 
 ## Iteration Counter
-- Total iterations used: 8
+- Total iterations used: 9
 - Budget: 100
 
-## Requirement Coverage (trace.py output, 2026-11-21, slice-2 remediation A)
+## Requirement Coverage (trace.py output, 2026-11-21, slice-2 remediation B)
 - Total REQ IDs: 131
 - Covered by automated test names/tags: 32 (iter-3's 28 + BIL-11 + SYN-08 + FIN-14 + FIN-15; FIN-05/ATT-12 were already AUTO)
 - Covered by manual test: 0
@@ -36,19 +36,20 @@
 | Severity | Open | Closed |
 |----------|------|--------|
 | CRITICAL/BLOCKER | 0 | 2 (F1/F2) + other historical |
-| HIGH/MAJOR | 0 | Iter1 all + F20 + C1-C4 + F21-F23 + F37 |
-| MEDIUM | 7 (F25/F26 slice 3, F29 slice 14, F39/F40/F41/F43 remediation B/C) | C6-C8 + F31 + F32 purchase-unit_cost payload + F42 local schema upgrades |
-| LOW/MINOR | 9 (F10, F11 slice 13, F27, F28 slice 6, F30, F36 slice 5, F44/F45/F46 remediation B/C) | 6 historical + C9 + F33 today-boundary + F34 cross-branch isolation |
+| HIGH/MAJOR | 0 | Iter1 all + F20 + C1-C4 + F21-F23 + F37/F38 |
+| MEDIUM | 5 (F25/F26 slice 3, F29 slice 14, F41/F43 remediation C) | C6-C8 + F31 + F32 purchase-unit_cost payload + F42 local schema upgrades + F39/F40 |
+| LOW/MINOR | 6 (F10, F11 slice 13, F27, F28 slice 6, F30, F36 slice 5) | 6 historical + C9 + F33/F34 + F44/F45/F46 |
 
-## Last Verification Summary (2026-11-21, slice-2 remediation A)
-- Step0 gate: harness healthy (PostgREST 3000/3001 HTTP 200); baseline 167/167.
-- F37 reproduced red: live server expected 5450.00 vs offline 6450 after cash salary 1000. ADR-002 now keeps salary unreplicated, subtracts same-PC local-only cash markers, exposes `IsEstimate=true`, and pins another-PC +1000 estimate divergence. Server `till_expected` is required at close.
-- F42: `schema_version` + ordered idempotent upgrade step creates `local_cash_payments` on existing DBs; version-1 sentinel survives and two reopens are idempotent. `EnsureCreated` is bootstrap only.
-- Focused 5/5; full suite 169/169; build 0 errors/0 warnings; code+tests 289 changed lines, inside the ~400 cap.
-- scan_secrets clean 412 files/15 rules; check_sql_hashes all OK; trace 32 AUTO/99 later uncovered (exit 1 expected).
-- Graphify rebuilt: 1408 nodes, 3072 edges, 87 communities. No global.json/Directory.Build.props/SQL/master-prompt edits; opencode.json remains uncommitted.
-- F37/F42 closed by the listed tests; F39-F41/F43-F46 deliberately remain for remediation B/C. Slice is still remediation-in-progress and the old tag has NOT moved; 4.1 is not yet claimed.
-- NOT verified here: slice-7 actual close/server-refresh UI, slice-8 marker integration, real multi-PC sync, and schema versions beyond 2.
+## Last Verification Summary (2026-11-21, slice-2 remediation B)
+- Step0 gate: harness healthy (PostgREST 3000/3001 HTTP 200); baseline 169/169 at commit 44a0d4d.
+- F40 existing-DB/missing-key bug reproduced red, then fixed with exact `LocalDatabaseKeyMissingException` ("key missing, restore from backup"), no generated replacement/temp key, original-key restore, and first-run creation coverage.
+- F39 ADR-003 + abandoned checkout test prove bill/outbox rollback and permanent gap D1-000001→D1-000002. F44 exact eight-field staff_private payload and safe rendering tested. F45 KEEP attempts/backoff decision pinned. F46 duplicate IDs mapped to R2-O1..R2-O3 with unique current F32/F33/F34 definitions.
+- Focused suites 30/30; final full suite 173/173; build 0 errors/0 warnings; code+tests 123 changed lines.
+- scan_secrets clean 413 files/15 rules; check_sql_hashes all OK; trace 32 AUTO/99 later uncovered (exit 1 expected).
+- Deliberately removing the F40 guard reproduced SQLite error 26; restored and green. Fresh-context review unavailable (service error), so self-critique is documented and no independent pass/4.1 claim is made.
+- Graphify rebuilt: 1419 nodes, 3105 edges, 90 communities. No SQL/master/global.json/Directory.Build.props edits; opencode.json remains uncommitted. No tag moved.
+- F39/F40/F44/F45/F46 closed; F41/F43 remain remediation C. Current CRITICAL/HIGH open count is 0 at this writing.
+- NOT verified here: slice-6 two-commit checkout UI orchestration, real logging services/support/export projections, slice-3 worker honoring backoff, and final independent slice review.
 
 
 ## Graphify (dev navigation tool - NEVER evidence)
@@ -56,15 +57,16 @@ Rebuild after code changes (no LLM needed):
 ```
 & "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
 ```
-Last rebuild: 1408 nodes, 3072 edges, 87 communities (2026-11-21). There is no `build`
+Last rebuild: 1419 nodes, 3105 edges, 90 communities (2026-11-21). There is no `build`
 subcommand - `update <path>` for code, `/graphify --update` (assistant) for docs.
 (graphify-out/ is gitignored; excluded from scan + hash gate; `python -m graphify --help` for all commands)
 
 ## NEXT ACTION
-Slice 2 remediation B (NO slice 3; do NOT move `slice-2-done`). Start at the `slice-2 remediation: F37...F42...` commit after the session-end commit; read remediation A in CRITIC_LOG/TEST_EVIDENCE first.
-- F39/F40/F44/F45/F46, about 400 code+test lines: document and test bill-number-before-write ordering/gap-never-reuse; fail missing key over existing DB with "key missing, restore from backup" and never create a replacement key; test exact staff_private outbox payload/logging decision; decide and test whether inflight reset keeps attempts; remap duplicate finding IDs with an old→new note.
-- First files/tests: `desktop/Salon.Data/BillNumberCounter.cs` + `DeviceAndBillNumberTests.cs`; `LocalDatabase.cs` + `LocalDatabaseTests.cs`; `Outbox/OutboxPayload.cs` + `OutboxTests.cs`; `docs/OPEN_QUESTIONS.md`; `docs/CRITIC_LOG.md`.
-- Remediation C then owns F41 real `/sql/02` FKs in a new ordered local schema step plus F31's documented mid-pull orphan behavior, final full gate, F43's ONE tag move and 4.1 review. Do not start slice 3 until explicit approval.
+remediation C: F41 real foreign keys, F43 tag decision, then independent re-check and tag
+- Start from the new `slice-2 remediation B: ...` commit after session-end. F41 first: configure real `/sql/02` foreign keys in the EF local model and add a NEW ordered/idempotent local schema upgrade (version 3; never edit versions 1-2), preserving existing data and F31's mid-pull orphan behavior with a documented safe pull mechanism and tests.
+- First files: `desktop/Salon.Data/SalonDbContext.cs`, `LocalSchema.cs`, `LocalDatabase.cs`, `LocalMirrors.cs`; `desktop/Salon.Tests/LocalDatabaseTests.cs`, `LocalDataSchemaTests.cs`, `LocalMirrorParityTests.cs`. Prove actual `pragma_foreign_key_list` rows and real constraint enforcement, not tautologies.
+- Then final full verification + 4.1 checklist + independent re-check. F43: only on the final remediation commit after all findings are closed/owned and the suite is green, evaluate the one permitted tag move from old `b29b4934ef3ba9ec5ccfffc5dc9b5a9825530637` to that final commit and record old/new/reason in CRITIC_LOG. Never move it again.
+- Do not begin slice 3 without explicit approval. Remediation B did NOT move any tag.
 
 ## How to Resume (fresh session)
 1. Read /docs/PROGRESS.md (this file) - slice table + NEXT ACTION.

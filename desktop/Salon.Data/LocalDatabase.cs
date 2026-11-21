@@ -10,6 +10,9 @@ public sealed class LocalDatabaseIntegrityException(IReadOnlyList<string> result
     public IReadOnlyList<string> Results { get; } = results;
 }
 
+public sealed class LocalDatabaseKeyMissingException()
+    : InvalidOperationException("Local database key missing, restore from backup; no new key was created.");
+
 /// <summary>An owned, non-pooled SQLCipher connection opened through ordered, versioned local schema upgrades.</summary>
 public sealed class LocalDatabase : IDisposable
 {
@@ -25,7 +28,7 @@ public sealed class LocalDatabase : IDisposable
         ArgumentNullException.ThrowIfNull(protector);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(databasePath))!);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(protectedKeyPath))!);
-        var key = LoadOrCreateKey(protectedKeyPath, protector);
+        var key = LoadOrCreateKey(protectedKeyPath, protector, File.Exists(databasePath));
         try
         {
             var csb = new SqliteConnectionStringBuilder
@@ -77,9 +80,10 @@ public sealed class LocalDatabase : IDisposable
     public DbContextOptions<TContext> CreateContextOptions<TContext>() where TContext : DbContext =>
         new DbContextOptionsBuilder<TContext>().UseSqlite(_connection).Options;
 
-    private static byte[] LoadOrCreateKey(string path, ILocalKeyProtector protector)
+    private static byte[] LoadOrCreateKey(string path, ILocalKeyProtector protector, bool databaseExists)
     {
         if (File.Exists(path)) return ValidateKey(protector.Unprotect(File.ReadAllBytes(path)));
+        if (databaseExists) throw new LocalDatabaseKeyMissingException();
         var random = RandomNumberGenerator.GetBytes(32);
         string? temp = null;
         try
@@ -113,6 +117,8 @@ public sealed class LocalDatabase : IDisposable
     private static void ResetInflightOutbox(SqliteConnection connection)
     {
         if (!TableExists(connection, "outbox")) return;
+        // Recovery preserves attempts and next_attempt_at: a crash/reopen must not reset a bounded
+        // dependency budget or shorten backoff. Only inflight status and stale error text are reset.
         Execute(connection,
             "update outbox set status = 'pending', error_class = null, error_message = null where status = 'inflight';");
     }

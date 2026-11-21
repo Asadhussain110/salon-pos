@@ -169,6 +169,42 @@ public sealed class OutboxTests : IDisposable
         Assert.Equal(JsonValueKind.String, root.GetProperty("created_at").ValueKind);
     }
 
+    [Fact(DisplayName = "SEC-06/F44: staff_private queue payload is exact but never rendered in logs or ToString")]
+    public void SEC06_StaffPrivatePayload_ExactFields_AndSafeRendering()
+    {
+        const string cnic = "3520212345671";
+        const string pinHash = "$2a$12$test-only-not-a-real-pin-hash";
+        const string emergencyContact = "03001234567";
+        var staffId = Guid.NewGuid();
+        var lockedUntil = new DateTimeOffset(2026, 11, 21, 12, 0, 0, TimeSpan.Zero);
+        var entity = new StaffPrivate(staffId, cnic, pinHash, 5, lockedUntil,
+            "Test address", emergencyContact, lockedUntil);
+
+        var payload = OutboxPayload.Serialize(entity);
+        using var json = JsonDocument.Parse(payload);
+        var root = json.RootElement;
+        Assert.Equal(new[]
+        {
+            "address", "cnic", "emergency_contact", "pin_failed_count", "pin_hash",
+            "pin_locked_until", "staff_id", "updated_at",
+        }, root.EnumerateObject().Select(property => property.Name).OrderBy(name => name, StringComparer.Ordinal));
+        Assert.True(root.GetProperty("staff_id").GetGuid() == staffId);
+        Assert.True(root.GetProperty("cnic").GetString() == cnic);
+        Assert.True(root.GetProperty("pin_hash").GetString() == pinHash);
+        Assert.True(root.GetProperty("pin_failed_count").GetInt32() == 5);
+        Assert.True(root.GetProperty("pin_locked_until").GetDateTimeOffset() == lockedUntil);
+        Assert.True(root.GetProperty("emergency_contact").GetString() == emergencyContact);
+
+        var message = OutboxMessage.Create("staff_private", "insert", staffId, payload, staffId);
+        var renderings = new[] { entity.ToString(), $"staff={entity}", message.ToString(), $"outbox={message}" };
+        foreach (var rendering in renderings)
+        {
+            Assert.False(rendering.Contains(cnic, StringComparison.Ordinal));
+            Assert.False(rendering.Contains(pinHash, StringComparison.Ordinal));
+            Assert.False(rendering.Contains(emergencyContact, StringComparison.Ordinal));
+        }
+    }
+
     [Fact(DisplayName = "D1: outbox payload omits server-set synced_at, unit_cost and commission columns")]
     public void D1_OutboxPayload_OmitsServerSetColumns()
     {
@@ -248,6 +284,7 @@ public sealed class OutboxTests : IDisposable
         var databasePath = DatabasePath();
         var keyPath = KeyPath();
         var actor = Guid.NewGuid();
+        var retryAt = new DateTimeOffset(2030, 1, 2, 3, 4, 5, TimeSpan.Zero);
         using (var db = LocalDatabase.Open(databasePath, keyPath, new FakeKeyProtector()))
         using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
         {
@@ -256,7 +293,8 @@ public sealed class OutboxTests : IDisposable
                 OutboxMessage.Create("branches", "insert", Guid.NewGuid(), "{}", actor) with
                 {
                     Status = "inflight",
-                    Attempts = 1,
+                    Attempts = 4,
+                    NextAttemptAt = retryAt,
                     ErrorClass = "network",
                     ErrorMessage = "connection reset",
                 },
@@ -271,7 +309,8 @@ public sealed class OutboxTests : IDisposable
         {
             var rows = context.Outbox.OrderBy(message => message.Seq).ToList();
             Assert.Equal("pending", rows[0].Status);
-            Assert.Equal(1, rows[0].Attempts);
+            Assert.Equal(4, rows[0].Attempts);
+            Assert.Equal(retryAt, rows[0].NextAttemptAt);
             Assert.Null(rows[0].ErrorClass);
             Assert.Null(rows[0].ErrorMessage);
             Assert.Equal("pending", rows[1].Status);

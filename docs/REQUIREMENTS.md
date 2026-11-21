@@ -13,7 +13,7 @@
 | BIL-08 | Payment lines: cash, easypaisa, jazzcash, bank_transfer, other, credit ("pay later"); any mix; Σ lines = bill total exactly; non-cash methods are INFORMATION ONLY (optional reference), no gateway. | 1 | BillMathTests, BillMathPropertyTests | Sum-validation complete; checkout UI slice 6 |
 | BIL-09 | Credit line needs a customer with phone, `credit_allowed`, and (client-side) within `credit_limit`; the screen shows the resulting balance. |  |  | pending |
 | BIL-10 | Cash tendered → change calculator. Only the amount attributed to the bill is stored as the cash payment. |  |  | pending |
-| BIL-11 | Bill number = device prefix + zero-padded local counter (e.g. `D1-000123`), unique, never reused, survives crash, reinstall-restore and multiple PCs. | 1 | DeviceAndBillNumberTests | Local counter complete (format, reopen, concurrent, per-prefix); reinstall-restore + real crash later |
+| BIL-11 | Bill number = device prefix + zero-padded local counter (e.g. `D1-000123`), unique, never reused, survives crash, reinstall-restore and multiple PCs. | 1 | DeviceAndBillNumberTests | Local counter format/reopen/concurrency/per-prefix + abandoned-checkout burn/no-reuse (ADR-003); reinstall-restore + real multi-PC sync later |
 | BIL-12 | After checkout: "Send bill" → WhatsApp `wa.me` link prefilled from `salon_settings.whatsapp_template` (`{salon}`, `{bill_no}`, `{services}`, `{total}`), the helper presses Send; email fallback via `mailto:`; print. Each action logged in `bill_shares`. No WhatsApp API, no unofficial libraries. | 1 | NormalizationTests (wa.me URL only) | URL builder complete; template/share/print action slice 6 |
 | BIL-13 | Receipt: 80mm and 58mm thermal (ESC/POS) and a normal Windows printer; header/footer from `salon_settings`; shows lines, discounts, total, payment lines, balance on credit; reprint allowed and logged (`bill_shares.channel='print'`). |  |  | pending |
 | BIL-14 | Cash drawer: ESC/POS pulse after a cash payment; manual open is manager/owner only and logged. Optional per PC. |  |  | pending |
@@ -85,7 +85,7 @@
 | LIC-10 | Device limit per plan; revoke a PC instantly from the portal. |  |  | pending |
 | SYN-01 | Local SQLite is written first; every business write and its outbox row commit in ONE transaction. | 2 | OutboxTests | BEGIN IMMEDIATE commit/rollback + outbox table guard verified; push in slice 3 |
 | SYN-02 | Client-generated UUIDv7 ids; server-side idempotency; no duplicates after any crash/retry. | 2 | EntityRoundTripTests, OutboxTests | UUIDv7 generator + Guid round-trip verified; server idempotency in slice 3 |
-| SYN-03 | Crash-safe: after kill/reboot all unsent rows are sent on startup. | 2 | OutboxTests | startup inflight→pending recovery verified; actual push after reboot in slice 3 |
+| SYN-03 | Crash-safe: after kill/reboot all unsent rows are sent on startup. | 2 | OutboxTests | startup inflight→pending recovery preserves attempts/backoff (F45 decision); actual push after reboot in slice 3 |
 | SYN-04 | Ordered: parents before children (bills → items/payments/shares; purchases → items; till session → dependent records; device registered before its records). |  |  | pending |
 | SYN-05 | Failure classes and retry policy (D4); validation errors go to a visible dead-letter list; a bad row never blocks the queue. |  |  | pending |
 | SYN-06 | Pull master and transaction data incrementally (D4 cursors) so a new PC rebuilds from the server. | 2 | EntityRoundTripTests | Schema parity prerequisite only; pull cursors in slice 3 |
@@ -122,10 +122,10 @@
 | ADM-18 | The portal never displays salon cash, sales, customers, inventory or services (static test, 1.4). |  |  | pending |
 | SEC-01 | No secret in any client, repo, log or build artefact (`tools/scan_secrets.sh`, gitleaks-style, also scans compiled output). |  |  | pending |
 | SEC-02 | Cross-salon isolation holds because projects are separate; additionally automated tests prove each role's allow/deny matrix (1.5) against real RLS. |  |  | pending |
-| SEC-03 | Local DB encrypted (SQLCipher); key protected by Windows DPAPI; tokens/refresh tokens protected with DPAPI. | 2 | LocalDatabaseTests, EntityRoundTripTests, RemainingEntityTests | SQLCipher + DPAPI key + all 29 entity round-trips verified; token storage later |
+| SEC-03 | Local DB encrypted (SQLCipher); key protected by Windows DPAPI; tokens/refresh tokens protected with DPAPI. | 2 | LocalDatabaseTests, EntityRoundTripTests, RemainingEntityTests | SQLCipher + DPAPI key + all 29 entity round-trips + missing-key restore/first-run generation rules (F40); token storage later |
 | SEC-04 | Login throttling: PIN 5 wrong tries → 5 min lock (server rule and local rule); Supabase Auth rate limits relied on and tested. |  |  | pending |
 | SEC-05 | Inputs validated (phone, CNIC, money, lengths); parameterized queries only; output encoded (URL-encode `wa.me` text, escape HTML in receipts/portal, neutralize CSV formula injection in exports). | 1 | NormalizationTests (D8/URL only) | Phone/CNIC/wa.me complete; remaining checks screens/export slices |
-| SEC-06 | CNIC masked in UI; PIN hashes never logged; no personal data in telemetry/logs. | 2 | NormalizationTests, RemainingEntityTests | Core masking + safe staff_private output verified; UI/telemetry later |
+| SEC-06 | CNIC masked in UI; PIN hashes never logged; no personal data in telemetry/logs. | 2 | NormalizationTests, RemainingEntityTests | Core masking + exact staff_private queue payload + safe ToString/log interpolation verified (F44); UI/telemetry consumers later |
 | SEC-07 | Audit trail: SQL `audit_log` for sensitive tables; sensitive UI actions (void, manual attendance, opening adjustment, write-off, PIN reset, elevation) are always attributable to a named actor. |  |  | pending |
 | SEC-08 | Update packages verified by `sha256` + Ed25519 signature before install. |  |  | pending |
 | SEC-09 | Activation brute-force limit: ≤ 10 failed attempts/hour per IP hash (counted via `error_logs`), codes are single-use and expire. |  |  | pending |
