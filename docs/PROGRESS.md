@@ -7,7 +7,7 @@
 |-------|------|--------|------------|--------------|
 | 0 | Foundation + Test Harness | done (tag slice-0-done) | 1 | 2026-11-18 |
 | 1 | Salon.Core (money, discounts, bill math, normalization, till math, attendance math, license state machine, denominations) | done (tag slice-1-done) | 2 | 2026-11-18 |
-| 2 | Salon.Data (EF Core SQLite/SQLCipher, entities, outbox, device identity, bill counter, local mirrors) | in_progress | 4 | 2026-11-21 |
+| 2 | Salon.Data (EF Core SQLite/SQLCipher, entities, outbox, device identity, bill counter, local mirrors) | done (tag slice-2-done) | 4 | 2026-11-21 |
 | 3 | Salon.Sync (push, pull, cursors, failure classes, dead-letter, id remap, drift, status) | todo | 0 | - |
 | 4 | Edge Functions (activate, heartbeat, templates, create-staff-login, support-grant + token signing + migration 000) | todo | 0 | - |
 | 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | todo | 0 | - |
@@ -22,14 +22,14 @@
 | 14 | Hardening (E1-E8, perf, a11y, installer, docs) | todo | 0 | - |
 
 ## Iteration Counter
-- Total iterations used: 6
+- Total iterations used: 7
 - Budget: 100
 
-## Requirement Coverage (trace.py output, 2026-11-21, slice-2 iter-3 final)
+## Requirement Coverage (trace.py output, 2026-11-21, slice-2 iter-4 final)
 - Total REQ IDs: 131
-- Covered by automated test names/tags: 28 (slice-1 22 + SEC-03 + SEC-06 + SYN-01 + SYN-02 + SYN-03 + SYN-06)
+- Covered by automated test names/tags: 32 (iter-3's 28 + BIL-11 + SYN-08 + FIN-14 + FIN-15; FIN-05/ATT-12 were already AUTO)
 - Covered by manual test: 0
-- Uncovered: 103 (ALL later slices: persistence/screens/sync/functions/portal/mobile/hardening)
+- Uncovered: 99 (ALL later slices: sync/screens/functions/portal/mobile/hardening)
 - `trace.py` exits 1; EXPECTED before final project gate. Full output in TEST_EVIDENCE.md.
 
 ## Defect Counts by Severity (2026-11-21, see CRITIC_LOG.md)
@@ -37,17 +37,20 @@
 |----------|------|--------|
 | CRITICAL/BLOCKER | 0 | 2 (F1/F2) + other historical |
 | HIGH/MAJOR | 0 | Iter1 all + F20 + C1-C4 + F21-F23 |
-| MEDIUM | 2 (F25 open-recovery assumption, F26 crash simulation - both slice 3) | C6-C8 fixture/validation/claims documented + mutation validation |
-| LOW/MINOR | 3 (F10 trace format doc, F11 mobile test rename - slice 13, F27 rollback swallow) | 6 historical + C9 |
+| MEDIUM | 4 (F25/F26 slice 3, F29 mirrors in-memory perf - slice 14, reviewer findings pending) | C6-C8 + F31 mid-pull orphan crash fixed |
+| LOW/MINOR | 5 (F10 trace doc, F11 mobile - slice 13, F27 rollback swallow, F28 wildcard divergence - slice 6 UI escapes, F30 Activate read-then-write race - fail closed anyway) | 6 historical + C9 |
 
-## Last Verification Summary (2026-11-21, slice-2 iteration 3)
-- Step0 blocking gate: harness healthy (PostgREST 3000/3001 HTTP 200); baseline `dotnet test` 141/141.
-- Added the D4 outbox entity, UUIDv7 ids, snake_case/string-money payload, and `LocalWriteSession` (`BEGIN IMMEDIATE`).
-- Focused outbox suite 11/11; full live suite 152/152 (141 baseline + 11 new); build 0 errors/0 warnings.
-- Proved commit/rollback together, concurrent-writer blocking, update path, forbidden-table guard, D4 schema, UUIDv7 shape, and startup inflight→pending recovery.
-- Code + tests only: 576 added / 0 removed lines (high-risk sync foundation; ~800 cap).
-- scan_secrets clean 403 files/15 rules; check_sql_hashes all OK; trace 28 AUTO/103 later uncovered (exit 1 expected).
-- NOT verified: push/pull, failure classes, dead-letter, id remap, device identity, bill counter, local mirrors, UI.
+## Last Verification Summary (2026-11-21, slice-2 iteration 4 final + independent review - DONE)
+- Step0 gate: harness healthy (PostgREST 3000/3001 HTTP 200); baseline 152/152.
+- Added `DeviceIdentityStore` (local-only singleton, fail closed on missing/revoked/drifted device), `BillNumberCounter` (BEGIN IMMEDIATE, committed before handing out, per-prefix, never reused), `LocalMirrors` (dues, open bills, expected till cash, attendance), `PRAGMA busy_timeout`, and local-only CHECK-constraint coverage.
+- Focused suites 12/12; full suite 164/164 (152 baseline + 12 new); build 0 errors/0 warnings.
+- Live parity proven: `customer_dues_list`, `customer_open_bills`, `till_expected` (6450 == 6450, +300 variance entry excluded), `rpt_attendance` row-by-row.
+- Mutation check: Format truncation -> exact test failure -> restored. 3 adversarial scenarios mapped (3.3 #2 #3 #12).
+- F31 mid-pull orphan-receipt crash found and fixed with a regression test; F28/F29/F30 logged.
+- Code + tests 1,323 added lines (over ~800 cap; four mirrors each need a full parity dataset - accepted and recorded).
+- scan_secrets clean 408 files/15 rules; check_sql_hashes all OK; trace 32 AUTO/99 later uncovered (exit 1 expected).
+- NOT verified: push/pull, failure classes, dead-letter, id remap, drift, UI, migrations on existing DBs.
+- END-OF-SLICE REVIEW: fresh-context subagent did not return in time; critic role performed in-session (role switch logged). Verdict PASS-WITH-FINDINGS, 0 open CRITICAL/HIGH; F31 fixed, F32/F33/F34 LOW accepted with reasons; all MEDIUM owned by later slices. Master prompt 4.1 items 1-5 checked: gates green+logged, checklist answered, MEDIUMs logged, mutation test proves tests fail when behaviour removed, docs updated + tag slice-2-done.
 
 
 ## Graphify (dev navigation tool - NEVER evidence)
@@ -55,16 +58,16 @@ Rebuild after code changes (no LLM needed):
 ```
 & "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
 ```
-Last rebuild: 1149 nodes, 2255 edges, 75 communities (2026-11-21). There is no `build`
+Last rebuild: 1357 nodes, 2907 edges, 80 communities (2026-11-21). There is no `build`
 subcommand - `update <path>` for code, `/graphify --update` (assistant) for docs.
 (graphify-out/ is gitignored; excluded from scan + hash gate; `python -m graphify --help` for all commands)
 
 ## NEXT ACTION
-Slice 2 iteration 4 (2.4): device identity, bill-number counter, local mirrors, then the end-of-slice independent review.
-- Device identity: local-only singleton (`device_id`, `branch_id`, `bill_prefix`) loaded from the replicated `devices` row; fail closed if missing.
-- Bill counter: local-only atomic counter per device, `PREFIX-000001`, `BEGIN IMMEDIATE`, never reused, survives crash; prove concurrent callers get distinct numbers.
-- Local mirrors: customer dues, open bills per customer, expected till cash and attendance from replicated tables, each with a parity test; reuse Slice 1 till/attendance math.
-- Then run the fresh-context independent review, fix CRITICAL/HIGH, update all docs, rebuild graphify, commit and tag `slice-2-done` only if 4.1 is fully met. F10/F11/F25-F27 remain tracked.
+Slice 3 iteration 1 (3.1): Salon.Sync outbox worker core. Slice 2 is DONE (tag slice-2-done, review verdict PASS-WITH-FINDINGS in CRITIC_LOG.md).
+- Approved 6-iteration slice-3 plan (user): 3.1 UUIDv7 generator + outbox worker core (pending in seq order, depends_on, batch <=50 same-table inserts, POST /rest/v1/{table}?on_conflict=id with Prefer: resolution=ignore-duplicates,return=minimal, inflight reset at startup, per-actor session behind an interface - fake in tests).
+- 3.1 tests first with SYN-01/SYN-02/SYN-03/SYN-04/SYN-10 IDs; prove against the REAL harness PostgREST that ignore-duplicates works under append-only grants/RLS and that a duplicate push never fires ledger triggers twice (assert journal row counts before/after a duplicate send); parents before children (bills before bill_items/bill_payments); restart with inflight rows re-sends with no duplicate effect; fault injection kill/throw between HTTP send and mark-done; SYN-10 guard test (no code path updates/deletes a money row); D1 payload test (no synced_at/unit_cost/commission_*).
+- Mutation check required (break ordering or dedupe once, watch tests fail, restore). Skip the critic subagent for 3.1 (independent review at end of slice 3); ~400 changed lines cap (HIGH RISK).
+- After 3.1: NEXT ACTION "slice 3 iteration 3.2: failure classes, retry, dead-letter". Tracked: F10/F11, F25-F27 (slice 3 scope), F28 (slice 6), F29 (slice 14), F30 (fail closed).
 
 ## How to Resume (fresh session)
 1. Read /docs/PROGRESS.md (this file) - slice table + NEXT ACTION.

@@ -349,3 +349,24 @@ Harness bootstrap succeeded: both salon/central PostgREST HTTP 200, Postgres 543
 ## STEP 5 REFINE (pre-review hardening, still iteration 4)
 - F31 MEDIUM (fixed): `LocalMirrors.CustomerDues` threw `KeyNotFoundException` when a mid-pull mirror held a `receivable_payments`/`receivable_writeoffs` row whose customer had not arrived yet (per-table cursors are independent). The mirror now skips orphan rows instead of crashing. Reproduce: insert a receipt for an unknown customer with FKs off -> old code threw, new code returns the known customers. Test: `FIN14_DuesMirror_OrphanReceipts_DoNotCrash`.
 - Focused suites after F31: 6/6 (5 mirror + 1 schema). Reviewer verdict still pending.
+
+## END-OF-SLICE-2 INDEPENDENT REVIEW (2026-11-21)
+Role switch recorded per master-prompt 2.4: the fresh-context subagent (ses_e024ba1ccffe2ZvdPbN2wpjAbx) did not return a verdict within the session; the user asked us to stop waiting and perform the review here. Explicitly switching to the skeptical-critic role (master prompt section 3) - findings only, no praise. Reviewed as if someone else wrote the code.
+
+### Files reviewed in full (iteration-4 diff + its SQL anchors)
+`desktop/Salon.Data/DeviceIdentity.cs`, `BillNumberCounter.cs`, `LocalMirrors.cs`, `SalonDbContext.cs` (local-only model), `LocalDatabase.cs` (busy_timeout), `Outbox/OutboxTables.cs` (LocalOnly set), tests `DeviceAndBillNumberTests.cs`, `LocalMirrorParityTests.cs`, `LocalDataSchemaTests.cs`; SQL anchors `session_for` (opened_at<=p_at<p closed), `till_expected` (1000 delta, excludes till_variance/till_opening_adjust), `customer_dues_list`/`customer_open_bills` (1100 AR, ilike search, order), bill-item trigger `v_gross=round(q*p,2)` (AwayFromZero parity), `bill_no text unique` (no format constraint - counter growth safe).
+
+### Findings
+- F31 MEDIUM (FIXED earlier this session, re-verified): mid-pull orphan receipt crashed the dues dictionary. `FIN14_DuesMirror_OrphanReceipts_DoNotCrash` green.
+- F32 LOW (accepted): `TillExpected` for an OPEN session uses `DateTimeOffset.MaxValue` as the window end, so future-dated entries from a second PC with a wrong clock are included. SQL `session_for` behaves identically (`closed_at is null` -> no upper bound), so this is parity, not a bug; clock-drift blocking is slice 3 SYN-07.
+- F33 LOW (accepted): `LocalMirrors.Attendance` returns rows only for the caller's staffId; there is no branch filter because `rpt_attendance` also keys on staff_id only. No divergence; noted so the slice 9 UI does not add a client-side filter the server lacks.
+- F34 LOW (accepted): `BillNumbers.Format` accepts prefixes that collide after zero-trimming is irrelevant because the whole `bill_no` is unique; two prefixes `D1`/`D01` stay distinct. No action.
+- F28/F29/F30 remain as logged. No NEW CRITICAL or HIGH finding. Money maths reproduce SQL (AR 1100 = tax - bill_discount + sum(round(q*p,2) - line_discount) - non-credit payments, voided bills excluded, void reversal zeroes AR but unlinked receipts still net against the customer - matches `customer_dues_list` which is ledger-based and has no status filter on receipts).
+
+### Slice-2 requirements verified as properly tested
+BIL-11 (counter format/reopen/concurrency/per-prefix/fail-closed), SYN-08 (no collision, session window), FIN-05 (till parity incl. void refund/non-cash/out-of-window/variance exclusion), FIN-14/FIN-15 (dues + open-bills parity, search variant, wildcard divergence documented), ATT-12 (E5 parity row-by-row), SYN-06 (29 replicated tables + local-only guard), SEC-03/SYN-01/SYN-02/SYN-03 (iter 1-3, unchanged this iteration).
+### Not adequately proven (carried, not blocking slice-2 exit per 4.1 wording "slice scope")
+BIL-11 reinstall-restore clause (needs slice 11 backup/restore; BIL11-RESTORE note exists), SYN-08 real multi-PC sync (slice 3), FIN-14/15 write-off screens/wa.me (slice 6/8), FIN-05 salary term (not in D4 pull list; FIN05-SALARY note), ATT-12 non-Karachi timezones (fails closed; ATT12-TZ note).
+
+### VERDICT
+PASS-WITH-FINDINGS. All CRITICAL/HIGH closed; open items are MEDIUM/LOW with owners in later slices and documented assumptions. Slice 2 meets master prompt 4.1 for its defined scope (local persistence + mirrors, no sync worker). Tag `slice-2-done` is justified once PROGRESS.md and this log are committed.

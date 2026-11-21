@@ -842,7 +842,7 @@ python tools\trace.py
 Step0 harness gate: PostgREST 3000 and 3001 both HTTP 200 (`Invoke-WebRequest`).
 Baseline before changes: full `dotnet test` 152/152 (slice-2 iter-3 result, unchanged tree at 045387a).
 
-`
+```
 dotnet test Salon.Tests/Salon.Tests.csproj --filter "FullyQualifiedName~DeviceAndBillNumberTests"
 > Passed!  - Failed: 0, Passed: 6, Skipped: 0, Total: 6
   BIL-11: device identity loads the replicated row and fails closed when it is missing, revoked or changed
@@ -879,6 +879,23 @@ python tools/trace.py
 > Found 131 requirement IDs
 > 32 AUTO; 99 UNCOVERED (all later-slice requirements; FIN-05/ATT-12 were already AUTO)
 > FAIL: 99 requirement(s) not covered - exit 1, expected before the final project gate
-`
-- Code + tests only: ~1,050 added lines (three new Salon.Data files ~430, two test files ~620) - over the ~800 guideline; the four mirrors each need their own parity dataset, and the alternative (splitting mirrors into a 5th iteration) would leave 2.4 without end-to-end parity proof. Accepted and recorded.
+```
+- Code + tests only: 1,323 added lines net of the 4 modified pre-existing files (commit 65b6cf3 = 1,337 insertions/7 deletions incl. docs) - over the ~800 guideline; the four mirrors each need their own parity dataset, and the alternative (splitting mirrors into a 5th iteration) would leave 2.4 without end-to-end parity proof. Accepted and recorded.
 - NOT verified in this iteration: push/pull sync, failure classes, dead-letter, id remap (slice 3), any UI, schema migration on existing databases (EnsureCreated only), token/refresh-token DPAPI storage.
+
+### Slice-2 iteration 4 - final re-verification after F31 + mutation check (2026-11-21)
+```
+Mutation check: BillNumbers.Format truncated to 6 chars ([..Width])
+> Failed! - Failed: 1 (BIL-11 format/growth test, D1-1000000 assertion), Passed: 5 - mutation caught; restored.
+
+dotnet test Salon.Tests/Salon.Tests.csproj --filter "LocalMirrorParityTests|LocalDataSchemaTests|DeviceAndBillNumberTests"
+> Passed! - Failed: 0, Passed: 12, Skipped: 0, Total: 12
+
+dotnet test Salon.Tests/Salon.Tests.csproj   (full, final for iter-4 checkpoint 65b6cf3)
+> Passed! - Failed: 0, Passed: 164, Skipped: 0, Total: 164
+  (152 iter-3 baseline + 6 device/bill + 4 mirror parity + 1 wildcard-divergence + 1 schema guard
+   + 1 orphan-receipt regression = 12 new)
+
+graphify update .
+> Rebuilt: 1357 nodes, 2907 edges, 80 communities (graphify-out/, gitignored)
+```
