@@ -34,6 +34,8 @@ public sealed class SalonDbContext(DbContextOptions<SalonDbContext> options) : D
     public DbSet<AttendanceLog> AttendanceLogs => Set<AttendanceLog>();
     public DbSet<StaffAdvance> StaffAdvances => Set<StaffAdvance>();
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
+    public DbSet<LocalDevice> LocalDevices => Set<LocalDevice>();
+    public DbSet<BillCounter> BillCounters => Set<BillCounter>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -53,6 +55,22 @@ public sealed class SalonDbContext(DbContextOptions<SalonDbContext> options) : D
                 table.HasCheckConstraint("ck_outbox_status", "status in ('pending', 'inflight', 'done', 'dead')");
             });
             entity.HasIndex(message => new { message.Status, message.Seq });
+        });
+
+        modelBuilder.Entity<LocalDevice>(entity =>
+        {
+            entity.ToTable("local_device", table =>
+            {
+                table.HasCheckConstraint("ck_local_device_singleton", "id = 1");
+                table.HasCheckConstraint("ck_local_device_prefix",
+                    "length(bill_prefix) between 1 and 6 and bill_prefix not glob '*[^A-Z0-9]*'");
+            });
+        });
+
+        modelBuilder.Entity<BillCounter>(entity =>
+        {
+            entity.ToTable("bill_counter", table =>
+                table.HasCheckConstraint("ck_bill_counter_last_number", "last_number >= 1"));
         });
     }
 

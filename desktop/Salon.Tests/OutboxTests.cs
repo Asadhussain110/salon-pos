@@ -146,7 +146,7 @@ public sealed class OutboxTests : IDisposable
         using var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
         context.Database.EnsureCreated();
         var modelTables = context.Model.GetEntityTypes()
-            .Where(entity => entity.GetTableName() != "outbox")
+            .Where(entity => !OutboxTables.LocalOnly.Contains(entity.GetTableName()!))
             .Select(entity => entity.GetTableName()!)
             .OrderBy(table => table, StringComparer.Ordinal);
         Assert.Equal(modelTables, OutboxTables.Replicated.OrderBy(table => table, StringComparer.Ordinal));

@@ -105,7 +105,7 @@ public sealed class EntityRoundTripTests : IDisposable
         var sql = File.ReadAllText(FindSql02());
         var sqlTables = ParseSqlTables(sql);
         var modelTables = context.Model.GetEntityTypes()
-            .Where(entity => entity.GetTableName() != "outbox")
+            .Where(entity => !OutboxTables.LocalOnly.Contains(entity.GetTableName()!))
             .ToDictionary(entity => entity.GetTableName()!, entity => entity.GetProperties().Select(p => p.GetColumnName()!).ToHashSet(StringComparer.Ordinal));
 
         Assert.Equal(29, modelTables.Count);

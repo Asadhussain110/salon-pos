@@ -3,6 +3,12 @@ namespace Salon.Data;
 /// <summary>The exact D4 replicate list. Anything else, especially the NEVER-replicate tables, cannot enter the outbox.</summary>
 public static class OutboxTables
 {
+    /// <summary>Tables that exist only in the encrypted local database and are never pushed.</summary>
+    public static IReadOnlySet<string> LocalOnly { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "outbox", "local_device", "bill_counter",
+    };
+
     public static IReadOnlySet<string> Replicated { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         "branches",

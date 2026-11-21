@@ -57,6 +57,7 @@ public sealed class LocalDatabase : IDisposable
                 Execute(connection, "PRAGMA foreign_keys = ON;");
                 if (Scalar<long>(connection, "PRAGMA foreign_keys;") != 1)
                     throw new InvalidOperationException("SQLite could not enable foreign keys.");
+                Execute(connection, "PRAGMA busy_timeout = 5000;");
                 ResetInflightOutbox(connection);
                 return new LocalDatabase(connection);
             }

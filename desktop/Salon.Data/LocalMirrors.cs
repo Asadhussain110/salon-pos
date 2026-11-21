@@ -1,0 +1,231 @@
+using Microsoft.EntityFrameworkCore;
+using Salon.Core;
+using CoreSchedule = Salon.Core.StaffSchedule;
+
+namespace Salon.Data;
+
+public sealed record CustomerDue(
+    Guid CustomerId, string FullName, string Phone, decimal Dues, decimal? CreditLimit, DateTimeOffset? LastBillAt);
+
+public sealed record CustomerOpenBill(
+    Guid BillId, string BillNo, DateTimeOffset CreatedAt, decimal Total, decimal Balance);
+
+/// <summary>
+/// D4 offline mirrors. These are read-only projections of the replicated tables and deliberately
+/// reproduce the server ledger maths (1100 receivable) and the Slice-1 till/attendance maths.
+/// </summary>
+public static class LocalMirrors
+{
+    public static IReadOnlyList<CustomerDue> CustomerDues(
+        LocalDatabase database, string? search = null, bool onlyWithDues = true)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
+
+        var bills = context.Bills.AsNoTracking()
+            .Select(row => new { row.Id, row.CustomerId, row.Status, row.TaxAmount, row.DiscountAmount, row.CreatedAt })
+            .ToList().Where(row => row.CustomerId is not null).ToList();
+        var items = context.BillItems.AsNoTracking()
+            .Select(row => new { row.BillId, row.Quantity, row.UnitPrice, row.DiscountAmount }).ToList();
+        var payments = context.BillPayments.AsNoTracking().Where(row => row.Method != "credit")
+            .Select(row => new { row.BillId, row.Amount }).ToList();
+        var receipts = context.ReceivablePayments.AsNoTracking()
+            .Select(row => new { row.CustomerId, row.Amount }).ToList();
+        var writeoffs = context.ReceivableWriteoffs.AsNoTracking()
+            .Select(row => new { row.CustomerId, row.Amount }).ToList();
+        var customers = context.Customers.AsNoTracking()
+            .Select(row => new { row.Id, row.FullName, row.Phone, row.CreditLimit }).ToList();
+
+        var arByBill = ArByBill(bills.Select(row => new BillRow(row.Id, row.Status, row.TaxAmount, row.DiscountAmount)).ToList(),
+            items.Select(row => new ItemRow(row.BillId, row.Quantity, row.UnitPrice, row.DiscountAmount)).ToList(),
+            payments.Select(row => new PaymentRow(row.BillId, row.Amount)).ToList());
+        var dues = customers.ToDictionary(row => row.Id, _ => 0m);
+        var lastBill = new Dictionary<Guid, DateTimeOffset?>();
+        foreach (var bill in bills)
+        {
+            if (bill.Status != "completed") continue;
+            var customerId = bill.CustomerId!.Value;
+            if (dues.ContainsKey(customerId)) dues[customerId] += arByBill[bill.Id];
+            lastBill[customerId] = lastBill.TryGetValue(customerId, out var current) && current >= bill.CreatedAt
+                ? current
+                : bill.CreatedAt;
+        }
+        // A mid-pull mirror can hold a receipt/writeoff whose customer row has not arrived yet;
+        // skip it rather than crash - the next pull brings the customer and the balance self-heals.
+        foreach (var receipt in receipts)
+            if (dues.ContainsKey(receipt.CustomerId)) dues[receipt.CustomerId] -= receipt.Amount;
+        foreach (var writeoff in writeoffs)
+            if (dues.ContainsKey(writeoff.CustomerId)) dues[writeoff.CustomerId] -= writeoff.Amount;
+
+        var rows = customers.Select(customer => new CustomerDue(customer.Id, customer.FullName, customer.Phone,
+            dues[customer.Id], customer.CreditLimit, lastBill.GetValueOrDefault(customer.Id)));
+        if (onlyWithDues) rows = rows.Where(row => row.Dues > 0);
+        if (!string.IsNullOrEmpty(search))
+            rows = rows.Where(row => row.FullName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                                     row.Phone.Contains(search, StringComparison.Ordinal));
+        return rows.OrderByDescending(row => row.Dues).ThenBy(row => row.FullName, StringComparer.Ordinal).ToList();
+    }
+
+    public static IReadOnlyList<CustomerOpenBill> CustomerOpenBills(LocalDatabase database, Guid customerId)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
+
+        var bills = context.Bills.AsNoTracking()
+            .Where(row => row.CustomerId == customerId && row.Status == "completed")
+            .Select(row => new { row.Id, row.BillNo, row.TaxAmount, row.DiscountAmount, row.Total, row.CreatedAt })
+            .ToList();
+        var billIds = bills.Select(row => row.Id).ToHashSet();
+        var items = context.BillItems.AsNoTracking()
+            .Select(row => new { row.BillId, row.Quantity, row.UnitPrice, row.DiscountAmount }).ToList()
+            .Where(row => billIds.Contains(row.BillId))
+            .Select(row => new ItemRow(row.BillId, row.Quantity, row.UnitPrice, row.DiscountAmount)).ToList();
+        var payments = context.BillPayments.AsNoTracking().Where(row => row.Method != "credit")
+            .Select(row => new { row.BillId, row.Amount }).ToList()
+            .Where(row => billIds.Contains(row.BillId))
+            .Select(row => new PaymentRow(row.BillId, row.Amount)).ToList();
+        var receipts = context.ReceivablePayments.AsNoTracking()
+            .Where(row => row.CustomerId == customerId && row.BillId != null)
+            .Select(row => new { row.BillId, row.Amount }).ToList();
+        var writeoffs = context.ReceivableWriteoffs.AsNoTracking()
+            .Where(row => row.CustomerId == customerId && row.BillId != null)
+            .Select(row => new { row.BillId, row.Amount }).ToList();
+
+        var arByBill = ArByBill(
+            bills.Select(row => new BillRow(row.Id, "completed", row.TaxAmount, row.DiscountAmount)).ToList(),
+            items, payments);
+        return bills.Select(bill => new CustomerOpenBill(bill.Id, bill.BillNo, bill.CreatedAt, bill.Total,
+                arByBill[bill.Id]
+                - receipts.Where(row => row.BillId == bill.Id).Sum(row => row.Amount)
+                - writeoffs.Where(row => row.BillId == bill.Id).Sum(row => row.Amount)))
+            .Where(row => row.Balance > 0)
+            .OrderBy(row => row.CreatedAt)
+            .ToList();
+    }
+
+    public static decimal TillExpected(LocalDatabase database, Guid tillSessionId)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
+        var session = context.TillSessions.AsNoTracking().SingleOrDefault(row => row.Id == tillSessionId)
+            ?? throw new InvalidOperationException("Till session not found in the local mirror.");
+        var end = session.ClosedAt ?? DateTimeOffset.MaxValue;
+        bool InWindow(DateTimeOffset at) => at >= session.OpenedAt && at < end;
+
+        var cashPayments = context.BillPayments.AsNoTracking()
+            .Where(row => row.BranchId == session.BranchId && row.Method == "cash")
+            .Select(row => new { row.BillId, row.Amount, row.CreatedAt }).ToList();
+        var cashBillPayments = cashPayments.Where(row => InWindow(row.CreatedAt)).Sum(row => row.Amount);
+
+        var voidedBills = context.Bills.AsNoTracking()
+            .Where(row => row.BranchId == session.BranchId && row.Status == "void" && row.VoidedAt != null)
+            .Select(row => new { row.Id, row.VoidedAt }).ToList()
+            .Where(row => InWindow(row.VoidedAt!.Value))
+            .Select(row => row.Id).ToHashSet();
+        var cashVoidRefunds = cashPayments.Where(row => voidedBills.Contains(row.BillId)).Sum(row => row.Amount);
+
+        var cashDues = context.ReceivablePayments.AsNoTracking()
+            .Where(row => row.BranchId == session.BranchId && row.Method == "cash")
+            .Select(row => new { row.Amount, row.CreatedAt }).ToList()
+            .Where(row => InWindow(row.CreatedAt)).Sum(row => row.Amount);
+
+        var tillEntries = context.TillEntries.AsNoTracking().Where(row => row.BranchId == session.BranchId)
+            .Select(row => new { row.Kind, row.Amount, row.CreatedAt }).ToList()
+            .Where(row => InWindow(row.CreatedAt)).ToList();
+        if (tillEntries.Any(row => row.Kind is not ("owner_cash_in" or "owner_withdrawal")))
+            throw new InvalidOperationException("Local till entry has a kind the server would reject.");
+        var topUps = tillEntries.Where(row => row.Kind == "owner_cash_in").Sum(row => row.Amount);
+        var withdrawals = tillEntries.Where(row => row.Kind == "owner_withdrawal").Sum(row => row.Amount);
+
+        var expenses = context.Expenses.AsNoTracking()
+            .Where(row => row.BranchId == session.BranchId && row.PaymentStatus == "paid" && row.PaidVia == "cash")
+            .Select(row => new { row.Amount, row.CreatedAt }).ToList()
+            .Where(row => InWindow(row.CreatedAt)).Sum(row => row.Amount);
+
+        var payables = context.PayablePayments.AsNoTracking()
+            .Where(row => row.BranchId == session.BranchId && row.Method == "cash")
+            .Select(row => new { row.ExpenseId, row.PurchaseId, row.Amount, row.CreatedAt }).ToList()
+            .Where(row => InWindow(row.CreatedAt)).ToList();
+        if (payables.Any(row => (row.ExpenseId is null) == (row.PurchaseId is null)))
+            throw new InvalidOperationException("Local payable payment does not match the SQL one-parent rule.");
+        var expensePayables = payables.Where(row => row.ExpenseId is not null).Sum(row => row.Amount);
+        var supplierPayables = payables.Where(row => row.PurchaseId is not null).Sum(row => row.Amount);
+
+        var advances = context.StaffAdvances.AsNoTracking()
+            .Where(row => row.BranchId == session.BranchId && row.Method == "cash")
+            .Select(row => new { row.Amount, row.CreatedAt }).ToList()
+            .Where(row => InWindow(row.CreatedAt)).Sum(row => row.Amount);
+
+        // salary_payments is not in the D4 pull list; offline salary cash is logged as an open gap.
+        return TillMath.ExpectedCash(session.OpeningCash, new TillFlows(
+            CashBillPayments: cashBillPayments,
+            CashDuesReceived: cashDues,
+            OwnerTopUps: topUps,
+            CashPayoutsExpenses: expenses + expensePayables,
+            OwnerWithdrawals: withdrawals,
+            CashAdvancesSalary: advances,
+            CashSupplierPayments: supplierPayables,
+            CashVoidRefunds: cashVoidRefunds));
+    }
+
+    public static IReadOnlyList<AttendanceDay> Attendance(
+        LocalDatabase database, Guid staffId, DateOnly from, DateOnly to, DateOnly karachiToday)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        if (to < from) throw new ArgumentException("Report end cannot precede start.", nameof(to));
+        using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
+        var staff = context.Staff.AsNoTracking().SingleOrDefault(row => row.Id == staffId)
+            ?? throw new InvalidOperationException("Staff member not found in the local mirror.");
+        if (!staff.IsActive) return Array.Empty<AttendanceDay>();
+
+        var timezone = context.AppState.AsNoTracking().Where(row => row.Id == 1)
+            .Select(row => row.Timezone).SingleOrDefault();
+        if (timezone is not null && !string.Equals(timezone, "Asia/Karachi", StringComparison.Ordinal))
+            throw new NotSupportedException(
+                $"Offline attendance currently supports Asia/Karachi only (app_state.timezone='{timezone}').");
+
+        var schedules = context.StaffSchedule.AsNoTracking().Where(row => row.StaffId == staffId)
+            .Select(row => new { row.Weekday, row.IsOff, row.ExpectedArrival, row.ExpectedDeparture, row.GraceMinutes })
+            .ToList()
+            .ToDictionary(row => (int)row.Weekday, row => new CoreSchedule(
+                row.Weekday, row.IsOff, row.ExpectedArrival, row.ExpectedDeparture, row.GraceMinutes));
+        var leaves = context.StaffLeaves.AsNoTracking().Where(row => row.StaffId == staffId)
+            .Select(row => row.LeaveDate).ToHashSet();
+        var punches = context.AttendanceLogs.AsNoTracking().Where(row => row.StaffId == staffId)
+            .Select(row => new { row.StaffId, row.Kind, row.CreatedAt, row.Method, row.Note })
+            .ToList()
+            // SQLite cannot ORDER BY DateTimeOffset; punch order is applied client-side.
+            .OrderBy(row => row.CreatedAt)
+            .Select(row => new AttendancePunch(row.StaffId, row.Kind, row.CreatedAt, row.Method, row.Note))
+            .ToList();
+
+        var start = from < staff.JoinedOn ? staff.JoinedOn : from;
+        var finish = staff.LeftOn is { } leftOn && to > leftOn ? leftOn : to;
+        return finish < start
+            ? Array.Empty<AttendanceDay>()
+            : AttendanceMath.Report(staffId, start, finish, karachiToday, punches, schedules, leaves);
+    }
+
+    private sealed record BillRow(Guid Id, string Status, decimal TaxAmount, decimal DiscountAmount);
+    private sealed record ItemRow(Guid BillId, decimal Quantity, decimal UnitPrice, decimal DiscountAmount);
+    private sealed record PaymentRow(Guid BillId, decimal Amount);
+
+    private static Dictionary<Guid, decimal> ArByBill(
+        IReadOnlyList<BillRow> bills, IReadOnlyList<ItemRow> items, IReadOnlyList<PaymentRow> payments)
+    {
+        var itemTotals = items.GroupBy(row => row.BillId).ToDictionary(group => group.Key,
+            group => group.Sum(row => Round(row.Quantity * row.UnitPrice) - row.DiscountAmount));
+        var paymentTotals = payments.GroupBy(row => row.BillId).ToDictionary(group => group.Key,
+            group => group.Sum(row => row.Amount));
+        var result = new Dictionary<Guid, decimal>();
+        foreach (var bill in bills)
+            result[bill.Id] = bill.Status == "void"
+                ? 0m
+                : bill.TaxAmount - bill.DiscountAmount
+                  + itemTotals.GetValueOrDefault(bill.Id)
+                  - paymentTotals.GetValueOrDefault(bill.Id);
+        return result;
+    }
+
+    private static decimal Round(decimal value) => decimal.Round(value, 2, MidpointRounding.AwayFromZero);
+}

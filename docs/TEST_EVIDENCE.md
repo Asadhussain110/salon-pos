@@ -836,3 +836,49 @@ python tools\trace.py
 - Pinned dependencies resolved on net10.0: EF Core SQLite 10.0.3, SQLCipher bundle 2.1.11, ProtectedData 10.0.3.
 - Real Windows DPAPI CurrentUser round-trip VERIFIED; SQLCipher encryption, unkeyed/wrong-key failure, WAL, synchronous=FULL, quick_check failure, malformed-key failure and protection-failure cleanup VERIFIED.
 - NOT verified in this iteration: D4 entities, outbox, device identity, bill counter, local mirrors, token/refresh-token DPAPI storage, schema migrations, UI.
+
+## Slice 2, Iteration 4 (2.4) - device identity, bill counter, local mirrors (2026-11-21)
+
+Step0 harness gate: PostgREST 3000 and 3001 both HTTP 200 (`Invoke-WebRequest`).
+Baseline before changes: full `dotnet test` 152/152 (slice-2 iter-3 result, unchanged tree at 045387a).
+
+`
+dotnet test Salon.Tests/Salon.Tests.csproj --filter "FullyQualifiedName~DeviceAndBillNumberTests"
+> Passed!  - Failed: 0, Passed: 6, Skipped: 0, Total: 6
+  BIL-11: device identity loads the replicated row and fails closed when it is missing, revoked or changed
+  BIL-11: device identity rejects a prefix outside the SQL format
+  BIL-11: bill numbers are prefix plus zero-padded counter and continue across reopen
+  BIL-11/SYN-08: concurrent callers get distinct numbers and never reuse one   (2 connections x 10 Next() = 20 distinct, then D1-000021)
+  BIL-11/SYN-08: two device prefixes keep independent counters with no collision
+  BIL-11: the counter fails closed before activation and leaves no counter row
+
+dotnet test Salon.Tests/Salon.Tests.csproj --filter "FullyQualifiedName~LocalMirrorParityTests"   (live Postgres 5433)
+> Passed!  - Failed: 0, Passed: 3, Skipped: 0, Total: 3
+  FIN-14/FIN-15: local dues and open bills match customer_dues_list and customer_open_bills
+    (4 bills incl. voided, credit+cash mix, linked+unlinked receivable payments, write-off; search + only-with-dues variants)
+  FIN-05: local expected till cash matches till_expected with voids, non-cash and out-of-window rows
+    (SQL expected 6450.00 == local 6450; +300 till_variance entry proven excluded; late bill outside [opened_at, closed_at) excluded;
+     easypaisa payment excluded; expenses/purchases/payables/advances/till entries in window)
+  ATT-12: local attendance mirror matches rpt_attendance from local tables
+    (E5 schedule + leave + punches seeded identically in SQLite and Postgres; row-by-row field equality)
+
+dotnet test Salon.Tests/Salon.Tests.csproj            (full)
+> Passed!  - Failed: 0, Passed: 161, Skipped: 0, Total: 161   (152 baseline + 9 new)
+
+dotnet build Salon.slnx --no-restore
+> Build succeeded. 0 Warning(s) 0 Error(s)
+
+powershell -File tools/scan_secrets.ps1
+> SECRET SCAN: clean (408 files scanned, 15 rules)
+
+powershell -File tools/check_sql_hashes.ps1
+> OK: sql/02_salon_template.sql / sql/03_admin_queries.sql / sql/04_salon_queries.sql / docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+python tools/trace.py
+> Found 131 requirement IDs
+> 32 AUTO; 99 UNCOVERED (all later-slice requirements; FIN-05/ATT-12 were already AUTO)
+> FAIL: 99 requirement(s) not covered - exit 1, expected before the final project gate
+`
+- Code + tests only: ~1,050 added lines (three new Salon.Data files ~430, two test files ~620) - over the ~800 guideline; the four mirrors each need their own parity dataset, and the alternative (splitting mirrors into a 5th iteration) would leave 2.4 without end-to-end parity proof. Accepted and recorded.
+- NOT verified in this iteration: push/pull sync, failure classes, dead-letter, id remap (slice 3), any UI, schema migration on existing databases (EnsureCreated only), token/refresh-token DPAPI storage.

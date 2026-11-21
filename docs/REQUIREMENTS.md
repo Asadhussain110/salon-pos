@@ -13,7 +13,7 @@
 | BIL-08 | Payment lines: cash, easypaisa, jazzcash, bank_transfer, other, credit ("pay later"); any mix; Σ lines = bill total exactly; non-cash methods are INFORMATION ONLY (optional reference), no gateway. | 1 | BillMathTests, BillMathPropertyTests | Sum-validation complete; checkout UI slice 6 |
 | BIL-09 | Credit line needs a customer with phone, `credit_allowed`, and (client-side) within `credit_limit`; the screen shows the resulting balance. |  |  | pending |
 | BIL-10 | Cash tendered → change calculator. Only the amount attributed to the bill is stored as the cash payment. |  |  | pending |
-| BIL-11 | Bill number = device prefix + zero-padded local counter (e.g. `D1-000123`), unique, never reused, survives crash, reinstall-restore and multiple PCs. |  |  | pending |
+| BIL-11 | Bill number = device prefix + zero-padded local counter (e.g. `D1-000123`), unique, never reused, survives crash, reinstall-restore and multiple PCs. | 1 | DeviceAndBillNumberTests | Local counter complete (format, reopen, concurrent, per-prefix); reinstall-restore + real crash later |
 | BIL-12 | After checkout: "Send bill" → WhatsApp `wa.me` link prefilled from `salon_settings.whatsapp_template` (`{salon}`, `{bill_no}`, `{services}`, `{total}`), the helper presses Send; email fallback via `mailto:`; print. Each action logged in `bill_shares`. No WhatsApp API, no unofficial libraries. | 1 | NormalizationTests (wa.me URL only) | URL builder complete; template/share/print action slice 6 |
 | BIL-13 | Receipt: 80mm and 58mm thermal (ESC/POS) and a normal Windows printer; header/footer from `salon_settings`; shows lines, discounts, total, payment lines, balance on credit; reprint allowed and logged (`bill_shares.channel='print'`). |  |  | pending |
 | BIL-14 | Cash drawer: ESC/POS pulse after a cash payment; manual open is manager/owner only and logged. Optional per PC. |  |  | pending |
@@ -27,7 +27,7 @@
 | FIN-02 | Opening cash is prefilled with the previous session's counted closing. The person counts the drawer; if the count differs from the expected, a reason is required and the server posts the difference to Cash Over/Short (design D7). First-ever session posts to Owner Capital. |  |  | pending |
 | FIN-03 | Cash top-up ("small change", e.g. Rs 2,000 in 10/20/50/100 notes) may be added ANY time, opening or mid-day, as a `till_entries` `owner_cash_in` row with denominations. It is not revenue. |  |  | pending |
 | FIN-04 | Owner withdrawal any time as `owner_withdrawal`. It must be recorded BEFORE closing. |  |  | pending |
-| FIN-05 | Expected cash = opening + cash bill payments + cash dues received + owner top-ups − cash payouts/expenses paid in cash − owner withdrawals − cash advances/salary paid in cash − cash supplier/bill payments − cash voids/refunds. Closing count is entered; variance (counted − expected) is stored and NEVER hidden. | 1 | TillMathTests | Core formula complete; local mirror/persistence/UI later |
+| FIN-05 | Expected cash = opening + cash bill payments + cash dues received + owner top-ups − cash payouts/expenses paid in cash − owner withdrawals − cash advances/salary paid in cash − cash supplier/bill payments − cash voids/refunds. Closing count is entered; variance (counted − expected) is stored and NEVER hidden. | 1 | TillMathTests, LocalMirrorParityTests | Core formula + live `till_expected` parity complete (salary excluded locally − not in D4 pull list); till screens later |
 | FIN-06 | Denomination form (PKR 5000, 1000, 500, 100, 50, 20, 10 notes; 5, 2, 1 coins) for opening, closing and top-ups; the total must equal the amount. | 1 | DenominationTests | Complete set/matching math; UI later |
 | FIN-07 | Close is done on the main till PC by manager/owner; approval by manager/owner (mobile too). A closed session is locked (SQL guard). |  |  | pending |
 | FIN-08 | Multi-PC: before close, show each PC's sync status ("PC2: 3 records not synced"); manager may close with a logged warning. Records from another PC that arrive after close join the session by timestamp, the server recalculates, flags `late_records_flag`, and the owner is notified in-app. |  |  | pending |
@@ -36,8 +36,8 @@
 | FIN-11 | Unpaid bills become payables (`expenses.payment_status='unpaid'`, due date); paid later, in parts, by any method (`payable_payments`); over-payment blocked client-side. |  |  | pending |
 | FIN-12 | Suppliers; purchases with items (what, quantity, unit cost, line total), category stock/consumable/equipment; paid now or later in parts; supplier balance report. |  |  | pending |
 | FIN-13 | Equipment/upgrade purchases are assets (category `equipment`). |  |  | pending |
-| FIN-14 | Receivables: credit sales create customer dues; receive dues later by any method (cash enters the drawer; revenue is NOT re-counted); owner write-off with reason. |  |  | pending |
-| FIN-15 | "Has dues" filter on customers/bills lists for helper, manager and owner; dues report (who owes, how much, age); `wa.me` reminder button. |  |  | pending |
+| FIN-14 | Receivables: credit sales create customer dues; receive dues later by any method (cash enters the drawer; revenue is NOT re-counted); owner write-off with reason. | 1 | LocalMirrorParityTests | Dues mirror parity complete (vs `customer_dues_list`); screens later |
+| FIN-15 | "Has dues" filter on customers/bills lists for helper, manager and owner; dues report (who owes, how much, age); `wa.me` reminder button. | 1 | LocalMirrorParityTests | Local filter/search/open-bills mirror parity complete (vs `customer_dues_list`/`customer_open_bills`); lists UI + `wa.me` later |
 | FIN-16 | Staff advance: one action creates the `staff_advances` row (ledger 1300; if cash it also reduces the till) and is later recovered via `salary_payments.advance_deducted`. |  |  | pending |
 | FIN-17 | Owner pays salary and commission (`salary_payments`, kinds salary/commission/bonus). Attendance never feeds this. |  |  | pending |
 | FIN-18 | Owner reports from the double-entry ledger: income statement, balance sheet, cash flow, trial balance. |  |  | pending |
@@ -90,7 +90,7 @@
 | SYN-05 | Failure classes and retry policy (D4); validation errors go to a visible dead-letter list; a bad row never blocks the queue. |  |  | pending |
 | SYN-06 | Pull master and transaction data incrementally (D4 cursors) so a new PC rebuilds from the server. | 2 | EntityRoundTripTests | Schema parity prerequisite only; pull cursors in slice 3 |
 | SYN-07 | Clock drift measured and warned; `device_sync_status` updated. | 1 | LicenseStateMachineTests (threshold only) | Drift policy fragment only; HTTP/storage slice 3 |
-| SYN-08 | Multiple PCs per branch; no number collisions; sessions assigned by timestamp. |  |  | pending |
+| SYN-08 | Multiple PCs per branch; no number collisions; sessions assigned by timestamp. | 1 | DeviceAndBillNumberTests, LocalMirrorParityTests | Per-prefix counters + `[opened_at, closed_at)` session window parity proven; real multi-PC sync later |
 | SYN-09 | Two PCs creating the same customer/product offline reconcile by phone/barcode (D4 id-remap). |  |  | pending |
 | SYN-10 | Append-only money; no code path updates or deletes a money row. |  |  | pending |
 | BAK-01 | Nightly (and on demand) encrypted snapshot of the local DB uploaded to the owner's own Google Drive (OAuth, `drive.file`), also a local copy (keep 7). Logged in `backup_log`. |  |  | pending |
