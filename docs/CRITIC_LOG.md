@@ -633,3 +633,49 @@ Unlike remediation A/B (service unavailable, self-critique fallback), the fresh-
 The five re-checked behaviours reproduce at HEAD: **F37 PASS, F38 PASS, F40 missing-key PASS, F41 PASS, F42 PASS**; 3/3 new adversarial probes fail closed correctly. The only defect found is R8-1 (F40's mismatch clause), MEDIUM. Consequently the F43 gate condition "no new CRITICAL/HIGH" is met and the full suite is green (177/177), but the CRITIC_LOG/PROGRESS claim "F40 CLOSED" should be read as **F40 closed for the missing-key path only** until R8-1 is dispositioned. Per the instruction for this re-check, **no fix and no tag move** were made; the owner decides whether R8-1 blocks the single permitted `slice-2-done` move or is carried as a MEDIUM backlog item.
 
 **Not verified by this re-check:** real multi-PC slice-3 pull worker adherence to ADR-004, real DPAPI on a second Windows account/machine, backup/restore of the key pair (slice 11), and any UI path.
+
+---
+
+# Slice 2, Iteration 8 (remediation D: R8-1 wrong-key error)
+
+## STEP 0 blocking gate
+Harness setup succeeded (PostgREST 3000/3001 HTTP 200). Baseline full suite: **177 passed, 0 failed, 0 skipped** at recheck commit `039a4bb`. `slice-2-done` remains `b29b4934ef3ba9ec5ccfffc5dc9b5a9825530637` and will not move. Pre-existing `opencode.json` is excluded.
+
+## STEP 1 PLAN (small iteration; about 60 code+test lines, docs excluded)
+1. Tests first in `LocalDatabaseTests.cs`: new `SEC03_R8_WrongKey_TypedError_OriginalKeyStillOpens` — create DB, overwrite the protected key with a different valid 32-byte key, reopen must throw the new typed exception; message names the key and the restore path; no key bytes in the message; no `*.tmp`; DB file preserved; restoring the ORIGINAL key reopens with the sentinel row intact (F40 pattern).
+2. Update `SEC03_Wrong_Key_Fails_Closed` to expect the typed exception instead of raw SQLite 26 — strengthening the oracle to R8-1's contract, not weakening it (the old expectation asserted the defective behavior the re-check flagged).
+3. New production exception `LocalDatabaseKeyMismatchException` next to the F40 key-missing type; static message, optional inner exception, no key material ever included.
+4. `LocalDatabase.Open`: wrap the FIRST keyed schema read (`SELECT count(*) FROM sqlite_schema`, before `cipher_version`/`quick_check`) in a catch for `SqliteException` 26 and translate to the typed exception (ADR-005 decision point).
+5. Wrong-key vs corruption decision (new ADR-005): a wrong key fails the first keyed read with SQLite 26 BEFORE `quick_check` runs; genuine page/index corruption with the correct key passes that read and fails `quick_check` with `LocalDatabaseIntegrityException` (already pinned by `SEC03_Startup_Quick_Check_Fails_Closed_On_Index_Corruption`). Limit: SQLCipher cannot distinguish a wrong key from a decrypt-breakable header, so the typed error covers both and the message says "restore the matching key or a backup".
+6. Corruption must still fail closed with its own message — no change to the integrity path; existing test stays green unchanged.
+7. F40/R8-1 dispositions in CRITIC_LOG only after the tests pass; update PROGRESS counts and NEXT ACTION.
+8. No schema change, no new dependency, no SQL/master/TFM edit, no pull/outbox behavior touched.
+9. Verification: focused RED first, then GREEN, one full suite + build + scan + hashes + trace, evidence paste.
+10. Commit `slice-2 remediation D: R8-1 wrong-key error`; graphify rebuild; NEXT ACTION: move `slice-2-done` once to the final commit, then slice 3. No tag moves here.
+
+## STEP 2/3 GENERATE + VERIFY
+- Tests written first; the new exception type was added inert so the tests could compile and fail against the real R8-1 behavior (raw `SqliteException 26`, no mention of the key) — RED output in TEST_EVIDENCE doubles as the mutation check.
+- `LocalDatabase.Open` now translates `SqliteException` 26 at the FIRST keyed schema read (before `cipher_version`/`quick_check`/upgrade) into `LocalDatabaseKeyMismatchException` ("key does not match the database; restore the matching key or a backup. No file was changed."), wrapping the raw error as the inner exception. No key material anywhere in the text.
+- `SEC03_Wrong_Key_Fails_Closed` upgraded from the raw-SQLite-26 oracle (which pinned the defect) to the typed-error oracle; new `SEC03_R8_WrongKey_TypedError_OriginalKeyStillOpens` pins the full contract (typed error, message content, no key bytes raw or protected, DB byte-identical, wrong key file untouched, no sidecar files, original-key restore reopens with the sentinel row and `quick_check=ok`).
+- Focused 12/12 → after REFINE 13/13; full suite 179/179 (177 + 2 new); build 0/0; scan clean 416 files; hashes OK; trace 32 AUTO / 99 later uncovered (exit 1 expected). 122 added / 4 removed code+test lines, inside the ~150 cap.
+
+## STEP 4 CRITIQUE (fresh-context subagent, ses_e000b68f0ffelULg5XP5KWMI6r — returned, findings only)
+It independently reproduced the suite and ran four temporary probes: failed wrong-key open leaves no sidecars at all and a byte-identical DB; data-page corruption with the correct key stays `LocalDatabaseIntegrityException`; page-1 corruption with the correct key IS misattributed to the key (the ADR-005 Limit is real); the inner exception carries no key material. **No CRITICAL or HIGH.** Findings and dispositions:
+
+| ID | Severity | Finding | Disposition |
+|----|----------|---------|-------------|
+| R9-1 | MEDIUM | `docs/ADR/005-wrong-key-versus-corruption.md` was untracked while `LocalDatabase.cs` and the logs cite it; easy to miss when staging by pathspec. | FIXED: ADR-005 is staged explicitly with the commit (`git add docs/ADR/005-...`); the commit is verified to contain it. |
+| R9-2 | MEDIUM | The classification boundary this change exists to create was untested: no test pinned the page-1-corruption misattribution (ADR-005 Limit) or the complementary invariant that data-page corruption stays an integrity error — a future widening of the catch would silently convert every corruption into "key mismatch" with zero failing tests. | FIXED: new `SEC03_R8_WrongKeyVersusCorruption_BoundaryIsPinned` pins both directions (page-1 corruption + correct key → typed mismatch; data-page corruption + correct key → integrity error, message never mentions "key"). |
+| R9-3 | LOW | The side-effect assertion checked only `*.tmp`; a `-wal`/`-shm` leak on the failed-open path would falsify the "No file was changed." message while passing the test. | FIXED: the R8 test now asserts the directory contains EXACTLY the database and key files (no sidecars of any kind). |
+| R9-4 | LOW | Process: `git add -A` would sweep the unstaged `opencode.json` in; CRITIC_LOG/PROGRESS updates were pending. | FIXED: staging is by explicit paths (`git add -A -- desktop docs` — `opencode.json` is at the repo root and excluded); this section and PROGRESS are the pending updates. |
+
+## STEP 5 REFINE
+- R9-2/R9-3 fixes applied; the boundary test's first run failed from a test bug (part 2 reopened part 1's already-corrupted database) and was fixed by giving part 2 its own fresh file — the failure and fix are recorded in TEST_EVIDENCE. During the same edit the F40 test's `[Fact]` attribute was briefly consumed by an edit and immediately restored; the focused 13/13 and full 179/179 counts prove no test was lost.
+- Adversarial coverage (critic probes + new tests): wrong key, page-1 corruption, data-page corruption, sidecar absence, key-material absence, original-key recovery, first-run generation, missing-key recovery (F40) — all fail closed with distinct, actionable errors.
+
+### Remediation dispositions
+- **R8-1 CLOSED (MEDIUM):** F40's mismatch clause is now implemented and tested exactly like its missing-key clause.
+- **F40 FULLY CLOSED:** both clauses (never regenerate a key over an existing DB; a mismatch has its own error type) are implemented, tested, and re-verified. The re-check's caveat that "F40 CLOSED" applied to the missing-key path only is resolved.
+- ADR-005 records the wrong-key-vs-corruption decision (WHERE the failure surfaces, not cryptography) and its limit: a decrypt-breakable page 1 is misattributed to the key, which the boundary test now pins as intentional behavior.
+
+

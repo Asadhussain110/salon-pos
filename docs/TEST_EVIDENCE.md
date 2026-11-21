@@ -1387,3 +1387,148 @@ tools\check_sql_hashes.ps1 > All SQL file hashes verified.
 tools\trace.py           > Found 131 requirement IDs; 32 AUTO / 99 later-slice UNCOVERED; exit 1 (expected)
 ```
 
+## Slice 2, Iteration 8 (remediation D, 2026-11-22) — STEP 0 baseline gate
+```
+git log -1 --format="%H %s"
+> 039a4bb33a3ba4be4557be9dc1e28dac4efc4e58 slice-2 recheck: independent verdict (F37/F38/F40-missing/F41/F42 PASS; R8-1 MEDIUM: wrong-key still reported as SQLite 26)
+
+git rev-parse refs/tags/slice-2-done
+> b29b4934ef3ba9ec5ccfffc5dc9b5a9825530637
+
+& .\tools\harness\setup_harness.ps1
+> central schema already loaded - skipping 01
+> salon schema already loaded - skipping 02 and seed
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 177, Skipped: 0, Total: 177, Duration: 26 s - Salon.Tests.dll (net10.0)
+```
+Baseline green at the expected 177. Pre-existing `opencode.json` modification stays uncommitted. No tag will move in this session.
+
+## Slice 2, Iteration 8 (remediation D, 2026-11-22) — STEP 2/3, tests-first RED before the behavior change
+```
+# Tests written first; the new exception type was added INERT (no throw site) so the tests could
+# compile and prove they fail against the real R8-1 behavior:
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~LocalDatabaseTests.SEC03_Wrong_Key_Fails_Closed|FullyQualifiedName~LocalDatabaseTests.SEC03_R8_WrongKey_TypedError_OriginalKeyStillOpens"
+> Failed SEC-03/R8-1: wrong key fails closed with the dedicated typed error
+>   Microsoft.Data.Sqlite.SqliteException : SQLite Error 26: 'file is not a database'.
+>   at Salon.Data.LocalDatabase.Open(...) in C:\Users\Asad\Salon POS\desktop\Salon.Data\LocalDatabase.cs:line 57
+> Failed SEC-03/R8-1: wrong key gives the typed error, never key bytes, and the original key still opens
+>   Microsoft.Data.Sqlite.SqliteException : SQLite Error 26: 'file is not a database'.
+> Failed!  - Failed: 2, Passed: 0, Skipped: 0, Total: 2, Duration: 2 s - Salon.Tests.dll (net10.0)
+> Exit code: 1
+```
+RED reproduces R8-1 exactly (the re-check's probe failure at `2ba4fd8`): a valid but wrong
+32-byte key surfaces raw SQLite 26 with no mention of the key. This run doubles as the mutation
+check: the code without the translation is precisely the mutated state.
+
+## Slice 2, Iteration 8 (remediation D, 2026-11-22) — STEP 3 GREEN + final gates
+```
+# Behavior fix: the FIRST keyed read (SELECT count(*) FROM sqlite_schema, before cipher_version/
+# quick_check/upgrade) now translates SqliteException 26 into LocalDatabaseKeyMismatchException
+# (ADR-005). Wrong-key vs corruption separation: a wrong key fails that first read; genuine
+# page/index corruption with the correct key passes it and still fails quick_check with
+# LocalDatabaseIntegrityException (existing corruption test unchanged and green).
+
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~LocalDatabaseTests"
+> Passed!  - Failed: 0, Passed: 12, Skipped: 0, Total: 12, Duration: 2 s - Salon.Tests.dll (net10.0)
+# Includes: typed wrong-key error; message names the key + restore path; no key bytes (raw or
+# protected form) in the error text; DB byte-identical after the failed open; wrong key file
+# untouched; no *.tmp; original-key restore reopens with the sentinel row and quick_check=ok;
+# quick_check index-corruption still fails closed with the integrity exception.
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 178, Skipped: 0, Total: 178, Duration: 31 s - Salon.Tests.dll (net10.0)
+# 177 baseline + 1 new test (SEC03_R8_WrongKey_TypedError_OriginalKeyStillOpens); the existing
+# SEC03_Wrong_Key_Fails_Closed was updated from the raw-SQLite-26 oracle to the typed-error
+# oracle - strengthening it to R8-1's contract (the old expectation asserted the defect).
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded.
+>     0 Warning(s)
+>     0 Error(s)
+> Time Elapsed 00:00:09.58
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (416 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+> Found 131 requirement IDs
+> SEC-03: AUTO test in desktop\Salon.Tests\EntityRoundTripTests.cs   (32 AUTO total, unchanged set)
+> FAIL: 99 requirement(s) not covered by any test
+> Exit code 1 (expected before final project gate)
+
+git diff --numstat -- desktop
+> 18  1  desktop/Salon.Data/LocalDatabase.cs
+> 61  3  desktop/Salon.Tests/LocalDatabaseTests.cs
+# 79 added / 4 removed code+test lines - inside the ~150 remediation-D cap.
+```
+
+## Slice 2, Iteration 8 (remediation D, 2026-11-22) — STEP 4 critique + STEP 5 REFINE + final gates
+```
+# Fresh-context subagent critique (ses_e000b68f0ffelULg5XP5KWMI6r): no CRITICAL/HIGH. It
+# independently reproduced 178/178 and ran 4 temporary probes (deleted afterwards):
+#   A: failed wrong-key open leaves NO -wal/-shm/.tmp sidecars at all, DB byte-identical
+#      ("No file was changed." empirically true; byte-compare stable across 5 isolated runs).
+#   B: data-page corruption with the CORRECT key -> LocalDatabaseIntegrityException (not
+#      swallowed by the translation, does not leak past it).
+#   C: page-1 corruption with the CORRECT key -> LocalDatabaseKeyMismatchException (the
+#      ADR-005 Limit is real behavior, not just prose).
+#   D: inner exception is the raw SqliteException; no key material and no PRAGMA key text.
+# Findings: R9-1 MEDIUM (ADR-005 was untracked while code cites it), R9-2 MEDIUM (the
+# wrong-key/corruption boundary was untested in both directions), R9-3 LOW (side-effect
+# assertion only checked *.tmp, not -wal/-shm), R9-4 LOW (process: stage explicitly, docs
+# pending). See CRITIC_LOG for all dispositions.
+
+# REFINE (R9-2 + R9-3): new SEC03_R8_WrongKeyVersusCorruption_BoundaryIsPinned and the exact
+# file-set assertion. First run of the boundary test FAILED from a test bug (part 2 reopened
+# part 1's already-corrupted DB -> key mismatch at line 198); fixed by giving part 2 its own
+# fresh database file. During the same edit the F40 test's [Fact] attribute was briefly
+# consumed and immediately restored - the 13/13 focused count proves it is back.
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~LocalDatabaseTests"
+> Passed!  - Failed: 0, Passed: 13, Skipped: 0, Total: 13, Duration: 2 s - Salon.Tests.dll (net10.0)
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 179, Skipped: 0, Total: 179, Duration: 20 s - Salon.Tests.dll (net10.0)
+# 177 baseline + 2 new (R8 contract, boundary); wrong-key oracle strengthened in place.
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded.
+>     0 Warning(s)
+>     0 Error(s)
+> Time Elapsed 00:00:03.08
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (416 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+> Found 131 requirement IDs
+> FAIL: 99 requirement(s) not covered by any test   (32 AUTO, unchanged set)
+> Exit code 1 (expected before final project gate)
+
+git diff --numstat -- desktop   (final)
+> 18   1  desktop/Salon.Data/LocalDatabase.cs
+> 104  3  desktop/Salon.Tests/LocalDatabaseTests.cs
+# 122 added / 4 removed code+test lines - inside the ~150 remediation-D cap.
+# ADR-005 (docs/) is staged with the commit per R9-1; opencode.json stays uncommitted.
+```
+
+

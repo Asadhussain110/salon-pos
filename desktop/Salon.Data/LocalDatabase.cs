@@ -13,6 +13,13 @@ public sealed class LocalDatabaseIntegrityException(IReadOnlyList<string> result
 public sealed class LocalDatabaseKeyMissingException()
     : InvalidOperationException("Local database key missing, restore from backup; no new key was created.");
 
+/// <summary>R8-1/SEC-03: the protected key exists and is well-formed, but it does not decrypt this
+/// database (wrong backup restored / key file swapped). Never contains key material.</summary>
+public sealed class LocalDatabaseKeyMismatchException(Exception? innerException = null)
+    : InvalidOperationException(
+        "Local database key does not match the database; restore the matching key or a backup. No file was changed.",
+        innerException);
+
 /// <summary>An owned, non-pooled SQLCipher connection opened through ordered, versioned local schema upgrades.</summary>
 public sealed class LocalDatabase : IDisposable
 {
@@ -47,7 +54,17 @@ public sealed class LocalDatabase : IDisposable
                 // Hex is generated in-process, cannot inject SQL, and avoids plaintext in the connection string.
                 keyCommand.CommandText = $"PRAGMA key = \"x'{Convert.ToHexString(key)}'\";";
                 keyCommand.ExecuteNonQuery();
-                Scalar<string>(connection, "SELECT count(*) FROM sqlite_schema;");
+                // ADR-005: the FIRST keyed read tells a wrong key (or a decrypt-breakable header)
+                // apart from later corruption - it fails with SQLite 26 before quick_check ever
+                // runs, so translate it to the dedicated typed recovery error here.
+                try
+                {
+                    Scalar<string>(connection, "SELECT count(*) FROM sqlite_schema;");
+                }
+                catch (SqliteException error) when (error.SqliteErrorCode == 26)
+                {
+                    throw new LocalDatabaseKeyMismatchException(error);
+                }
                 var cipher = Scalar<string>(connection, "PRAGMA cipher_version;");
                 if (string.IsNullOrWhiteSpace(cipher)) throw new InvalidOperationException("SQLCipher is not active.");
                 var checks = QuickCheck(connection);

@@ -71,7 +71,7 @@ public sealed class LocalDatabaseTests : IDisposable
         CryptographicOperations.ZeroMemory(key);
     }
 
-    [Fact(DisplayName = "SEC-03: wrong key fails closed")]
+    [Fact(DisplayName = "SEC-03/R8-1: wrong key fails closed with the dedicated typed error")]
     public void SEC03_Wrong_Key_Fails_Closed()
     {
         using (var db = Open()) { }
@@ -83,13 +83,74 @@ public sealed class LocalDatabaseTests : IDisposable
             using var reopened = Open(otherProtector);
             Assert.Fail("A wrong key unexpectedly opened the encrypted database.");
         }
-        catch (SqliteException error)
+        catch (LocalDatabaseKeyMismatchException)
         {
-            Assert.Equal(26, error.SqliteErrorCode);
+            // R8-1: the mismatch is reported as its own typed error, not raw SQLite 26.
         }
         finally
         {
             CryptographicOperations.ZeroMemory(otherKey);
+        }
+    }
+
+    [Fact(DisplayName = "SEC-03/R8-1: wrong key gives the typed error, never key bytes, and the original key still opens")]
+    public void SEC03_R8_WrongKey_TypedError_OriginalKeyStillOpens()
+    {
+        var originalProtector = new FakeProtector();
+        string sentinel;
+        using (var db = Open(originalProtector))
+        {
+            using var context = new ProbeContext(db.CreateContextOptions<ProbeContext>());
+            context.Database.ExecuteSqlRaw("create table if not exists startup_probe (id text not null primary key, payload text not null);");
+            context.Rows.Add(new ProbeRow { Id = Guid.NewGuid(), Payload = "wrong key sentinel" });
+            context.SaveChanges();
+            sentinel = context.Rows.Single().Payload;
+        }
+
+        // The protected key file is replaced by a DIFFERENT valid 32-byte key (restored the wrong
+        // backup / AV or OneDrive swapped the file) while the database still exists - R8-1's shape.
+        var originalProtected = File.ReadAllBytes(KeyPath);
+        var wrongProtector = new FakeProtector();
+        var wrongKey = RandomNumberGenerator.GetBytes(32);
+        var wrongProtected = wrongProtector.Protect(wrongKey);
+        File.WriteAllBytes(KeyPath, wrongProtected);
+        var databaseBefore = File.ReadAllBytes(DbPath);
+        LocalDatabaseKeyMismatchException error;
+        try
+        {
+            using var reopened = Open(wrongProtector);
+            Assert.Fail("A wrong key unexpectedly opened the encrypted database.");
+            return;
+        }
+        catch (LocalDatabaseKeyMismatchException caught)
+        {
+            error = caught;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(wrongKey);
+        }
+
+        Assert.Contains("key does not match the database", error.Message, StringComparison.Ordinal);
+        Assert.Contains("restore the matching key or a backup", error.Message, StringComparison.Ordinal);
+        // No key material (raw or protected form) may appear in the message or the inner exception.
+        Assert.DoesNotContain(Convert.ToHexString(wrongKey), error.ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(Convert.ToHexString(wrongProtected), error.ToString(), StringComparison.OrdinalIgnoreCase);
+        // Fail-closed without side effects: DB byte-identical, wrong key file untouched, and the
+        // directory contains EXACTLY the database and key files - no .tmp, -wal or -shm either.
+        Assert.Equal(databaseBefore, File.ReadAllBytes(DbPath));
+        Assert.Equal(wrongProtected, File.ReadAllBytes(KeyPath));
+        Assert.Equal(
+            new[] { Path.GetFileName(DbPath), Path.GetFileName(KeyPath) }.OrderBy(name => name, StringComparer.Ordinal),
+            Directory.GetFiles(_directory).Select(Path.GetFileName).OrderBy(name => name, StringComparer.Ordinal));
+
+        // Restoring the ORIGINAL protected key is the recovery path; the data survived.
+        File.WriteAllBytes(KeyPath, originalProtected);
+        using (var recovered = Open(originalProtector))
+        {
+            using var context = new ProbeContext(recovered.CreateContextOptions<ProbeContext>());
+            Assert.Equal(sentinel, context.Rows.Single().Payload);
+            Assert.Equal("ok", Scalar(recovered, "PRAGMA quick_check;"));
         }
     }
 
@@ -114,6 +175,46 @@ public sealed class LocalDatabaseTests : IDisposable
         Assert.False(File.Exists(DbPath));
         Assert.False(File.Exists(KeyPath));
         Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
+    }
+
+    [Fact(DisplayName = "SEC-03/R8-1: the wrong-key/corruption boundary is pinned in both directions (ADR-005)")]
+    public void SEC03_R8_WrongKeyVersusCorruption_BoundaryIsPinned()
+    {
+        // ADR-005 Limit, pinned as intentional behavior: SQLCipher cannot tell a wrong key from a
+        // decrypt-breakable page 1. Corrupting page 1 WITH the correct key must therefore surface
+        // the key-mismatch error (misattribution is the documented, accepted limit) - so a future
+        // widening of the catch cannot silently change this class either.
+        using (var db = Open())
+        {
+            Execute(db, "CREATE TABLE boundary_page1(value TEXT NOT NULL); INSERT INTO boundary_page1 VALUES('x');");
+        }
+        CorruptByte(DbPath, offset: 100);
+        Assert.Throws<LocalDatabaseKeyMismatchException>(() => Open());
+
+        // Complementary invariant: corruption of a DATA page with the correct key passes the first
+        // keyed schema read (page 1) and is reported by quick_check as an INTEGRITY failure,
+        // never as a key mismatch. A large payload guarantees data/overflow pages exist past the
+        // schema pages; the corrupted byte sits deep inside them. Uses its own fresh database.
+        var dataDbPath = Path.Combine(_directory, "boundary-data.db");
+        var dataKeyPath = Path.Combine(_directory, "boundary-data.key");
+        using (var db = LocalDatabase.Open(dataDbPath, dataKeyPath, new FakeProtector()))
+        {
+            var payload = new string('y', 200_000);
+            Execute(db, $"CREATE TABLE boundary_data(value TEXT NOT NULL); INSERT INTO boundary_data VALUES('{payload}');");
+        }
+        CorruptByte(dataDbPath, offset: new FileInfo(dataDbPath).Length - 100);
+        var error = Assert.Throws<LocalDatabaseIntegrityException>(() =>
+            LocalDatabase.Open(dataDbPath, dataKeyPath, new FakeProtector()));
+        Assert.DoesNotContain("key", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void CorruptByte(string path, long offset)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        stream.Seek(offset, SeekOrigin.Begin);
+        var current = stream.ReadByte();
+        stream.Seek(offset, SeekOrigin.Begin);
+        stream.WriteByte((byte)(current ^ 0xff));
     }
 
     [Fact(DisplayName = "SEC-03/F40: existing DB with a missing key fails without creating a replacement key")]
