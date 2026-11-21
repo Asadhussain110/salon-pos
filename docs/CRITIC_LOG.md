@@ -246,3 +246,29 @@ Harness bootstrap succeeded: both salon/central PostgREST HTTP 200, Postgres 543
 - scan_secrets clean 395 files/15 rules; check_sql_hashes all OK; trace 25 AUTO/106 later-slice UNCOVERED (exit 1 expected).
 - Critic subagent skipped by owner instruction; independent review runs at end of slice 2. No new defect opened. F10/F11 remain the only open LOW items.
 
+---
+
+# Slice 2, Iteration 2b (remaining entities)
+
+## STEP 1 PLAN (mechanical entity iteration; cap about 800 code+test lines, docs excluded)
+1. Scope: the remaining 11 D4 replicate-list tables — staff_private, staff_schedule, staff_leaves, receivable_payments, receivable_writeoffs, payable_payments, purchases, purchase_items, stock_movements, attendance_logs, staff_advances. All names match `/sql/02`; no OPEN_QUESTIONS naming difference is needed.
+2. Extend `Salon.Data/Entities/CoreEntities.cs` with one sealed positional record per table, property names matching SQL columns in PascalCase, types from `/sql/02` (uuid→Guid, numeric→decimal, timestamptz→DateTimeOffset, date→DateOnly, time→TimeOnly, jsonb→string, boolean→bool, int→int, smallint→short).
+3. Composite keys where SQL has them: `staff_schedule (staff_id, weekday)`. All other new tables have a single `id` primary key except `staff_private`, whose PK is `staff_id`.
+4. Extend `SalonDbContext` with a DbSet for each new entity; keep the shared snake_case column mapping, UTC timestamps, decimal money, and scalar FK columns.
+5. Extend `EntityRoundTripTests`:
+   - `SEC-03` every new entity round-trips through the encrypted SQLCipher DB.
+   - `SYN-06` schema parity now covers all 29 replicated entities and every table/column name in `/sql/02`.
+   - `SYN-06` forbidden-table guard still passes for staff_pay, salary_payments, commission_rules, ledger_accounts, journal_entries, journal_lines, audit_log.
+   - `SEC-06` staff_private `cnic` and `pin_hash` never appear in `ToString()`, log output, or any display helper; CNIC display goes through `Normalization.MaskCnic` from Salon.Core.
+6. Add a display-safe helper for `staff_private` (or a test-only projection) that uses `Normalization.MaskCnic`; do not log or serialize `pin_hash`.
+7. No outbox, device identity, bill counter, mirrors, migrations, UI, or sync logic in this iteration. `EnsureCreated` remains the local schema creator.
+8. Update REQUIREMENTS rows SEC-06/SYN-06 as scope-limited; do not claim full sync or UI coverage.
+9. Verification: focused EntityRoundTripTests while generating, then full suite once, scan/hash/trace, graphify rebuild, commit `slice-2 iter-2b: remaining entities`, and stop with NEXT ACTION 2.3 outbox.
+
+## STEP 3 VERIFY + STEP 5 REFINE (final)
+- Focused entity suites: 6/6 passed. Full live suite: 141/141 passed (139 baseline + 2 new), no skips. `dotnet build`: 0 warnings / 0 errors.
+- All 29 replicated entities now pass exact `/sql/02` table/column parity and encrypted SQLCipher round-trip coverage; the forbidden-table guard remains green.
+- `StaffPrivate.ToString()`, interpolated log output, and `StaffPrivateDisplay` omit the PIN hash and raw CNIC; display calls Slice-1 `Normalization.MaskCnic` and returns only `*********5671`.
+- Code + tests only: 179 added / 1 removed line, inside the ~800 mechanical-entity cap.
+- scan_secrets clean 397 files/15 rules; check_sql_hashes all OK; trace 26 AUTO/105 later-slice UNCOVERED (exit 1 expected).
+- Critic subagent skipped by owner instruction; independent review runs at end of slice 2. No new defect opened. F10/F11 remain the only open LOW items.

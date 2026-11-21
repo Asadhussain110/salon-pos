@@ -22,6 +22,17 @@ public sealed class SalonDbContext(DbContextOptions<SalonDbContext> options) : D
     public DbSet<TillSession> TillSessions => Set<TillSession>();
     public DbSet<TillEntry> TillEntries => Set<TillEntry>();
     public DbSet<Expense> Expenses => Set<Expense>();
+    public DbSet<StaffPrivate> StaffPrivate => Set<StaffPrivate>();
+    public DbSet<StaffSchedule> StaffSchedule => Set<StaffSchedule>();
+    public DbSet<StaffLeave> StaffLeaves => Set<StaffLeave>();
+    public DbSet<ReceivablePayment> ReceivablePayments => Set<ReceivablePayment>();
+    public DbSet<ReceivableWriteoff> ReceivableWriteoffs => Set<ReceivableWriteoff>();
+    public DbSet<PayablePayment> PayablePayments => Set<PayablePayment>();
+    public DbSet<Purchase> Purchases => Set<Purchase>();
+    public DbSet<PurchaseItem> PurchaseItems => Set<PurchaseItem>();
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+    public DbSet<AttendanceLog> AttendanceLogs => Set<AttendanceLog>();
+    public DbSet<StaffAdvance> StaffAdvances => Set<StaffAdvance>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

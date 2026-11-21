@@ -1,6 +1,44 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
+## Slice 2, Iteration 2b (2026-11-21) — STEP 0 baseline gate
+```
+tools\harness\setup_harness.ps1
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+dotnet test Salon.slnx --no-restore  (working directory: desktop)
+> Passed! - Failed: 0, Passed: 139, Skipped: 0, Total: 139 - Salon.Tests.dll (net10.0)
+```
+
+## Slice 2, Iteration 2b (2026-11-21) — final verification
+```
+dotnet test Salon.Tests\Salon.Tests.csproj --no-restore --filter FullyQualifiedName~EntityRoundTripTests|FullyQualifiedName~RemainingEntityTests
+> Passed! - Failed: 0, Passed: 6, Skipped: 0, Total: 6 - Salon.Tests.dll (net10.0)
+
+dotnet test Salon.slnx --no-restore
+> Passed! - Failed: 0, Passed: 141, Skipped: 0, Total: 141 - Salon.Tests.dll (net10.0)
+
+dotnet build Salon.slnx --no-restore
+> Build succeeded. 0 Warning(s) 0 Error(s)
+
+powershell -File tools\scan_secrets.ps1
+> SECRET SCAN: clean (397 files scanned, 15 rules)
+
+powershell -File tools\check_sql_hashes.ps1
+> All SQL file hashes verified.
+
+python tools\trace.py
+> SEC-03, SEC-06, SYN-02, SYN-06: AUTO
+> 26 AUTO; 105 UNCOVERED (all later-slice requirements)
+> FAIL: 105 requirement(s) not covered - exit 1, expected before the final project gate
+```
+- Code + tests only: 179 added / 1 removed line (mechanical entity iteration; cap ~800).
+- All 29 D4 entities have exact `/sql/02` table/column parity; all 11 new entities round-trip through SQLCipher; forbidden entities remain absent.
+- `staff_private` raw CNIC/PIN hash are absent from `ToString()`, interpolated log output and display; displayed CNIC uses Slice-1 masking.
+- NOT verified here: outbox, device identity, bill counter, local mirrors, UUIDv7 generation, server idempotency, pull cursors, token DPAPI, migrations, UI.
+
+---
+
 ## Slice 2, Iteration 2 (2026-11-20) — STEP 0 baseline gate
 ```
 tools\harness\setup_harness.ps1

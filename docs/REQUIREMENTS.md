@@ -122,10 +122,10 @@
 | ADM-18 | The portal never displays salon cash, sales, customers, inventory or services (static test, 1.4). |  |  | pending |
 | SEC-01 | No secret in any client, repo, log or build artefact (`tools/scan_secrets.sh`, gitleaks-style, also scans compiled output). |  |  | pending |
 | SEC-02 | Cross-salon isolation holds because projects are separate; additionally automated tests prove each role's allow/deny matrix (1.5) against real RLS. |  |  | pending |
-| SEC-03 | Local DB encrypted (SQLCipher); key protected by Windows DPAPI; tokens/refresh tokens protected with DPAPI. | 2 | LocalDatabaseTests, EntityRoundTripTests | SQLCipher + DPAPI key + core entity round-trip verified; token storage later |
+| SEC-03 | Local DB encrypted (SQLCipher); key protected by Windows DPAPI; tokens/refresh tokens protected with DPAPI. | 2 | LocalDatabaseTests, EntityRoundTripTests, RemainingEntityTests | SQLCipher + DPAPI key + all 29 entity round-trips verified; token storage later |
 | SEC-04 | Login throttling: PIN 5 wrong tries → 5 min lock (server rule and local rule); Supabase Auth rate limits relied on and tested. |  |  | pending |
 | SEC-05 | Inputs validated (phone, CNIC, money, lengths); parameterized queries only; output encoded (URL-encode `wa.me` text, escape HTML in receipts/portal, neutralize CSV formula injection in exports). | 1 | NormalizationTests (D8/URL only) | Phone/CNIC/wa.me complete; remaining checks screens/export slices |
-| SEC-06 | CNIC masked in UI; PIN hashes never logged; no personal data in telemetry/logs. |  |  | pending |
+| SEC-06 | CNIC masked in UI; PIN hashes never logged; no personal data in telemetry/logs. | 2 | NormalizationTests, RemainingEntityTests | Core masking + safe staff_private output verified; UI/telemetry later |
 | SEC-07 | Audit trail: SQL `audit_log` for sensitive tables; sensitive UI actions (void, manual attendance, opening adjustment, write-off, PIN reset, elevation) are always attributable to a named actor. |  |  | pending |
 | SEC-08 | Update packages verified by `sha256` + Ed25519 signature before install. |  |  | pending |
 | SEC-09 | Activation brute-force limit: ≤ 10 failed attempts/hour per IP hash (counted via `error_logs`), codes are single-use and expire. |  |  | pending |
