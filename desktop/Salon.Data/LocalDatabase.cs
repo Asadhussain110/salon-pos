@@ -10,7 +10,7 @@ public sealed class LocalDatabaseIntegrityException(IReadOnlyList<string> result
     public IReadOnlyList<string> Results { get; } = results;
 }
 
-/// <summary>An owned, non-pooled SQLCipher connection. EnsureCreated creates the EF model when a database is new.</summary>
+/// <summary>An owned, non-pooled SQLCipher connection opened through ordered, versioned local schema upgrades.</summary>
 public sealed class LocalDatabase : IDisposable
 {
     private readonly SqliteConnection _connection;
@@ -58,6 +58,7 @@ public sealed class LocalDatabase : IDisposable
                 if (Scalar<long>(connection, "PRAGMA foreign_keys;") != 1)
                     throw new InvalidOperationException("SQLite could not enable foreign keys.");
                 Execute(connection, "PRAGMA busy_timeout = 5000;");
+                LocalSchema.Upgrade(connection);
                 ResetInflightOutbox(connection);
                 return new LocalDatabase(connection);
             }

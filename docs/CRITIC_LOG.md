@@ -429,3 +429,52 @@ All ten probes ran against the live harness (Postgres 5433 healthy, PostgREST 30
 **NOT a clean pass.** F37 is an open HIGH (FIN-05 money maths is wrong offline for cash salary/commission, and the requirement was claimed AUTO-covered); F43 means the tag does not identify a commit that ever passed an honest review; F41/F42 are structural test/upgrade weaknesses that will bite slice 3. F38 is genuinely fixed at the current tag and the fix is correct (verified by re-running the probe on both commits).
 
 Open after this review: **1 HIGH (F37), 5 MEDIUM (F39-F43), 3 LOW (F44-F46)**. Nothing was fixed or weakened by this review; the probe tests were removed afterwards and the product suite is unchanged. PROGRESS.md's defect table (0 open HIGH) and REQUIREMENTS.md FIN-05 status now contradict this section and need the owner's decision - deliberately not edited here because that would be a fix, not a finding.
+
+---
+
+# Slice 2, Iteration 5 (remediation A: F37 + F42)
+
+## STEP 0 blocking gate
+`tools/harness/setup_harness.ps1` completed with PostgREST 3000/3001 HTTP 200. Baseline `dotnet test desktop/Salon.slnx --no-restore`: **167 passed, 0 failed, 0 skipped**. Starting commit `73cf7f68a5410ffda34062f1ff61382094d626c4`; tag remains `b29b4934ef3ba9ec5ccfffc5dc9b5a9825530637`; pre-existing `opencode.json` modification is excluded from the commit.
+
+## STEP 1 PLAN (about 400 code+test lines, docs excluded; explicit split)
+1. Scope is F37 + F42 only; F39-F41 and F43-F46 remain open for remediation B/C and the slice tag is NOT moved in this iteration.
+2. `docs/ADR/002-offline-cash-and-schema-upgrades.md`: keep `salary_payments` unreplicated (D4); server `till_expected` is authoritative for FIN-05/FIN-07 close, while offline expected cash is a labelled estimate.
+3. New local-only `local_cash_payments` entity/write API records only row id, amount, paid-at, till-session and actor for salary/commission/bonus paid from this PC; no pay kind, staff payee, notes, outbox row or replicated table.
+4. `LocalMirrors.TillExpected` returns amount + `isEstimate=true`; add this PC's local cash-pay records to the existing advance/salary subtraction and preserve the documented other-PC divergence.
+5. Tests first: live `FIN-05` salary parity when paid here, a pinned live `till_expected` divergence when paid elsewhere, estimate flag, local-only payload/privacy and replication guard.
+6. New `LocalSchema`: `schema_version`, ordered idempotent upgrade steps; fresh EF creation is only version 1 bootstrap, existing unversioned slice-2 DBs upgrade to version 2, future versions fail closed.
+7. Test first: a version-1 DB with sentinel business data opens at version 2, gains the new table without data loss, and a repeated upgrade is a no-op.
+8. Update exact local-only schema parity exclusions/guards; no PostgreSQL identifiers or `/sql/01..04` changes. K12 is server-side only; this is the separate local SQLite schema mechanism.
+9. Update FIN-05 and FIN05-SALARY honestly: local same-PC parity is proven, cross-PC offline estimate diverges by unavailable cash pay and must never be used as authoritative close input.
+10. VERIFY focused tests then one full suite/build/scan/hash/trace plus mutation/adversarial checks, critique, evidence, graphify, untagged commit `slice-2 remediation: F37 local cash estimate + F42 schema upgrades`; hand off remediation B.
+
+## STEP 2/3 GENERATE + VERIFY
+- F37 was reproduced before product code: adding cash salary 1000 to the live fixture produced **server 5450.00 / local 6450.0**. The mirror now subtracts same-PC local-only cash markers and returns `TillExpectedResult(..., IsEstimate=true)`.
+- Live same-PC parity passes at 5450.00. The other-PC fixture pins authoritative server 4000 vs flagged offline estimate 5000 (documented +1000 divergence), with no attempt to hide it or replicate salary.
+- F42 migration-managed `local_cash_payments` + `schema_version` are raw local tables, not an EF salary entity and not an outbox payload. Only id/amount/time/session/actor are stored. The plan's word "entity" was narrowed to this minimal migration-managed table.
+- Initial full run caught a test-fixture interaction: the separate `ProbeContext` could no longer use `EnsureCreated` after the Salon schema existed. Its own probe table is now explicitly created; the encryption assertion was retained. No test was skipped or weakened.
+
+## STEP 4 CRITIQUE (self-critique fallback per 2.4)
+The fresh-context subagent was dispatched with only the diff/requirements/evidence, but returned **`service temporarily unavailable`** (`ses_e01a4fd16ffeLy12YfK2z874Qz`). Explicit skeptical-critic role switch; the changed files were then reviewed as another author's work. Evidence-backed findings only (no quota filler):
+
+| ID | Severity | Finding | Disposition / closing evidence |
+|----|----------|---------|--------------------------------|
+| R5-1 | MEDIUM (test gap) | The migration test initially stamped version 1 but did not exercise the actually shipped **unversioned** slice-2 layout, the riskiest F42 branch. | FIXED: fixture now drops both `local_cash_payments` and `schema_version`, preserving a baseline business row; first reopen creates v1 then upgrades to v2, second reopen is a no-op. `SYN06_OldSchema_Upgrade_PreservesData_AndIsIdempotent` 2/2 focused green and full 169/169. |
+| R5-2 | LOW (test gap) | The local-only set guarded the marker table's name, but `LocalCashPayments.Record` itself initially had no assertion that it creates no outbox row. | FIXED: schema guard now calls `Record` then asserts outbox count 0; exact five-column assertion rules out pay kind/payee/note fields. Full 169/169. |
+| R5-3 | Process note | No independent verdict is available because the reviewer service failed. | Recorded honestly; not counted as a product defect or hidden behind a PASS-WITH-FINDINGS claim. Final slice review remains mandatory before F43/tag movement. |
+
+Adversarial re-critique (3.3 #2/#3 and upgrade/privacy probes) found no further defect: (a) other-PC cash produces only the documented flagged divergence; (b) unversioned old DB data survives two opens; (c) local marker stays out of outbox and contains no pay detail; (d) wrong clock cannot convert the estimate into authoritative close data because only server `till_expected` may close; (e) no changed SQL/global.json/Directory.Build.props/secret occurred.
+
+## STEP 5 REFINE + CHECKLIST (applicable scope)
+- **Spec fidelity YES:** FIN-05 remains AUTO in `LocalMirrorParityTests`; SYN-06 schema test is named/tagged; ADR-002 preserves D4 NEVER-replicate and D7 online/server authority. No 1.9 feature or PostgreSQL identifier was added. K12 remains server-only.
+- **Money YES for scope:** same-PC cash salary live parity 5450.00; other-PC limitation pinned at +1000 and always labelled estimate. Actual close UI/ledger reconciliation is N/A until slice 7 and is not claimed complete.
+- **Sync/offline YES for scope:** the marker never enters outbox; upgrades preserve old local data and are idempotent. Real multi-PC push/pull remains slice 3, not verified here.
+- **Security YES for scope:** marker columns are only id/amount/time/session/actor; SQLCipher/key paths unchanged; scan clean 412 files/15 rules; no CNIC/PIN/token added.
+- **Quality YES:** final full 169/169, build 0 warnings/0 errors, hash gate OK, trace 32 AUTO/99 later uncovered. Deliberately removing `+ localCashPay` made the salary parity test fail 5450 vs 6450; exact restoration returned green. Code+tests remain within the ~400 line cap.
+- **N/A:** licensing UI, attendance changes, admin portal/functions, hardware and new screens were untouched.
+
+### Remediation dispositions
+- **F37 CLOSED (HIGH):** ADR-002 + same-PC live parity + pinned other-PC estimate divergence + `IsEstimate`; FIN-05/FIN05-SALARY now state the actual limits and server-authoritative close rule.
+- **F42 CLOSED (MEDIUM):** ordered `schema_version` upgrade step, unversioned-lossless-idempotent test, `EnsureCreated` restricted to bootstrap.
+- **F39/F40/F41/F43 remain OPEN MEDIUM; F44/F45/F46 remain OPEN LOW.** F38 stays closed. No tag move and no 4.1/exit claim in this split iteration. Next: remediation B exactly as recorded in PROGRESS.md.

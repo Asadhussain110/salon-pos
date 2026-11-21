@@ -10,6 +10,8 @@ public sealed record CustomerDue(
 public sealed record CustomerOpenBill(
     Guid BillId, string BillNo, DateTimeOffset CreatedAt, decimal Total, decimal Balance);
 
+public sealed record TillExpectedResult(decimal ExpectedCash, bool IsEstimate);
+
 /// <summary>
 /// D4 offline mirrors. These are read-only projections of the replicated tables and deliberately
 /// reproduce the server ledger maths (1100 receivable) and the Slice-1 till/attendance maths.
@@ -103,7 +105,7 @@ public static class LocalMirrors
             .ToList();
     }
 
-    public static decimal TillExpected(LocalDatabase database, Guid tillSessionId)
+    public static TillExpectedResult TillExpected(LocalDatabase database, Guid tillSessionId)
     {
         ArgumentNullException.ThrowIfNull(database);
         using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
@@ -156,16 +158,20 @@ public static class LocalMirrors
             .Select(row => new { row.Amount, row.CreatedAt }).ToList()
             .Where(row => InWindow(row.CreatedAt)).Sum(row => row.Amount);
 
-        // salary_payments is not in the D4 pull list; offline salary cash is logged as an open gap.
-        return TillMath.ExpectedCash(session.OpeningCash, new TillFlows(
+        // salary_payments stays unreplicated (D4). Only markers recorded on THIS PC are available;
+        // another PC's cash pay is the documented offline divergence, so always label this an ESTIMATE.
+        // FIN-07 close must use the server's authoritative till_expected, never this offline value.
+        var localCashPay = LocalCashPayments.SumForSession(database, tillSessionId, session.OpenedAt, end);
+        var expected = TillMath.ExpectedCash(session.OpeningCash, new TillFlows(
             CashBillPayments: cashBillPayments,
             CashDuesReceived: cashDues,
             OwnerTopUps: topUps,
             CashPayoutsExpenses: expenses + expensePayables,
             OwnerWithdrawals: withdrawals,
-            CashAdvancesSalary: advances,
+            CashAdvancesSalary: advances + localCashPay,
             CashSupplierPayments: supplierPayables,
             CashVoidRefunds: cashVoidRefunds));
+        return new TillExpectedResult(expected, IsEstimate: true);
     }
 
     public static IReadOnlyList<AttendanceDay> Attendance(

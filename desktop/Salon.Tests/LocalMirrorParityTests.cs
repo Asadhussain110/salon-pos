@@ -209,6 +209,10 @@ public sealed class LocalMirrorParityTests : IDisposable
             InsertPayable(conn, tx, Guid.NewGuid(), null, purchase, branch, device, 250m, "cash", t.AddHours(7), owner);
             InsertPayable(conn, tx, Guid.NewGuid(), unpaid, null, branch, device, 50m, "cash", t.AddHours(7).AddMinutes(30), owner);
             InsertAdvance(conn, tx, Guid.NewGuid(), helper, branch, device, 400m, "cash", t.AddHours(8), owner);
+            Exec(conn, tx, """
+                insert into public.salary_payments (staff_id,branch_id,device_id,kind,gross_amount,net_paid,method,created_at,created_by)
+                values (@staff,@branch,@device,'salary',1000,1000,'cash',@at,@by)
+                """, ("@staff", helper), ("@branch", branch), ("@device", device), ("@at", t.AddHours(8).AddMinutes(30)), ("@by", owner));
 
             Authenticate(conn, tx);
             using var query = new NpgsqlCommand("select public.till_expected(@session)", conn, tx);
@@ -248,10 +252,52 @@ public sealed class LocalMirrorParityTests : IDisposable
                 context.SaveChanges();
             }
 
-            // 5000 + 500 + 600 - 600(void refund) + 100 + 2000 - 300 - 150 - 250 - 50 - 400 = 6450.
-            // counted 6750 leaves a +300 till_variance entry that till_expected must exclude.
-            Assert.Equal(6450m, sqlExpected);
-            Assert.Equal(sqlExpected, LocalMirrors.TillExpected(db, session));
+            // 5000 + 500 + 600 - 600(void refund) + 100 + 2000 - 300 - 150 - 250 - 50 - 400 - 1000 salary = 5450.
+            // counted 6750 leaves a +1300 till_variance entry that till_expected must exclude.
+            Assert.Equal(5450m, sqlExpected);
+            LocalCashPayments.Record(db, session, 1000m, t.AddHours(8).AddMinutes(30), owner);
+            var localExpected = LocalMirrors.TillExpected(db, session);
+            Assert.Equal(sqlExpected, localExpected.ExpectedCash);
+            Assert.True(localExpected.IsEstimate);
+        });
+    }
+
+    [Fact(DisplayName = "FIN-05/F37: cash pay from another PC is a pinned offline estimate divergence")]
+    public void FIN05_TillExpected_OtherPcCashPay_IsLabelledEstimateDivergence()
+    {
+        using var db = Open();
+        TestDb.InTx((conn, tx) =>
+        {
+            var branch = Guid.Parse(TestDb.MainBranchIdAsync(conn, tx).GetAwaiter().GetResult());
+            var device = Guid.Parse(TestDb.DeviceD1);
+            var owner = OwnerId(conn, tx);
+            var helper = HelperId(conn, tx);
+            var opened = new DateTimeOffset(2026, 11, 10, 5, 0, 0, TimeSpan.Zero);
+            var closed = opened.AddHours(4);
+            var session = Guid.NewGuid();
+            InsertTillSession(conn, tx, session, branch, device, opened, owner, 5000m, closed, owner, 4000m);
+            Exec(conn, tx, """
+                insert into public.salary_payments (staff_id,branch_id,device_id,kind,gross_amount,net_paid,method,created_at,created_by)
+                values (@staff,@branch,@device,'commission',1000,1000,'cash',@at,@by)
+                """, ("@staff", helper), ("@branch", branch), ("@device", device),
+                ("@at", opened.AddHours(1)), ("@by", owner));
+            Authenticate(conn, tx);
+            using var query = new NpgsqlCommand("select public.till_expected(@session)", conn, tx);
+            query.Parameters.AddWithValue("@session", session);
+            var authoritative = (decimal)query.ExecuteScalar()!;
+
+            SeedLocalBase(db, branch, device, owner, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+            using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+            {
+                AddLocalTillSession(context, session, branch, device, opened, owner, 5000m, closed, owner, 4000m);
+                context.SaveChanges();
+            }
+
+            var estimate = LocalMirrors.TillExpected(db, session);
+            Assert.Equal(4000m, authoritative);
+            Assert.Equal(5000m, estimate.ExpectedCash); // Pinned -1000 server minus offline-estimate divergence.
+            Assert.Equal(1000m, estimate.ExpectedCash - authoritative);
+            Assert.True(estimate.IsEstimate);
         });
     }
 
@@ -417,7 +463,9 @@ public sealed class LocalMirrorParityTests : IDisposable
         }
 
         // 1000 + 300 = 1300; branch B's 5000 + 700 + 900 are excluded.
-        Assert.Equal(1300m, LocalMirrors.TillExpected(db, session));
+        var local = LocalMirrors.TillExpected(db, session);
+        Assert.Equal(1300m, local.ExpectedCash);
+        Assert.True(local.IsEstimate);
     }
 
     private static DateTimeOffset Now => new(2026, 11, 21, 10, 0, 0, TimeSpan.Zero);

@@ -21,7 +21,7 @@ public sealed class LocalDatabaseTests : IDisposable
         using (var db = Open(protector))
         {
             using var context = new ProbeContext(db.CreateContextOptions<ProbeContext>());
-            context.Database.EnsureCreated();
+            context.Database.ExecuteSqlRaw("create table if not exists startup_probe (id text not null primary key, payload text not null);");
             context.Rows.Add(new ProbeRow { Id = Guid.NewGuid(), Payload = "private customer note" });
             Assert.Equal(1, context.SaveChanges());
         }

@@ -913,3 +913,155 @@ dotnet test --filter FullyQualifiedName~LocalMirrorParityTests
 dotnet test Salon.Tests/Salon.Tests.csproj   (full)
 > Passed! - Failed: 0, Passed: 167, Skipped: 0, Total: 167   (164 + F32 + F33 + F34)
 ```
+
+## Slice 2, Iteration 5 remediation A - F37/F42 (2026-11-21)
+
+STEP 0, starting commit `73cf7f68a5410ffda34062f1ff61382094d626c4`:
+```
+& .\tools\harness\setup_harness.ps1
+> central schema already loaded - skipping 01
+> salon schema already loaded - skipping 02 and seed
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 167, Skipped: 0, Total: 167, Duration: 28 s - Salon.Tests.dll (net10.0)
+```
+
+F37 tests-first reproduction (cash salary added to the existing live parity fixture, before product code):
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~LocalMirrorParityTests.FIN05_ExpectedCash_MatchSql"
+> Failed FIN-05: local expected till cash matches till_expected with voids, non-cash and out-of-window rows
+> Assert.Equal() Failure: Values differ
+> Expected: 5450.00
+> Actual:   6450.0
+> Failed!  - Failed: 1, Passed: 0, Skipped: 0, Total: 1, Duration: 2 s - Salon.Tests.dll (net10.0)
+> Exit code: 1
+```
+
+Focused post-GENERATE and full STEP 3 runs:
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~LocalMirrorParityTests.FIN05|FullyQualifiedName~LocalDataSchemaTests"
+> Passed!  - Failed: 0, Passed: 5, Skipped: 0, Total: 5, Duration: 1 s - Salon.Tests.dll (net10.0)
+  FIN05_ExpectedCash_MatchSql (same-PC salary 1000: SQL/local 5450.00, IsEstimate=true)
+  FIN05_TillExpected_OtherPcCashPay_IsLabelledEstimateDivergence (server 4000, estimate 5000, delta 1000)
+  FIN05_TillExpected_CrossBranchIsolation
+  BIL11_LocalOnlyTables_CheckConstraintsAndReplicationGuard
+  SYN06_OldSchema_Upgrade_PreservesData_AndIsIdempotent (two reopens; version 1 -> 2; sentinel retained)
+
+dotnet test .\desktop\Salon.slnx --no-restore
+# first run exposed ProbeContext EnsureCreated returning false after automatic Salon schema creation:
+> Failed SEC-03: SQLCipher encrypts the local file and EF Core persists data across reopen
+> SQLite Error 1: 'no such table: startup_probe'.
+> Failed! - Failed: 1, Passed: 168, Skipped: 0, Total: 169
+# test fixture now creates its probe table explicitly; product code unchanged by this correction:
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 169, Skipped: 0, Total: 169, Duration: 25 s - Salon.Tests.dll (net10.0)
+# repeated after adding the explicit local-cash-marker/no-outbox-row assertion:
+> Passed!  - Failed: 0, Passed: 169, Skipped: 0, Total: 169, Duration: 22 s - Salon.Tests.dll (net10.0)
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Salon.Core -> ...\net10.0\Salon.Core.dll
+> Salon.Sync -> ...\net10.0\Salon.Sync.dll
+> Salon.Data -> ...\net10.0\Salon.Data.dll
+> Salon.Services -> ...\net10.0\Salon.Services.dll
+> Salon.Tests -> ...\net10.0\Salon.Tests.dll
+> Salon.ViewModels -> ...\net10.0\Salon.ViewModels.dll
+> Salon.App -> ...\net10.0-windows\Salon.App.dll
+> Build succeeded.
+>     0 Warning(s)
+>     0 Error(s)
+> Time Elapsed 00:00:08.02
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (412 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+python .\tools\trace.py
+> Found 131 requirement IDs
+> FIN-05: AUTO test in desktop\Salon.Tests\LocalMirrorParityTests.cs
+> SYN-06: AUTO test in desktop\Salon.Tests\EntityRoundTripTests.cs
+> 32 AUTO; 99 UNCOVERED
+> FAIL: 99 requirement(s) not covered by any test:
+> ADM-01 ADM-02 ADM-03 ADM-04 ADM-05 ADM-06 ADM-07 ADM-08 ADM-09 ADM-10 ADM-11 ADM-12 ADM-13 ADM-14 ADM-15 ADM-16 ADM-17 ADM-18
+> ATT-01 ATT-02 ATT-04 ATT-05 ATT-06 ATT-07 ATT-10
+> BAK-01 BAK-02 BAK-03
+> BIL-01 BIL-02 BIL-06 BIL-09 BIL-10 BIL-13 BIL-14 BIL-15 BIL-16 BIL-17 BIL-19 BIL-20
+> FIN-01 FIN-02 FIN-03 FIN-04 FIN-07 FIN-08 FIN-09 FIN-10 FIN-11 FIN-12 FIN-13 FIN-16 FIN-17 FIN-18 FIN-19 FIN-20
+> LIC-01 LIC-04 LIC-07 LIC-08 LIC-09 LIC-10
+> MOB-01 MOB-02 MOB-03 MOB-04 MOB-05 MOB-06
+> REP-01 REP-02 REP-03 REP-04 REP-05 REP-06 REP-07 REP-09 REP-10 REP-11
+> SEC-01 SEC-02 SEC-04 SEC-07 SEC-08 SEC-09 SEC-10
+> STF-02 STF-03 STF-04 STF-05 STF-06 STF-07
+> SYN-04 SYN-05 SYN-09 SYN-10
+> UXX-01 UXX-02 UXX-03 UXX-04
+> Exit code: 1 (expected before the final project gate; all are later slices)
+```
+- Scope is deliberately limited to F37/F42 under the owner's ~400 code+test-line cap. F39-F41/F43-F46 stay open; the slice tag has not moved.
+
+STEP 5 critique/refine and final gate:
+```
+# Self-critique fallback (fresh-context reviewer returned "service temporarily unavailable").
+# MEDIUM test gap: shipped unversioned DB path was not the fixture. The upgrade test now drops
+# BOTH local_cash_payments and schema_version to recreate the real slice-2 layout before reopen.
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~LocalDataSchemaTests"
+> Passed!  - Failed: 0, Passed: 2, Skipped: 0, Total: 2, Duration: 1 s - Salon.Tests.dll (net10.0)
+
+# Deliberate product mutation: CashAdvancesSalary changed from (advances + localCashPay) to advances.
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~LocalMirrorParityTests.FIN05_ExpectedCash_MatchSql"
+> Assert.Equal() Failure: Values differ
+> Expected: 5450.00
+> Actual:   6450.0
+> Failed!  - Failed: 1, Passed: 0, Skipped: 0, Total: 1, Duration: 2 s - Salon.Tests.dll (net10.0)
+> Exit code: 1
+# Exact product line restored, then:
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~LocalMirrorParityTests.FIN05_ExpectedCash_MatchSql"
+> Passed!  - Failed: 0, Passed: 1, Skipped: 0, Total: 1, Duration: 1 s - Salon.Tests.dll (net10.0)
+
+# Full post-REFINE suite, including the unversioned/lossless/idempotent upgrade fixture:
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 169, Skipped: 0, Total: 169, Duration: 21 s - Salon.Tests.dll (net10.0)
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded.
+>     0 Warning(s)
+>     0 Error(s)
+> Time Elapsed 00:00:05.08
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (412 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+python .\tools\trace.py
+> Found 131 requirement IDs
+> FIN-05: AUTO test in desktop\Salon.Tests\LocalMirrorParityTests.cs
+> SYN-06: AUTO test in desktop\Salon.Tests\EntityRoundTripTests.cs
+> 32 AUTO; 99 UNCOVERED (identical later-slice ID list above)
+> FAIL: 99 requirement(s) not covered by any test
+> Exit code: 1 (expected before the final project gate)
+```
+Adversarial scenarios actually executed: (1) other-PC cash commission while offline (server 4000/local estimate 5000, explicitly flagged); (2) unversioned old DB reopened twice with sentinel data retained and schema idempotently upgraded; (3) local cash marker write leaves `outbox` empty and exposes only its five non-pay-detail columns; (4) deliberate salary-term omission reproduced the original 1000 error and was restored.
+
+```
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
+> AST extraction: 9/9 uncached files (100%)
+> [graphify watch] Rebuilt: 1408 nodes, 3072 edges, 87 communities
+> [graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+> Code graph updated. (Known pre-existing parser warning: mobile/linux/runner/my_application.h)
+```
+- NOT verified here: actual slice-7 close UI/server refresh (slice 7), slice-8 salary workflow calling the marker API, real multi-PC sync, and schema changes beyond version 2.
