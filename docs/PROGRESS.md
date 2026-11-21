@@ -7,7 +7,7 @@
 |-------|------|--------|------------|--------------|
 | 0 | Foundation + Test Harness | done (tag slice-0-done) | 1 | 2026-11-18 |
 | 1 | Salon.Core (money, discounts, bill math, normalization, till math, attendance math, license state machine, denominations) | done (tag slice-1-done) | 2 | 2026-11-18 |
-| 2 | Salon.Data (EF Core SQLite/SQLCipher, entities, outbox, device identity, bill counter, local mirrors) | in_progress | 3 | 2026-11-21 |
+| 2 | Salon.Data (EF Core SQLite/SQLCipher, entities, outbox, device identity, bill counter, local mirrors) | in_progress | 4 | 2026-11-21 |
 | 3 | Salon.Sync (push, pull, cursors, failure classes, dead-letter, id remap, drift, status) | todo | 0 | - |
 | 4 | Edge Functions (activate, heartbeat, templates, create-staff-login, support-grant + token signing + migration 000) | todo | 0 | - |
 | 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | todo | 0 | - |
@@ -22,33 +22,32 @@
 | 14 | Hardening (E1-E8, perf, a11y, installer, docs) | todo | 0 | - |
 
 ## Iteration Counter
-- Total iterations used: 5
+- Total iterations used: 6
 - Budget: 100
 
-## Requirement Coverage (trace.py output, 2026-11-21, slice-2 iter-2b final)
+## Requirement Coverage (trace.py output, 2026-11-21, slice-2 iter-3 final)
 - Total REQ IDs: 131
-- Covered by automated test names/tags: 26 (slice-1 22 + SEC-03 + SEC-06 + SYN-02 + SYN-06)
+- Covered by automated test names/tags: 28 (slice-1 22 + SEC-03 + SEC-06 + SYN-01 + SYN-02 + SYN-03 + SYN-06)
 - Covered by manual test: 0
-- Uncovered: 105 (ALL later slices: persistence/screens/sync/functions/portal/mobile/hardening)
+- Uncovered: 103 (ALL later slices: persistence/screens/sync/functions/portal/mobile/hardening)
 - `trace.py` exits 1; EXPECTED before final project gate. Full output in TEST_EVIDENCE.md.
 
 ## Defect Counts by Severity (2026-11-21, see CRITIC_LOG.md)
 | Severity | Open | Closed |
 |----------|------|--------|
 | CRITICAL/BLOCKER | 0 | 2 (F1/F2) + other historical |
-| HIGH/MAJOR | 0 | Iter1 all + F20 + C1-C4 |
-| MEDIUM | 0 | C6-C8 fixture/validation/claims documented + mutation validation |
-| LOW/MINOR | 2 (F10 trace format doc, F11 mobile test rename - slice 13) | 6 historical + C9 |
+| HIGH/MAJOR | 0 | Iter1 all + F20 + C1-C4 + F21-F23 |
+| MEDIUM | 2 (F25 open-recovery assumption, F26 crash simulation - both slice 3) | C6-C8 fixture/validation/claims documented + mutation validation |
+| LOW/MINOR | 3 (F10 trace format doc, F11 mobile test rename - slice 13, F27 rollback swallow) | 6 historical + C9 |
 
-## Last Verification Summary (2026-11-21, slice-2 iteration 2b)
-- Step0 blocking gate: harness healthy (PostgREST 3000/3001 HTTP 200); baseline `dotnet test` 139/139.
-- Added the remaining 11 D4 entities; all 29 entities use snake_case mapping, UTC timestamps, decimal money, Guid ids and SQL composite keys.
-- Focused entity suites 6/6; full live suite 141/141 (139 baseline + 2 new); build 0 errors/0 warnings.
-- Exact `/sql/02` schema parity and forbidden-table guard pass; `staff_private` safe output masks CNIC and omits PIN hash.
-- Code + tests only: 179 added / 1 removed line (mechanical entity iteration; ~800 cap).
-- scan_secrets clean 397 files/15 rules; check_sql_hashes all OK; trace 26 AUTO/105 later uncovered (exit 1 expected).
-- Critic subagent skipped by owner instruction; independent review runs at end of slice 2.
-- NOT verified: outbox, device identity, bill counter, local mirrors, UUIDv7 generator, server idempotency, pull cursors, token DPAPI, migrations, UI.
+## Last Verification Summary (2026-11-21, slice-2 iteration 3)
+- Step0 blocking gate: harness healthy (PostgREST 3000/3001 HTTP 200); baseline `dotnet test` 141/141.
+- Added the D4 outbox entity, UUIDv7 ids, snake_case/string-money payload, and `LocalWriteSession` (`BEGIN IMMEDIATE`).
+- Focused outbox suite 11/11; full live suite 152/152 (141 baseline + 11 new); build 0 errors/0 warnings.
+- Proved commit/rollback together, concurrent-writer blocking, update path, forbidden-table guard, D4 schema, UUIDv7 shape, and startup inflight→pending recovery.
+- Code + tests only: 576 added / 0 removed lines (high-risk sync foundation; ~800 cap).
+- scan_secrets clean 403 files/15 rules; check_sql_hashes all OK; trace 28 AUTO/103 later uncovered (exit 1 expected).
+- NOT verified: push/pull, failure classes, dead-letter, id remap, device identity, bill counter, local mirrors, UI.
 
 
 ## Graphify (dev navigation tool - NEVER evidence)
@@ -61,9 +60,11 @@ subcommand - `update <path>` for code, `/graphify --update` (assistant) for docs
 (graphify-out/ is gitignored; excluded from scan + hash gate; `python -m graphify --help` for all commands)
 
 ## NEXT ACTION
-Slice 2 iteration 3 (2.3): outbox and single-transaction write path (high-risk, about 400 lines, use the strongest model).
-- Tests first for SYN-01/SYN-03/D4: `BEGIN IMMEDIATE`; business row + outbox row commit or roll back together; startup resets inflight to pending.
-- Do not add device identity, bill counter or local mirrors yet. F10/F11 remain open LOW later work.
+Slice 2 iteration 4 (2.4): device identity, bill-number counter, local mirrors, then the end-of-slice independent review.
+- Device identity: local-only singleton (`device_id`, `branch_id`, `bill_prefix`) loaded from the replicated `devices` row; fail closed if missing.
+- Bill counter: local-only atomic counter per device, `PREFIX-000001`, `BEGIN IMMEDIATE`, never reused, survives crash; prove concurrent callers get distinct numbers.
+- Local mirrors: customer dues, open bills per customer, expected till cash and attendance from replicated tables, each with a parity test; reuse Slice 1 till/attendance math.
+- Then run the fresh-context independent review, fix CRITICAL/HIGH, update all docs, rebuild graphify, commit and tag `slice-2-done` only if 4.1 is fully met. F10/F11/F25-F27 remain tracked.
 
 ## How to Resume (fresh session)
 1. Read /docs/PROGRESS.md (this file) - slice table + NEXT ACTION.

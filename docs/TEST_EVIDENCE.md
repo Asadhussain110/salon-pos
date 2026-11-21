@@ -1,6 +1,52 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
+## Slice 2, Iteration 3 (2026-11-21) — STEP 0 baseline gate
+```
+tools\harness\setup_harness.ps1
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+dotnet test Salon.slnx --no-restore  (working directory: desktop)
+> Passed! - Failed: 0, Passed: 141, Skipped: 0, Total: 141 - Salon.Tests.dll (net10.0)
+```
+
+## Slice 2, Iteration 3 (2026-11-21) — final verification
+```
+dotnet test Salon.Tests\Salon.Tests.csproj --no-restore --filter FullyQualifiedName~OutboxTests
+> Passed! - Failed: 0, Passed: 11, Skipped: 0, Total: 11 - Salon.Tests.dll (net10.0)
+
+dotnet test Salon.Tests\Salon.Tests.csproj --no-restore --filter "FullyQualifiedName~OutboxTests|FullyQualifiedName~EntityRoundTripTests|FullyQualifiedName~RemainingEntityTests"
+> Passed! - Failed: 0, Passed: 17, Skipped: 0, Total: 17 - Salon.Tests.dll (net10.0)
+
+dotnet test Salon.slnx --no-restore
+> Passed! - Failed: 0, Passed: 152, Skipped: 0, Total: 152 - Salon.Tests.dll (net10.0)
+
+dotnet build Salon.slnx --no-restore
+> Build succeeded. 0 Warning(s) 0 Error(s)
+
+powershell -File tools\scan_secrets.ps1
+> SECRET SCAN: clean (403 files scanned, 15 rules)
+
+powershell -File tools\check_sql_hashes.ps1
+> All SQL file hashes verified.
+
+python tools\trace.py
+> SYN-01: AUTO test in desktop\Salon.Tests\OutboxTests.cs
+> SYN-02: AUTO test in desktop\Salon.Tests\EntityRoundTripTests.cs
+> SYN-03: AUTO test in desktop\Salon.Tests\OutboxTests.cs
+> AUTO=28
+> UNCOVERED=103
+> FAIL: 103 requirement(s) not covered - exit 1, expected before the final project gate
+```
+- Code + tests only: 576 added / 0 removed lines (high-risk sync foundation; ~800 cap).
+- Outbox columns match D4 exactly; `seq` is the autoincrement key and `id` is a unique UUIDv7; `op`/`status` CHECK constraints are present in the created SQLite schema.
+- Business row + outbox row commit/rollback together under `BEGIN IMMEDIATE`; a concurrent writer is blocked until rollback.
+- Payload is snake_case JSON with invariant decimal strings and omits `synced_at`, `unit_cost`, `commission_rate_pct`, `commission_amount`.
+- Startup recovery resets `inflight` to `pending`; `done`/`dead` are untouched.
+- NOT verified here: actual push/pull, failure classes, dead-letter, id remap, device identity, bill counter, local mirrors, UI.
+
+---
+
 ## Slice 2, Iteration 2b (2026-11-21) — STEP 0 baseline gate
 ```
 tools\harness\setup_harness.ps1

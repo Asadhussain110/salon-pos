@@ -272,3 +272,38 @@ Harness bootstrap succeeded: both salon/central PostgREST HTTP 200, Postgres 543
 - Code + tests only: 179 added / 1 removed line, inside the ~800 mechanical-entity cap.
 - scan_secrets clean 397 files/15 rules; check_sql_hashes all OK; trace 26 AUTO/105 later-slice UNCOVERED (exit 1 expected).
 - Critic subagent skipped by owner instruction; independent review runs at end of slice 2. No new defect opened. F10/F11 remain the only open LOW items.
+
+---
+
+# Slice 2, Iteration 3 (2.3) — outbox and single-transaction write path
+
+## STEP 1 PLAN (high-risk sync foundation; about 400 code+test lines, docs excluded)
+1. Scope: D4 outbox row + the local write API that commits the business row and its outbox row in one `BEGIN IMMEDIATE` SQLite transaction. No push/pull, no failure classes, no device identity, no bill counter, no mirrors, no UI.
+2. New `Salon.Data/Outbox/OutboxMessage.cs`: `[Table("outbox")]` record with exactly the D4 columns — `seq`, `id`, `table`, `op`, `record_id`, `payload`, `actor_staff_id`, `depends_on`, `status`, `attempts`, `next_attempt_at`, `error_class`, `error_message`, `created_at`. `seq` is the SQLite autoincrement key; `id` is a unique UUIDv7; `op` and `status` get CHECK constraints. `ToString()` omits `payload` and error text so business/PII data cannot leak into logs.
+3. New `Salon.Data/UuidV7.cs`: thin wrapper over .NET 10 `Guid.CreateVersion7()`; tests assert version 7, RFC 9562 variant, timestamp proximity and uniqueness.
+4. New `Salon.Data/Outbox/OutboxPayload.cs`: snake_case JSON payload with decimals written as invariant strings (D1); no `synced_at` filtering yet because that is the slice 3 push contract.
+5. New `Salon.Data/LocalWriteSession.cs`: opens `SqliteConnection.BeginTransaction(deferred: false)` (BEGIN IMMEDIATE), binds one `SalonDbContext` to it via `UseTransaction`, and exposes `Add(entity, table, op, recordId, dependsOn)` so the business row and outbox row are staged together. `Commit()` calls one `SaveChanges()` then commits; any failure leaves the transaction uncommitted and `Dispose()` rolls back both rows.
+6. `LocalDatabase.Open` resets `outbox.status` from `inflight` to `pending` when the outbox table exists (crash recovery, SYN-03/D4); it clears stale `error_class`/`error_message` and leaves `done`/`dead` untouched. This runs after SQLCipher/key/WAL/synchronous/FK checks.
+7. `SalonDbContext`: add `DbSet<OutboxMessage>`, the outbox CHECK constraints and a `(status, seq)` queue index; keep the existing snake_case mapping. Outbox is local-only, so the `/sql/02` parity test explicitly excludes `outbox` and still asserts exactly 29 replicated tables.
+8. Tests first in `Salon.Tests/OutboxTests.cs`: `SYN-01` commit-together, rollback-together, BEGIN IMMEDIATE blocks a concurrent writer, payload snake_case/decimal strings, `depends_on`; `SYN-03` startup reset of inflight; `SYN-02` UUIDv7 shape/uniqueness; D4 local outbox schema columns. Extend `EntityRoundTripTests` only to exclude the local-only outbox from SQL parity.
+9. Contract/design: D1 (decimal/UTC/snake_case), D4 (outbox columns, BEGIN IMMEDIATE, startup reset), K3 (actor_staff_id explicit), K11 (PIN hash stays in the encrypted DB). No SQL edits; no new dependency.
+10. Verification: focused OutboxTests while generating, then one full suite, build, scan_secrets, check_sql_hashes, trace.py, graphify rebuild, commit `slice-2 iter-3: outbox write path`, and record NEXT ACTION for 2.4 (device identity, bill counter, mirrors, independent review).
+
+## STEP 4 CRITIQUE (self-critique role switch; independent review remains at end of slice 2)
+- F21 HIGH (fixed): `OutboxMessage.Create` accepted any table string, so a typo or a NEVER-replicate table (`staff_pay`, `audit_log`) could enter the queue. Added `OutboxTables.Replicated` with exactly the 29 D4 tables and a guard; `SYN-01: outbox rejects forbidden and unknown tables` also proves the set matches the EF model.
+- F22 HIGH (fixed): `LocalWriteSession.Add` called `_context.Add` for every op, so an update would attempt an INSERT and fail on the primary key. It now uses `_context.Update` for `op=update`; `SYN-01: update path modifies the local row and records op update` covers insert+update in sequence.
+- F23 HIGH (fixed): the outbox payload serialized `synced_at`, `unit_cost`, `commission_rate_pct` and `commission_amount`, violating D1's server-set rule. `OutboxPayload` now removes those properties via a JSON type-info modifier; `D1: outbox payload omits server-set ...` proves their absence while `created_by`/`branch_id` remain.
+- F24 MEDIUM (fixed): `OutboxMessage.ToString()` would have rendered `payload` and server error text, both of which may contain business/PII data. It is overridden to print only ids/table/op/status/attempts; the commit test asserts the payload text is absent.
+- F25 MEDIUM (accepted, slice 3): `LocalDatabase.Open` performs the inflight→pending recovery on every open, not once per process. Slice 2 has no sync worker; slice 3 will own one LocalDatabase/single worker. Recorded as an assumption in OPEN_QUESTIONS.md.
+- F26 MEDIUM (accepted, slice 3): the SYN-03 test simulates a crash by leaving an `inflight` row and reopening the DB; real kill/reboot fault injection belongs to the slice 3 sync worker tests.
+- F27 LOW (accepted): `LocalWriteSession.Dispose` swallows rollback exceptions after setting `_completed`; the connection/transaction disposal still releases the SQLite lock. No data path continues after a failed rollback.
+- No invented identifiers, no SQL edits, no out-of-scope feature, no test weakened.
+
+## STEP 3 VERIFY + STEP 5 REFINE (final)
+- Focused outbox suite: 11/11 passed. Focused outbox+entity suites after refinement: 17/17. Full live suite: 152/152 passed (141 baseline + 11 new), no skips. `dotnet build`: 0 warnings / 0 errors.
+- `SYN-01`: business row + outbox row commit together; a failed outbox insert rolls both back; `BEGIN IMMEDIATE` blocks a concurrent writer until rollback; update path records `op=update` without re-inserting; forbidden/unknown tables are rejected; payload is snake_case with decimal strings and omits server-set columns.
+- `SYN-03`: reopening the encrypted DB resets `inflight` rows to `pending`, clears stale error text, and leaves `done`/`dead` untouched.
+- `SYN-02`: 1,000 generated ids are unique UUIDv7 values with RFC 9562 variant and current timestamp.
+- Code + tests only: 576 added / 0 removed lines (high-risk sync foundation; ~800 cap).
+- scan_secrets clean 403 files/15 rules; check_sql_hashes all OK; trace 28 AUTO/103 later-slice UNCOVERED (exit 1 expected).
+- Independent critic remains scheduled at the end of slice 2 (after 2.4).

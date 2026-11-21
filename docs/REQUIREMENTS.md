@@ -83,9 +83,9 @@
 | LIC-08 | Feature flags (plan + per-salon override): fingerprint, barcode, cash_drawer, thermal_printer, inventory, multi_branch. Gate UI by flag; per-PC hardware choices are local settings. |  |  | pending |
 | LIC-09 | Announcements and update notices delivered in the heartbeat; update channels stable/beta, rollout %, `min_required`. |  |  | pending |
 | LIC-10 | Device limit per plan; revoke a PC instantly from the portal. |  |  | pending |
-| SYN-01 | Local SQLite is written first; every business write and its outbox row commit in ONE transaction. |  |  | pending |
-| SYN-02 | Client-generated UUIDv7 ids; server-side idempotency; no duplicates after any crash/retry. | 2 | EntityRoundTripTests | Guid id round-trip only; UUIDv7 generator + server idempotency in slice 3 |
-| SYN-03 | Crash-safe: after kill/reboot all unsent rows are sent on startup. |  |  | pending |
+| SYN-01 | Local SQLite is written first; every business write and its outbox row commit in ONE transaction. | 2 | OutboxTests | BEGIN IMMEDIATE commit/rollback + outbox table guard verified; push in slice 3 |
+| SYN-02 | Client-generated UUIDv7 ids; server-side idempotency; no duplicates after any crash/retry. | 2 | EntityRoundTripTests, OutboxTests | UUIDv7 generator + Guid round-trip verified; server idempotency in slice 3 |
+| SYN-03 | Crash-safe: after kill/reboot all unsent rows are sent on startup. | 2 | OutboxTests | startup inflight→pending recovery verified; actual push after reboot in slice 3 |
 | SYN-04 | Ordered: parents before children (bills → items/payments/shares; purchases → items; till session → dependent records; device registered before its records). |  |  | pending |
 | SYN-05 | Failure classes and retry policy (D4); validation errors go to a visible dead-letter list; a bad row never blocks the queue. |  |  | pending |
 | SYN-06 | Pull master and transaction data incrementally (D4 cursors) so a new PC rebuilds from the server. | 2 | EntityRoundTripTests | Schema parity prerequisite only; pull cursors in slice 3 |

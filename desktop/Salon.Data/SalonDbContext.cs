@@ -33,6 +33,7 @@ public sealed class SalonDbContext(DbContextOptions<SalonDbContext> options) : D
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<AttendanceLog> AttendanceLogs => Set<AttendanceLog>();
     public DbSet<StaffAdvance> StaffAdvances => Set<StaffAdvance>();
+    public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -43,6 +44,16 @@ public sealed class SalonDbContext(DbContextOptions<SalonDbContext> options) : D
                 property.SetColumnName(ToSnakeCase(property.Name));
             }
         }
+
+        modelBuilder.Entity<OutboxMessage>(entity =>
+        {
+            entity.ToTable("outbox", table =>
+            {
+                table.HasCheckConstraint("ck_outbox_op", "op in ('insert', 'update')");
+                table.HasCheckConstraint("ck_outbox_status", "status in ('pending', 'inflight', 'done', 'dead')");
+            });
+            entity.HasIndex(message => new { message.Status, message.Seq });
+        });
     }
 
     private static string ToSnakeCase(string name)

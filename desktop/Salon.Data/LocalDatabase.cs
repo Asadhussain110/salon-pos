@@ -57,6 +57,7 @@ public sealed class LocalDatabase : IDisposable
                 Execute(connection, "PRAGMA foreign_keys = ON;");
                 if (Scalar<long>(connection, "PRAGMA foreign_keys;") != 1)
                     throw new InvalidOperationException("SQLite could not enable foreign keys.");
+                ResetInflightOutbox(connection);
                 return new LocalDatabase(connection);
             }
             catch
@@ -105,6 +106,21 @@ public sealed class LocalDatabase : IDisposable
         if (key.Length == 32) return key;
         CryptographicOperations.ZeroMemory(key);
         throw new InvalidOperationException("Local database key is missing or malformed.");
+    }
+
+    private static void ResetInflightOutbox(SqliteConnection connection)
+    {
+        if (!TableExists(connection, "outbox")) return;
+        Execute(connection,
+            "update outbox set status = 'pending', error_class = null, error_message = null where status = 'inflight';");
+    }
+
+    private static bool TableExists(SqliteConnection connection, string table)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "select count(*) from sqlite_schema where type = 'table' and name = $name;";
+        command.Parameters.AddWithValue("$name", table);
+        return Convert.ToInt64(command.ExecuteScalar()) > 0;
     }
 
     private static void Execute(SqliteConnection connection, string sql)
