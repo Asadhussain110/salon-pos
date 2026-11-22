@@ -1,7 +1,12 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite.Core" Version="10.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Salon.Core\Salon.Core.csproj" />
+    <ProjectReference Include="..\Salon.Data\Salon.Data.csproj" />
   </ItemGroup>
 
 </Project>

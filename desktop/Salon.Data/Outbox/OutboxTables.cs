@@ -9,6 +9,14 @@ public static class OutboxTables
         "outbox", "local_device", "bill_counter", "local_cash_payments", "schema_version",
     };
 
+    /// <summary>Exact /sql/02 tables whose authenticated UPDATE grant is revoked (SYN-10).</summary>
+    public static IReadOnlySet<string> InsertOnly { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "bill_items", "bill_payments", "receivable_payments", "receivable_writeoffs", "expenses",
+        "purchases", "purchase_items", "payable_payments", "stock_movements", "staff_advances",
+        "till_entries", "attendance_logs",
+    };
+
     public static IReadOnlySet<string> Replicated { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         "branches",

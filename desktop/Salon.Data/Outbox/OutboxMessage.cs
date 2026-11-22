@@ -35,6 +35,8 @@ public sealed record OutboxMessage(
         if (!OutboxTables.Replicated.Contains(table))
             throw new ArgumentException($"Table is not in the D4 replicate list: {table}", nameof(table));
         if (op is not ("insert" or "update")) throw new ArgumentException("Outbox op must be insert or update.", nameof(op));
+        if (op == "update" && OutboxTables.InsertOnly.Contains(table))
+            throw new ArgumentException($"SYN-10: {table} is append-only and cannot be updated.", nameof(op));
         if (recordId == Guid.Empty) throw new ArgumentException("Outbox record id is required.", nameof(recordId));
         if (string.IsNullOrWhiteSpace(payload)) throw new ArgumentException("Outbox payload is required.", nameof(payload));
         if (actorStaffId == Guid.Empty) throw new ArgumentException("Outbox actor staff id is required.", nameof(actorStaffId));

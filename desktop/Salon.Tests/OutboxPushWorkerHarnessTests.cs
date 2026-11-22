@@ -1,0 +1,222 @@
+using System.Net;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Salon.Data;
+using Salon.Sync;
+
+namespace Salon.Tests;
+
+public sealed class OutboxPushWorkerHarnessTests : IDisposable
+{
+    private static readonly Uri SalonRest = new("http://127.0.0.1:3001/");
+    private readonly SyncTestHost _host = new();
+
+    [Fact(DisplayName = "SYN-04/SYN-02: real RLS push is parent-first and duplicate sends never repeat ledger triggers")]
+    public async Task SYN04_SYN02_RealPostgREST_ParentOrderingAndLedgerDedupe()
+    {
+        var owner = await OwnerHarnessAsync();
+        var billId = UuidV7.NewGuid();
+        var itemId = UuidV7.NewGuid();
+        var paymentId = UuidV7.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+        try
+        {
+            var bill = new Bill(billId, "S31-" + Guid.NewGuid().ToString("N"), owner.BranchId, owner.DeviceId,
+                null, null, null, 100m, "none", 0m, 0m, 0m, 100m, "completed", null, null, null, null,
+                now, owner.StaffId, now);
+            var item = new BillItem(itemId, billId, owner.BranchId, owner.DeviceId, "custom", null, null, null,
+                "Sync integration line", 1m, 100m, "none", 0m, 0m, 100m, null, 999m, 99m, 999m,
+                now, owner.StaffId, now);
+            var payment = new BillPayment(paymentId, billId, owner.BranchId, owner.DeviceId, "cash", 100m,
+                null, now, owner.StaffId, now);
+            var billPayload = OutboxPayload.Serialize(bill);
+            var itemPayload = OutboxPayload.Serialize(item);
+            var paymentPayload = OutboxPayload.Serialize(payment);
+            var parent = OutboxMessage.Create("bills", "insert", billId, billPayload, owner.StaffId);
+
+            using (var db = _host.OpenInitialized("dedupe"))
+            using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+            {
+                // Children have lower seq values, but depends_on must hold them until the bill is done.
+                context.Outbox.AddRange(
+                    OutboxMessage.Create("bill_items", "insert", itemId, itemPayload, owner.StaffId, parent.Id),
+                    OutboxMessage.Create("bill_payments", "insert", paymentId, paymentPayload, owner.StaffId, parent.Id),
+                    parent);
+                context.SaveChanges();
+
+                var order = new RecordingOrderHandler();
+                using var http = new HttpClient(order);
+                var rest = new SalonRestClient(SalonRest, http);
+                var sent = await new OutboxPushWorker(db,
+                    new FakeActorSessions().Add(owner.StaffId, owner.Token), rest).PushPendingAsync();
+                Assert.Equal(3, sent);
+                Assert.Equal(new[] { "bills", "bill_items", "bill_payments" }, order.Tables);
+                Assert.All(context.Outbox.AsNoTracking().ToList(), row => Assert.Equal("done", row.Status));
+
+                var entriesBefore = await CountAsync("journal_entries", "bill_id", billId);
+                var linesBefore = await JournalLineCountAsync(billId);
+                Assert.Equal(2, entriesBefore); // custom item revenue + cash payment
+                Assert.Equal(4, linesBefore);
+
+                // A literal duplicate push through the same actor/RLS client must be a no-op.
+                await rest.PushInsertsAsync("bills", [billPayload], ownerSession(owner), CancellationToken.None);
+                await rest.PushInsertsAsync("bill_items", [itemPayload], ownerSession(owner), CancellationToken.None);
+                await rest.PushInsertsAsync("bill_payments", [paymentPayload], ownerSession(owner), CancellationToken.None);
+                Assert.Equal(entriesBefore, await CountAsync("journal_entries", "bill_id", billId));
+                Assert.Equal(linesBefore, await JournalLineCountAsync(billId));
+                Assert.Equal(1, await CountAsync("bills", "id", billId));
+                Assert.Equal(1, await CountAsync("bill_items", "id", itemId));
+                Assert.Equal(1, await CountAsync("bill_payments", "id", paymentId));
+            }
+        }
+        finally
+        {
+            await ExecuteAsync("""
+                delete from public.journal_lines where entry_id in (select id from public.journal_entries where bill_id = @bill);
+                delete from public.journal_entries where bill_id = @bill;
+                delete from public.bill_payments where id = @payment;
+                delete from public.bill_items where id = @item;
+                delete from public.bills where id = @bill;
+                """, ("bill", billId), ("payment", paymentId), ("item", itemId));
+        }
+    }
+
+    [Fact(DisplayName = "SYN-02/SYN-03: kill after send before done restarts with attempts/backoff and no duplicate")]
+    public async Task SYN02_SYN03_KillAfterSend_RestartRepushHasOneServerRow()
+    {
+        var owner = await OwnerHarnessAsync();
+        var branchId = UuidV7.NewGuid();
+        var now = new DateTimeOffset(2026, 11, 22, 12, 0, 0, TimeSpan.Zero);
+        var payload = OutboxPayload.Serialize(new Branch(branchId, "Sync crash fixture", null, null, true, now, now));
+        try
+        {
+            using (var db = _host.OpenInitialized("crash"))
+            using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+            {
+                context.Outbox.Add(OutboxMessage.Create("branches", "insert", branchId, payload, owner.StaffId) with
+                {
+                    Attempts = 4,
+                    NextAttemptAt = now,
+                });
+                context.SaveChanges();
+                using var cancellation = new CancellationTokenSource();
+                using var http = new HttpClient(new CancelAfterSuccessHandler(cancellation));
+                var rest = new SalonRestClient(SalonRest, http);
+                var worker = new OutboxPushWorker(db, new FakeActorSessions().Add(owner.StaffId, owner.Token),
+                    rest, new FixedTimeProvider(now));
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => worker.PushPendingAsync(cancellation.Token));
+                var inflight = context.Outbox.AsNoTracking().Single();
+                Assert.Equal("inflight", inflight.Status);
+                Assert.Equal(5, inflight.Attempts);
+                Assert.Equal(now, inflight.NextAttemptAt);
+            }
+
+            using (var restarted = _host.Reopen("crash"))
+            using (var context = new SalonDbContext(restarted.CreateContextOptions<SalonDbContext>()))
+            {
+                var recovered = context.Outbox.AsNoTracking().Single();
+                Assert.Equal("pending", recovered.Status);
+                Assert.Equal(5, recovered.Attempts);
+                Assert.Equal(now, recovered.NextAttemptAt);
+                using var http = new HttpClient();
+                var rest = new SalonRestClient(SalonRest, http);
+                Assert.Equal(1, await new OutboxPushWorker(restarted,
+                    new FakeActorSessions().Add(owner.StaffId, owner.Token), rest,
+                    new FixedTimeProvider(now)).PushPendingAsync());
+                var done = context.Outbox.AsNoTracking().Single();
+                Assert.Equal("done", done.Status);
+                Assert.Equal(6, done.Attempts);
+                Assert.Null(done.NextAttemptAt);
+                Assert.Equal(1, await CountAsync("branches", "id", branchId));
+            }
+        }
+        finally
+        {
+            await ExecuteAsync("delete from public.branches where id = @id;", ("id", branchId));
+        }
+    }
+
+    public void Dispose() => _host.Dispose();
+
+    private static ActorSession ownerSession(OwnerHarness owner) => new(owner.StaffId, owner.Token);
+
+    private static async Task<OwnerHarness> OwnerHarnessAsync()
+    {
+        await using var connection = new NpgsqlConnection(TestDb.ConnString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand("""
+            select (select id from public.staff where auth_user_id = '11111111-0000-0000-0000-000000000001'),
+                   (select id from public.branches where name = 'Main Branch'),
+                   'dddddddd-0000-0000-0000-000000000001'::uuid,
+                   public.test_jwt('11111111-0000-0000-0000-000000000001', 'authenticated', null)::text;
+            """, connection);
+        await using var reader = await command.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        return new OwnerHarness(reader.GetGuid(0), reader.GetGuid(1), reader.GetGuid(2), reader.GetString(3));
+    }
+
+    private static async Task<long> CountAsync(string table, string column, Guid id)
+    {
+        Assert.Contains(table, new[] { "branches", "bills", "bill_items", "bill_payments", "journal_entries" });
+        await using var connection = new NpgsqlConnection(TestDb.ConnString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand($@"select count(*) from public.{table} where {column} = @id;", connection);
+        command.Parameters.AddWithValue("id", id);
+        return (long)(await command.ExecuteScalarAsync())!;
+    }
+
+    private static async Task<long> JournalLineCountAsync(Guid billId)
+    {
+        await using var connection = new NpgsqlConnection(TestDb.ConnString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand("""
+            select count(*) from public.journal_lines
+            where entry_id in (select id from public.journal_entries where bill_id = @id);
+            """, connection);
+        command.Parameters.AddWithValue("id", billId);
+        return (long)(await command.ExecuteScalarAsync())!;
+    }
+
+    private static async Task ExecuteAsync(string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var connection = new NpgsqlConnection(TestDb.ConnString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        foreach (var (name, value) in parameters) command.Parameters.AddWithValue(name, value);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private sealed class OwnerHarness(Guid staffId, Guid branchId, Guid deviceId, string token)
+    {
+        public Guid StaffId { get; } = staffId;
+        public Guid BranchId { get; } = branchId;
+        public Guid DeviceId { get; } = deviceId;
+        public string Token { get; } = token;
+    }
+
+    private sealed class RecordingOrderHandler : DelegatingHandler
+    {
+        public RecordingOrderHandler() => InnerHandler = new HttpClientHandler();
+        public List<string> Tables { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Tables.Add(request.RequestUri!.AbsolutePath.Trim('/'));
+            return base.SendAsync(request, cancellationToken);
+        }
+    }
+
+    private sealed class CancelAfterSuccessHandler(CancellationTokenSource cancellation) : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            SendThenCancelAsync(request, cancellationToken);
+
+        private async Task<HttpResponseMessage> SendThenCancelAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            InnerHandler ??= new HttpClientHandler();
+            var response = await base.SendAsync(request, cancellationToken);
+            if (response.StatusCode == HttpStatusCode.Created) cancellation.Cancel();
+            return response;
+        }
+    }
+}

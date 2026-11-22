@@ -1,0 +1,64 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json.Nodes;
+using Salon.Data;
+
+namespace Salon.Sync;
+
+public interface ISalonRestClient
+{
+    Task PushInsertsAsync(string table, IReadOnlyList<string> payloads, ActorSession session, CancellationToken cancellationToken);
+}
+
+public sealed class SalonRestException(string table, HttpStatusCode statusCode)
+    : Exception($"Push to {table} failed with HTTP {(int)statusCode} ({statusCode}). No server response body was retained.")
+{
+    public string Table { get; } = table;
+    public HttpStatusCode StatusCode { get; } = statusCode;
+}
+
+/// <summary>D4 insert push. The base URI normally ends in /rest/v1/; the local harness uses its root.</summary>
+public sealed class SalonRestClient : ISalonRestClient
+{
+    private readonly Uri _restBaseUri;
+    private readonly HttpClient _http;
+
+    public SalonRestClient(Uri restBaseUri, HttpClient? httpClient = null)
+    {
+        ArgumentNullException.ThrowIfNull(restBaseUri);
+        if (!restBaseUri.IsAbsoluteUri) throw new ArgumentException("REST base URI must be absolute.", nameof(restBaseUri));
+        _restBaseUri = restBaseUri.AbsoluteUri.EndsWith('/') ? restBaseUri : new Uri(restBaseUri.AbsoluteUri + "/");
+        _http = httpClient ?? new HttpClient();
+    }
+
+    public async Task PushInsertsAsync(string table, IReadOnlyList<string> payloads, ActorSession session, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(table);
+        ArgumentNullException.ThrowIfNull(payloads);
+        ArgumentNullException.ThrowIfNull(session);
+        if (payloads.Count is < 1 or > 50) throw new ArgumentException("An insert batch must contain 1..50 rows.", nameof(payloads));
+        var body = "[" + string.Join(",", payloads.Select(payload => OutboxPushPayload.Sanitize(table, payload))) + "]";
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_restBaseUri, table + "?on_conflict=id"));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        request.Headers.TryAddWithoutValidation("Prefer", "resolution=ignore-duplicates,return=minimal");
+        request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+        using var response = await _http.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode) throw new SalonRestException(table, response.StatusCode);
+    }
+}
+
+internal static class OutboxPushPayload
+{
+    public static string Sanitize(string table, string payload)
+    {
+        if (JsonNode.Parse(payload) is not JsonObject row)
+            throw new ArgumentException("Outbox payload must be a JSON object.", nameof(payload));
+        var forbidden = row.Select(property => property.Key).Where(name =>
+            name.Equals("synced_at", StringComparison.OrdinalIgnoreCase) ||
+            name.StartsWith("commission_", StringComparison.OrdinalIgnoreCase) ||
+            (name.Equals("unit_cost", StringComparison.OrdinalIgnoreCase) && table != "purchase_items")).ToArray();
+        foreach (var name in forbidden) row.Remove(name);
+        return row.ToJsonString();
+    }
+}

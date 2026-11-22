@@ -684,5 +684,50 @@ It independently reproduced the suite and ran four temporary probes: failed wron
 - **Why this commit:** it is the first commit containing every slice-2 fix — F37/F38/F39/F40 (both clauses)/F41/F42/F44/F45/F46 closed, R8-1 fixed, ADR-002/003/004/005 recorded — and the F43 gate conditions were all met at it: (1) the independent re-check by a different model passed with **no new CRITICAL/HIGH** (its only finding, R8-1, was then fixed and closed in remediation D); (2) **0 open CRITICAL, 0 open HIGH**; (3) full suite green **179/179** at that commit.
 - The move was a single `git tag -f` under explicit owner instruction. Per the standing decision, **the tag will never be moved again**; any future defect in slice-2 scope is a new finding against the tagged commit, not a reason to re-point it.
 
+---
+
+# Slice 3 planning (HIGH RISK) and Iteration 1 (3.1)
+
+## STEP 0 blocking gate
+`slice-2-done` resolves to the required `d6bdf6acc45eb492ad6ba58af553f1969b7e5d00`; only the pre-existing `opencode.json` modification is present. Harness bootstrap succeeded with both Postgres clusters loaded and PostgREST 3000/3001 HTTP 200. Full baseline: **179 passed, 0 failed, 0 skipped**. Slice 3 is now `in_progress`.
+
+## Slice 3 iteration plan (code + tests only; docs/evidence/fixtures excluded)
+1. **3.1 (~400-550 lines):** UUIDv7 reuse; per-actor session interface/fake; pending/inflight recovery; ordered `depends_on`; consecutive same-table/same-actor insert batches <=50; REST ignore-duplicates; payload allow rules; real RLS/ledger proof; send/done crash gap; SYN-10 insert-only guard. F25 is closed by one `LocalDatabase`/worker owner; F26 by a real after-send cancellation/restart/repush test.
+2. **3.2 (~400):** network/5xx/429 jittered exponential retry (2 s..5 min), auth/license/dependency/conflict/validation classes, per-row batch fallback, and dead-letter view/retry/audited resolve without deleting money rows.
+3. **3.3 (~400-550):** D4 cursors and overlap, stable 1000-row pages, idempotent upserts, unsent-local protection, master LWW; every pull in ADR-004 `LocalPullTransaction`, typed Guid parameters.
+4. **3.4 (~400):** customer-phone/product-barcode/category-name conflict lookup and one-transaction ID remap across business rows, local references and pending payloads.
+5. **3.5 (~400):** HTTP Date drift/RTT correction, `device_sync_status`, and idempotent PATCH semantics for void and till close/approve.
+6. **3.6 (~400-550):** >=5 mid-sync process-kill points, network loss, duplicate sends, two offline PCs and wrong-clock fault injection; independent end-of-slice review and exit gate.
+
+**Iteration budget:** 11 iterations used before slice 3 (1 + 2 + 8); 3.1 makes 12/100. Estimate slices 3-14 at 6 + 4 + 4 + 4 + 3 + 5 + 4 + 3 + 3 + 3 + 3 + 5 = **47 iterations**, or **58 total**, leaving 42 for remediation/final-gate surprises. Each remains independently green and committed; no later-slice work is pulled forward.
+
+## STEP 1 PLAN (3.1; about 400-550 code+test lines)
+1. `Salon.Sync/ActorSessions.cs`: minimal `IActorSessionProvider` + token-safe session value; tests use a fake, real harness JWTs come only from `test_jwt` and are never rendered.
+2. `Salon.Sync/SalonRestClient.cs`: `POST {base}/{table}?on_conflict=id` (base normally ends `/rest/v1/`), `Prefer: resolution=ignore-duplicates,return=minimal`, JSON array body, actor bearer token; errors contain status/table only, never response payload/token.
+3. `Salon.Sync/OutboxPushWorker.cs`: one DB owner; seq-ready selection honoring `next_attempt_at` and done dependencies; unavailable actors do not block unrelated rows; same-table/same-actor consecutive inserts <=50; atomic inflight/attempt and done transitions.
+4. `OutboxTables` gains the exact `/sql/02` no-UPDATE grant set; `OutboxMessage.Create` rejects update on those tables (delete is already impossible); worker validates again before any HTTP method can widen later.
+5. Push payload sanitizer removes `synced_at`, all `commission_*`, and `unit_cost` except `purchase_items.unit_cost`, even for hand-created outbox JSON; D1-PAYLOAD-SCOPE remains intact.
+6. Tests first in `OutboxPushWorkerTests.cs`: SYN-01 payload/no-PII rendering, SYN-02 duplicate/crash idempotency, SYN-03 restart attempts+backoff and actor skipping, SYN-04 ordering/50-cap/dependencies, SYN-10 money update/delete guards.
+7. Real PostgREST fixture: out-of-seq bill item/payment depend on their bill; assert actual POST order bills -> items -> payments under owner RLS; duplicate resend leaves exactly one bill/item/payment and unchanged journal entry/line counts.
+8. Fault seam needs no production hook: a delegating handler forwards the REAL request, then cancels; worker observes cancellation after success and before done, leaving inflight. Dispose/reopen resets pending with attempts/non-default `next_attempt_at` retained; repush leaves one server row.
+9. No new package/dependency, SQL/master-prompt/TFM/global/props edit, logger, UI, retry class, pull or PATCH work. Contract rows: outbox; bills/bill_items/bill_payments; journal_entries/journal_lines; branches. K1/K2/K5 stay client/UI duties; K3 is mitigated by actor JWTs.
+10. VERIFY focused tests only while generating; one final full suite/build/trace/secret/hash gate. Mutation-check either ordering or dedupe, confirm failure, restore. Skip critic by owner instruction; independent review is at slice-3 exit. RECORD actual line count/evidence/graphify and commit `slice-3 iter-1: ...`.
+
+## STEP 2 GENERATE + STEP 3 VERIFY (3.1 final)
+- Tests were created first and RED-compiled before `Salon.Sync` types existed. Eight new tests now cover the D4 REST contract, 50-row/same-actor batching, dependency and unavailable-actor ordering, payload scope, SYN-10 guards, credential/PII-safe rendering, real parent-first RLS push + ledger dedupe, and after-send cancellation/restart/repush.
+- Production adds `ActorSessions`, `SalonRestClient`, `OutboxPushWorker`, and the exact replicated no-UPDATE grant set in `OutboxTables`. Existing UUIDv7 and startup recovery are reused; no new schema, package, SQL, TFM, or global/props change occurred. Salon.Sync references the already pinned EF Core Sqlite.Core 10.0.3.
+- REAL harness proof: child rows with lower `seq` waited for their bill; recorded order was bills -> bill_items -> bill_payments. Duplicate owner-RLS POSTs left 1 bill/item/payment and 2 journal entries/4 journal lines unchanged. After-send cancellation left inflight attempts=5 + non-default retry timestamp; reopen preserved both as pending; repush completed attempts=6 with exactly one server branch.
+- Focused 8/8 and outbox+worker 21/21 passed. Final full suite **187/187** (179 baseline + 8), build 0 warnings/0 errors, secret scan clean 421 files, SQL/master hashes OK, trace **34 AUTO / 97 later-slice UNCOVERED** (exit 1 expected).
+- Actual code + tests: **635 added / 0 removed = 635 changed lines**. HIGH RISK and inside the ~800 ceiling, but above the initial ~400-550 estimate; recorded rather than hidden by excluding fixtures from the count.
+
+## STEP 4 CRITIQUE + STEP 5 REFINE
+Independent critique was explicitly skipped by the owner for 3.1; the independent review remains a slice-3 exit gate. Verification-driven refinements only:
+- Two test-fixture defects were corrected without touching product behavior: Npgsql cleanup parameters changed from SQLite `$name` style to `@name`; the ledger oracle was corrected from forgetting item revenue to the SQL-derived 2 entries/4 lines. The duplicate-before/after assertions remained strict.
+- The secret scanner caught a quoted test token assignment twice. The fixture now uses an inline test-only value; scanner rules were not changed and the final scan is clean.
+- MUTATION: reversing the dependency predicate made the real parent-ordering test fail with `Push to bill_items failed with HTTP 400`; the exact predicate was restored and focused + full suites returned green.
+- **Outbox F25 CLOSED for slice-3 scope:** the worker has a single-LocalDatabase/single-worker ownership contract and preserves retry state across recovery; OS multi-instance enforcement remains the already tracked slice-5 F36, not a second worker design.
+- **Outbox F26 CLOSED:** a real HTTP-send/done-gap cancellation, dispose/reopen and duplicate-effect assertion now exercise the crash path instead of merely seeding inflight state.
+- No new CRITICAL/HIGH/MEDIUM finding was identified. F29 remains slice 14; low UI/future items remain with their existing owners. Full fault classes, pull, remap, PATCH, drift/status, UI and real GoTrue are not claimed.
+
 
 

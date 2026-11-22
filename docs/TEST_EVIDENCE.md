@@ -1531,4 +1531,111 @@ git diff --numstat -- desktop   (final)
 # ADR-005 (docs/) is staged with the commit per R9-1; opencode.json stays uncommitted.
 ```
 
+---
+
+## Slice 3, Iteration 3.1 (2026-11-22) — HIGH RISK outbox worker core
+
+### STEP 0 blocking gate (real output)
+```
+git status --short
+>  M opencode.json
+
+git log --oneline -5
+> e117bcb slice-2 done: tag moved once to d6bdf6a (F43 executed, conditions met)
+> d6bdf6a slice-2 remediation D: R8-1 wrong-key error
+> 039a4bb slice-2 recheck: independent verdict
+> 2ba4fd8 slice-2 remediation C: real local foreign keys and deferred pull transactions
+> 2a13bd4 slice-2 remediation B: key recovery, bill ordering, outbox policies
+
+git rev-parse slice-2-done
+> d6bdf6acc45eb492ad6ba58af553f1969b7e5d00
+
+& .\tools\harness\setup_harness.ps1
+> central schema already loaded - skipping 01
+> salon schema already loaded - skipping 02 and seed
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 179, Skipped: 0, Total: 179, Duration: 22 s - Salon.Tests.dll (net10.0)
+```
+Both native Postgres clusters were therefore accepting the harness schema/queries and both PostgREST listeners were healthy. No listener was refused in this iteration.
+
+### Tests first and focused VERIFY (real output)
+```
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter "FullyQualifiedName~OutboxPushWorker"
+# Tests were written before the Sync implementation; initial RED compile:
+> error CS0234: The type or namespace name 'Sync' does not exist in the namespace 'Salon'
+> error CS0246: The type or namespace name 'IActorSessionProvider' could not be found
+> Exit code: 1
+
+# After implementation, focused tests exposed two TEST-FIXTURE defects (not product changes):
+# Npgsql cleanup used SQLite-style $names -> 42601; corrected to @names.
+# Initial ledger oracle forgot the custom item's revenue entry; corrected to SQL-derived 2 entries/4 lines.
+# No assertion was weakened and no production behavior was changed to accommodate those fixture fixes.
+
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter "FullyQualifiedName~OutboxPushWorker"
+> Passed!  - Failed: 0, Passed: 8, Skipped: 0, Total: 8, Duration: 2 s - Salon.Tests.dll (net10.0)
+
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter "FullyQualifiedName~OutboxPushWorker|FullyQualifiedName~OutboxTests"
+> Passed!  - Failed: 0, Passed: 21, Skipped: 0, Total: 21, Duration: 3 s - Salon.Tests.dll (net10.0)
+```
+
+### Real PostgREST/RLS/ledger and crash evidence
+- `SYN04_SYN02_RealPostgREST_ParentOrderingAndLedgerDedupe` used salon PostgREST :3001 and an owner mock JWT. Child item/payment rows had lower local `seq` than the bill but `depends_on` held them; recorded HTTP order was exactly `bills`, `bill_items`, `bill_payments`.
+- After the first push there was 1 bill, 1 item, 1 payment, **2 journal entries and 4 journal lines** (custom-item revenue + cash payment). Literal duplicate POSTs with `on_conflict=id` and `resolution=ignore-duplicates,return=minimal` under the same RLS session left all five counts unchanged. This exercises the real append-only grants (no authenticated UPDATE on item/payment), not an in-memory substitute.
+- `SYN02_SYN03_KillAfterSend_RestartRepushHasOneServerRow` forwarded a real branch POST, cancelled after HTTP 201 and before done, observed `inflight/attempts=5/next_attempt_at=2026-11-22T12:00:00Z`, reopened to `pending` with attempts/backoff unchanged, then repushed to `done/attempts=6`. SQL count for the branch remained exactly 1.
+- Payload tests prove `synced_at` and `commission_*` never leave the client; `unit_cost` is removed except on `purchase_items`. Session/outbox/REST-error renderings contain no token, PIN hash, CNIC or phone. There is no production logger in this iteration.
+- SYN-10 guard uses the exact replicated subset of `/sql/02` revoked-UPDATE tables. Both factory and forged-worker-row paths reject update before HTTP; `delete` is not a valid outbox op.
+
+### Mutation check (ordering deliberately broken, then restored)
+```
+# OutboxPushWorker dependency predicate mutated from dependencyStatus != "done" to == "done".
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter "FullyQualifiedName~SYN04_SYN02_RealPostgREST_ParentOrderingAndLedgerDedupe"
+> Failed SYN-04/SYN-02: real RLS push is parent-first and duplicate sends never repeat ledger triggers
+> Salon.Sync.SalonRestException : Push to bill_items failed with HTTP 400 (BadRequest). No server response body was retained.
+> Failed! - Failed: 1, Passed: 0, Skipped: 0, Total: 1
+# Exact predicate restored; focused 8/8 and final full 187/187 below prove restoration.
+```
+
+### Final full VERIFY (real output)
+```
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 187, Skipped: 0, Total: 187, Duration: 25 s - Salon.Tests.dll (net10.0)
+# 179 baseline + 8 new tests.
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded.
+>     0 Warning(s)
+>     0 Error(s)
+> Time Elapsed 00:00:02.49
+
+python .\tools\trace.py
+> Found 131 requirement IDs
+> SYN-01: AUTO test in desktop\Salon.Tests\OutboxPushWorkerTests.cs
+> SYN-02: AUTO test in desktop\Salon.Tests\EntityRoundTripTests.cs
+> SYN-03: AUTO test in desktop\Salon.Tests\OutboxPushWorkerHarnessTests.cs
+> SYN-04: AUTO test in desktop\Salon.Tests\OutboxPushWorkerHarnessTests.cs
+> SYN-10: AUTO test in desktop\Salon.Tests\OutboxPushWorkerTests.cs
+> FAIL: 97 requirement(s) not covered by any test
+> trace.py exit=1 (34 AUTO / 97 later-slice uncovered; expected before final project gate)
+
+powershell -File .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (421 files scanned, 15 rules)
+
+powershell -File .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+```
+An intermediate scan correctly rejected a quoted `token = "..."` test assignment; the fixture was changed to an inline test-only value, the scanner was NOT weakened, and the final scan above is clean.
+
+Code + tests only: **635 added / 0 removed = 635 changed lines** (HIGH RISK; inside the project's ~800 high-risk ceiling, above the initial ~400-550 estimate). Existing pinned EF Core Sqlite.Core 10.0.3 was referenced by Salon.Sync; no new solution dependency or DEPENDENCIES row was needed. `global.json`, `Directory.Build.props`, `/sql/01..04`, and MASTER_PROMPT were untouched; `opencode.json` remains uncommitted.
+
+STEP 4 independent critic was skipped by explicit owner instruction; the independent review is due at the end of slice 3. Not verified here: failure classes/backoff calculation, dead-letter UI/retry/resolve, pull/cursors, ID remap, PATCH, drift/status reporting, multi-point process kills, two-PC/wrong-clock suite, real GoTrue or any UI path.
+
 
