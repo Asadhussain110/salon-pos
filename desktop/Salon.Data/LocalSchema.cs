@@ -6,11 +6,12 @@ namespace Salon.Data;
 /// <summary>Versioned local SQLite schema. EnsureCreated bootstraps version 1 only; every later change is an ordered step.</summary>
 public static class LocalSchema
 {
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
     private static readonly IReadOnlyList<Action<SqliteConnection, SqliteTransaction>> UpgradeSteps =
     [
         AddLocalCashPayments,
         AddForeignKeysV3,
+        AddDeadLetterResolutionsV4,
     ];
 
     public static void Upgrade(SqliteConnection connection)
@@ -81,6 +82,21 @@ public static class LocalSchema
               actor_staff_id text not null);
             create index if not exists ix_local_cash_payments_session
               on local_cash_payments (till_session_id);
+            """);
+
+    /// <summary>
+    /// D4/SYN-05 version 4: audited local dead-letter resolutions. The server schema has no
+    /// client-writable place for the note (audit_log is trigger-written and NEVER-replicate),
+    /// so the note stays in the encrypted local database; the outbox row itself is never deleted.
+    /// </summary>
+    private static void AddDeadLetterResolutionsV4(SqliteConnection connection, SqliteTransaction transaction) =>
+        Execute(connection, transaction, """
+            create table if not exists dead_letter_resolutions (
+              id text not null primary key,
+              outbox_seq integer not null unique references outbox (seq),
+              actor_staff_id text not null references staff (id),
+              note text not null check (length(trim(note)) > 0),
+              resolved_at text not null);
             """);
 
     /// <summary>

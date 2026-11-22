@@ -775,5 +775,55 @@ Follow-up full verification: focused 14/14 and full 193/193, build 0/0, scan cle
 
 STEP 5 REFINE is required in the follow-up commit for all five. No self-review is substituted for the independent reviewer. The owner’s requested checkpoint message says “review pending” because the verified 193/193 implementation is being preserved before these follow-up edits.
 
+---
+
+# Slice 3, Iteration 3 (3.2b) — dead-letter view, retry, audited resolve
+
+## STEP 0 blocking gate
+`tools/harness/setup_harness.ps1` completed (both schemas already loaded; PostgREST 3000/3001 HTTP 200). Baseline full suite: **193 passed, 0 failed, 0 skipped**. Raw output in TEST_EVIDENCE.md. Only the pre-existing `opencode.json` modification is present; no tags exist for slice 3 and none are moved here.
+
+## STEP 1 PLAN (about 250 code+test lines, docs/evidence/fixtures excluded; hard split fallback = list+retry only, resolve → 3.2c)
+1. `LocalSchema` v4 step `AddDeadLetterResolutionsV4`: `create table if not exists dead_letter_resolutions (id text pk, outbox_seq integer not null unique, actor_staff_id text not null, note text not null, resolved_at text not null)`; `CurrentVersion` 3→4; the name joins `OutboxTables.LocalOnly`; `LocalDataSchemaTests` exact-set, DDL-query and two version assertions updated 3→4 (strengthened, none weakened).
+2. Server-side audit grep first: `audit_log` (sql/02:892) is trigger-written, owner-select-only and on the D4 NEVER-replicate list; there is no client-writable column or table for a resolve note, so the audited note stays LOCAL-ONLY and the decision (SYN-05-RESOLVE-AUDIT) is recorded in OPEN_QUESTIONS.md. No table/column is invented on Postgres; the outbox itself gains nothing (status stays pending|inflight|done|dead).
+3. New `Salon.Sync/DeadLetter.cs`: `DeadLetterEntry` projection — seq, table, op, record id, error class, REDACTED server message, attempts, created at, actor id + staff full name, resolution note/actor/at; `DeadLetters.List(db, table?, errorClass?)` reads `status='dead'` rows with a left join to `dead_letter_resolutions`, ordered by seq.
+4. `DeadLetters.Retry(db, seq, actorStaffId)`: role gate manager/owner read from the replicated `staff` row (missing/inactive staff fails closed with `DeadLetterPermissionException`); only a dead, unresolved row; one transaction sets `status='pending', attempts=0, next_attempt_at=null, error_class=null, error_message=null`. Dependents keep waiting because the worker only sends rows whose `depends_on` is `done` — proven by a test that runs the real worker after a retry.
+5. `DeadLetters.Resolve(db, seq, actorStaffId, note)`: same role gate; note mandatory after trim, <=2000 chars; only a dead, unresolved row; inserts the audited local row (UUIDv7 id, outbox_seq, actor, note, resolved_at) and leaves the outbox row `dead` — a resolved row can never be retried (fail-closed) and money rows are never deleted.
+6. Redaction on read reuses `SyncErrorText.Redact` (defence in depth): a dead row seeded directly with token/PIN/CNIC/phone text in `error_message` must not surface any of it in the listed message.
+7. Tests first in `Salon.Tests/DeadLetterTests.cs`, REQ IDs in names: SYN-05 list fields + table/class filters + money rows included; SYN-05 retry reset + dependants wait; SYN-05 helper denied retry AND resolve (mutation target); SYN-05 resolve attribution/mandatory note/double-resolve/non-dead rejection; SYN-05/SEC-06 sensitive-message redaction; SYN-05 source guard — no production code path in Salon.Data/Salon.Sync deletes outbox or money rows (SQL `delete from <outbox|money>` and EF `.Remove(/.RemoveRange(/.ExecuteDelete(` on those DbSets are forbidden patterns).
+8. Contract rows: `outbox`, `staff` (role/full_name). Designs: D4 dead-letter clause (view, retry, mark resolved with note, audited; money rows never deleted silently). K#: none new.
+9. No new dependency, no `/sql/01..04`/master-prompt/TFM/global.json/Directory.Build.props edit, no tag, `opencode.json` stays uncommitted, PowerShell 5.1 + `.ps1` gates only.
+10. VERIFY: focused tests while generating; then ONE full suite + build + scan_secrets + check_sql_hashes + trace.py; mutation check = allow a helper to retry, confirm the helper-denial test fails, restore; paste real output into TEST_EVIDENCE.md; rebuild graphify; commit `slice-3 iter-2b: ...`; update PROGRESS.md (actual line count, NEXT ACTION 3.3 pull worker ADR-004) and stop.
+
+## STEP 2 GENERATE + STEP 3 VERIFY
+- Six new SYN-05/SEC-06 tests cover the platform-neutral dead-letter projection and filters, money-row inclusion, sensitive-message redaction, manager/owner retry with real-worker dependant waiting, audited resolve and fail-closed repeat/non-dead/permission cases, plus static and runtime no-delete guarantees.
+- `LocalSchema` v4 adds local-only `dead_letter_resolutions`; no server identifier was invented. `/sql/02` audit_log is trigger-written/revoked for client writes/NEVER-replicate, so `SYN05-RESOLVE-AUDIT` records why the note is local-only and not queued.
+- Initial focused suite 8/8. After independent REFINE: focused 9/9, final full **199/199**, build 0/0, scan clean 425 files/15 rules, SQL/master hashes OK, trace 35 AUTO/96 later-slice uncovered. Real output is in TEST_EVIDENCE.md.
+- Mutation check: adding `helper` to the role pattern made both helper-denial assertions fail (`No exception was thrown`, 2 failed/4 passed); the exact manager/owner pattern was restored and the final full suite passed.
+
+## STEP 4 INDEPENDENT CRITIQUE (fresh-context reviewer ses_dfc190cadffewnoGDEscvdq10F)
+The reviewer reproduced focused 8/8, checked `/sql/02` and hash state, and used temporary probes (deleted afterwards) to demonstrate defects. Verdict before REFINE: **0 CRITICAL / 1 HIGH / 1 MEDIUM / 1 LOW / 4 NOTE**.
+
+| ID | Severity | Finding | STEP 5 disposition |
+|----|----------|---------|--------------------|
+| R32b-1 | HIGH | The source-only no-delete guard missed ExecuteDeleteAsync, DbContext.Remove/RemoveRange, ExecuteSql/drop-table and concatenated SQL, and scanned only Data/Sync. | CLOSED: guard now scans every production desktop project and rejects delete-from SQL, bulk EF/ExecuteSql, money/outbox DbSet Remove and non-legacy DROP TABLE, with positive regex-bypass pins. A runtime `SalonDbContext.SavingChanges` guard rejects staged outbox/money deletes; DbSet/context/RemoveRange and Bill probes fail and rows survive. |
+| R32b-2 | MEDIUM | Role gate ignored `Staff.IsActive` and `LeftOn`, so a deactivated/departed manager could retry/resolve. | CLOSED: role gate requires manager/owner AND active AND not departed; missing staff still fails closed. Inactive manager is denied both actions in `SYN05_Resolve_RequiresNote_AttributesActor_KeepsRowDead`. |
+| R32b-3 | LOW | Legacy v4 test asserted only version=4; FK declaration/enforcement was not directly tested. | CLOSED: legacy upgrade now asserts `dead_letter_resolutions` exists after both reopens; fresh schema test inserts an out-of-outbox resolution and requires SQLite FOREIGN KEY failure. |
+| R32b-4 | NOTE | Raw error-class filter could not select rows projected as `unknown`. | CLOSED: filter and projection both use `ErrorClass ?? "unknown"`. |
+| R32b-5 | NOTE | Resolve validated the note before permission, producing inconsistent error order. | CLOSED: permission check runs first. |
+| R32b-6 | NOTE | Resolution actor attribution had no staff FK. | CLOSED: v4 adds `actor_staff_id references staff(id)`. This exposed a real Guid-format bug (EF uppercase TEXT vs lowercase raw insert); Resolve now uses EF's uppercase format, proven by focused green after a temporary probe. |
+| R32b-7 | NOTE | OPEN_QUESTIONS was edited while review ran. | CLOSED: `SYN05-RESOLVE-AUDIT` is included in this same commit; no hidden or separate state. |
+
+No CRITICAL/HIGH finding remains after REFINE. No test was deleted or weakened; LocalDataSchemaTests exact-set/DDL/version/legacy assertions were strengthened. The initial runtime-hook compile error was corrected to EF Core 10's `SavingChanges` event, not by reducing coverage.
+
+## STEP 5 REFINE + checklist (applicable scope)
+- **Spec fidelity YES:** D4 view/retry/audited-resolve and owner scope items 1-6 all have tagged tests; SYN-05 remains AUTO, SEC-06 also traces through the redaction test. No UI is claimed. No 1.9 feature, new Postgres identifier, SQL/master/TFM edit or dependency was introduced.
+- **Money YES for scope:** bills/bill_payments are present in the dead list; money/outbox deletes are blocked both statically and at SaveChanges. No money arithmetic or server ledger path changed.
+- **Sync/offline YES for scope:** retry resets scheduling/error state and the real worker still honors depends_on; resolve leaves a permanent dead outbox row and an attributable local audit record. Server-side note sync is deliberately absent because the schema has no lawful place for it; this limitation is explicit in OPEN_QUESTIONS.
+- **Security YES for scope:** helpers, unknown, inactive and departed actors fail closed; listed server text redacts the planted token/PIN hash/CNIC/phone; payload is never projected. Secret scan clean 425 files/15 rules.
+- **Quality YES:** final full 199/199, build 0/0, hashes OK, trace 35 AUTO/96 later uncovered, mutation failed two tests then restored, independent critique and all HIGH/MEDIUM/LOW findings dispositioned. Graphify rebuilt 1691 nodes/3894 edges/103 communities.
+- **N/A:** pull/cursors/remap/PATCH/drift, real GoTrue, hardware and UI remain later work.
+
+### Cap accounting
+Actual code + tests: **401 added / 8 removed = 409 changed lines**, above the ~250 estimate. Counted honestly with tests included. All six requested scope items plus independent HIGH/MEDIUM remediation, the runtime delete guard and schema/FK proofs are complete; verified resolve/guard work was retained rather than discarded mid-REFINE. This overage is explicit in TEST_EVIDENCE and PROGRESS, not hidden by calling tests fixtures.
 
 

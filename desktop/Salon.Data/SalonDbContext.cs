@@ -2,8 +2,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Salon.Data;
 
-public sealed class SalonDbContext(DbContextOptions<SalonDbContext> options) : DbContext(options)
+public sealed class SalonDbContext : DbContext
 {
+    public SalonDbContext(DbContextOptions<SalonDbContext> options) : base(options)
+    {
+        // Runtime half of the SYN-05 no-delete guarantee (see NeverDeleted below).
+        SavingChanges += OnSavingChangesGuard;
+    }
     public DbSet<Branch> Branches => Set<Branch>();
     public DbSet<Staff> Staff => Set<Staff>();
     public DbSet<StaffBranch> StaffBranches => Set<StaffBranch>();
@@ -36,6 +41,26 @@ public sealed class SalonDbContext(DbContextOptions<SalonDbContext> options) : D
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
     public DbSet<LocalDevice> LocalDevices => Set<LocalDevice>();
     public DbSet<BillCounter> BillCounters => Set<BillCounter>();
+
+    /// <summary>D4/SYN-05: outbox and money rows are never deleted. Client sync is insert/update/PATCH only.</summary>
+    public static readonly IReadOnlySet<Type> NeverDeleted = new HashSet<Type>
+    {
+        typeof(OutboxMessage), typeof(Bill), typeof(BillItem), typeof(BillPayment),
+        typeof(TillSession), typeof(TillEntry), typeof(Expense), typeof(ReceivablePayment),
+        typeof(ReceivableWriteoff), typeof(PayablePayment), typeof(Purchase), typeof(PurchaseItem),
+        typeof(StockMovement), typeof(StaffAdvance),
+    };
+
+    /// <summary>Runtime half of the SYN-05 no-delete guarantee: SaveChanges refuses staged deletes of
+    /// outbox or money rows however they were staged (Set.Remove, context.Remove, RemoveRange), closing
+    /// the paths a static source scan cannot see. Raw SQL is covered by the source-scan test.</summary>
+    private void OnSavingChangesGuard(object? sender, SavingChangesEventArgs args)
+    {
+        foreach (var entry in ChangeTracker.Entries())
+            if (entry.State == EntityState.Deleted && NeverDeleted.Contains(entry.Entity.GetType()))
+                throw new InvalidOperationException(
+                    $"SYN-05/D4: {entry.Metadata.ClrType.Name} rows are never deleted; the change was rejected.");
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
