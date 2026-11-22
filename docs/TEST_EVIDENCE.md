@@ -1876,4 +1876,139 @@ powershell -ExecutionPolicy Bypass -File tools\check_sql_hashes.ps1
 - Actual code + tests: **401 added / 8 removed = 409 changed lines**, above the ~250 cap. This is recorded honestly rather than excluding tests: six requested scope items, the independent HIGH/MEDIUM remediation, the runtime delete guard, and schema-upgrade/FK probes could not be reduced to the estimate without the prescribed 3.2c split. The completed, independently reviewed scope is retained instead of discarding verified resolve/guard work.
 - NOT verified here: pull/cursors, ID remap, PATCH, drift/status, multi-point process kills, two-PC/wrong-clock fault injection, real GoTrue, and any UI path.
 
+---
+
+## Slice 3, Iteration 3.3 (2026-11-22) — STEP 0 baseline gate
+```
+& .\tools\harness\setup_harness.ps1
+> central schema already loaded - skipping 01
+> salon schema already loaded - skipping 02 and seed
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 199, Skipped: 0, Total: 199, Duration: 36 s - Salon.Tests.dll (net10.0)
+```
+
+### Tests-first RED and focused GREEN
+```
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter FullyQualifiedName~PullWorkerTests
+> error CS0246: ISyncDownSessionProvider could not be found
+> error CS0246: PullWorker could not be found
+> error CS0246: PullPageRequest could not be found
+> error CS0246: ISalonPullClient could not be found
+# Expected RED: the tests referenced the pull contracts before production implementation.
+
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter "FullyQualifiedName~PullWorkerTests|FullyQualifiedName~PullWorkerHarnessTests|FullyQualifiedName~LocalDataSchemaTests"
+> Passed!  - Failed: 0, Passed: 9, Skipped: 0, Total: 9, Duration: 6 s - Salon.Tests.dll (net10.0)
+```
+
+### Required mutation check — allow pull to overwrite pending/dead local rows
+```
+# Temporarily changed: if (protectedRows.Contains(protectedKey))
+# to:                   if (false && protectedRows.Contains(protectedKey))
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter FullyQualifiedName~PullWorkerTests.SYN06_UnsentRows_NeverOverwrite_LwwLogsWithoutPersonalData
+> Failed SYN-06: pending/dead local edits are protected and master conflicts are LWW with safe logs
+> Assert.Equal() Failure: Expected "Pending local"; Actual "Server 01a204b1-..."
+> Failed!  - Failed: 1, Passed: 0, Skipped: 0, Total: 1
+# Exact guard restored immediately; final 205/205 below proves restoration.
+```
+
+### Environmental interruption and recovery (not a product failure)
+```
+# A repeat real-harness run initially failed before test execution:
+Npgsql.NpgsqlException: Failed to connect to 127.0.0.1:5433 (connection actively refused)
+# The local Windows salon cluster was restarted with the required script:
+& .\tools\harness\setup_harness.ps1
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete.
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter FullyQualifiedName~PullWorkerHarnessTests
+> Passed!  - Failed: 0, Passed: 1, Skipped: 0, Total: 1, Duration: 5 s - Salon.Tests.dll (net10.0)
+```
+
+### Final VERIFY before independent critique
+```
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 205, Skipped: 0, Total: 205, Duration: 37 s - Salon.Tests.dll (net10.0)
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded.
+>     0 Warning(s)
+>     0 Error(s)
+> Time Elapsed 00:00:21.33
+
+powershell -ExecutionPolicy Bypass -File .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (429 files scanned, 15 rules)
+
+powershell -ExecutionPolicy Bypass -File .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+> Found 131 requirement IDs
+> SYN-06: AUTO test in desktop\Salon.Tests\EntityRoundTripTests.cs
+> SYN-08: AUTO test in desktop\Salon.Tests\DeviceAndBillNumberTests.cs
+> FAIL: 96 requirement(s) not covered by any test
+> trace.py exit=1 (35 AUTO / 96 later-slice uncovered; expected before final project gate)
+```
+
+- The real PostgREST test starts with an empty encrypted local DB and pulls all 29 D4 tables under the owner's sync-down session. It compares every replicated table count with Postgres, performs a real two-row keyset pagination probe, repeats the pull, and matches both `customer_dues_list` dues (50) and `till_expected` cash (650) against a seeded completed bill/till fixture. Fixtures are cleaned in `finally`.
+- Unit coverage proves 1000-row page boundaries, persisted 10-minute overlap after reopen, idempotent LWW application, pending/dead protection (inflight is protected by the same predicate), safe overwrite logs, whole-pull deferred-FK rollback including cursors, the exact 29-table/NEVER-replicate guard, the second bills `voided_at` cursor, highest-role session use, and network/auth/license classes.
+- All pages in one run are enclosed by one `LocalDatabase.BeginPullTransaction()` (BEGIN IMMEDIATE + defer_foreign_keys); therefore a parent in any later table/page still satisfies ADR-004 and a failure rolls back the complete pull rather than leaving cross-page orphans.
+- Real GoTrue is NOT verified (ADR-001 mock JWT/PostgREST harness). ID remap, PATCH, drift/status, multi-point fault injection and UI remain out of scope.
+
+### Graphify rebuild (development navigation only, not test evidence)
+```
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
+> AST extraction: 18/18 uncached files (100%)
+> warning: 1 file(s) had syntax errors: mobile/linux/runner/my_application.h
+> Rebuilt: 1804 nodes, 4218 edges, 103 communities
+> Code graph updated.
+```
+
+### Post-REFINE VERIFY (R33-1..R33-6)
+```
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter "FullyQualifiedName~PullWorkerTests|FullyQualifiedName~PullWorkerHarnessTests|FullyQualifiedName~LocalDataSchemaTests"
+> Passed!  - Failed: 0, Passed: 12, Skipped: 0, Total: 12, Duration: 5 s - Salon.Tests.dll (net10.0)
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 208, Skipped: 0, Total: 208, Duration: 37 s - Salon.Tests.dll (net10.0)
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded.
+>     0 Warning(s)
+>     0 Error(s)
+> Time Elapsed 00:00:13.52
+
+powershell -ExecutionPolicy Bypass -File .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (430 files scanned, 15 rules)
+
+powershell -ExecutionPolicy Bypass -File .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+> Found 131 requirement IDs
+> FAIL: 96 requirement(s) not covered by any test
+> trace.py exit=1 (35 AUTO / 96 later-slice uncovered; expected)
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
+> AST extraction: 14/14 uncached files (100%)
+> Rebuilt: 1828 nodes, 4296 edges, 106 communities
+> Code graph updated.
+```
+
+- REFINE closes the composite/non-Guid protection gap, moves the protection snapshot inside BEGIN IMMEDIATE, classifies session acquisition/refresh failures, adds production owner→manager→helper sync-down selection, classifies malformed success responses, and adds real same-timestamp 1000-row/composite/void coverage. Same-reviewer re-check closed all six findings with no new CRITICAL/HIGH.
+- Final non-fixture code + tests: **508 added / 12 removed = 520 changed lines**; the 100-line real integration file is counted separately under the owner's fixture exclusion. The 120-line cap overage is explicit: mandatory independent CRITICAL/HIGH remediation followed the initial 421-line implementation.
+- No SQL/master-prompt/TFM/global.json/Directory.Build.props change, no dependency, no UI, no tag. `opencode.json` remains uncommitted.
 

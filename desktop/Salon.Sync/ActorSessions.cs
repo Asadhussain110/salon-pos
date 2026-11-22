@@ -22,3 +22,9 @@ public interface IActorSessionProvider
     ValueTask<ActorSession?> GetSessionAsync(Guid actorStaffId, CancellationToken cancellationToken);
     ValueTask<ActorSession?> RefreshSessionAsync(Guid actorStaffId, CancellationToken cancellationToken);
 }
+
+/// <summary>D3: selects the highest-role session stored on this PC, including before a fresh-PC pull.</summary>
+public interface ISyncDownSessionProvider : IActorSessionProvider
+{
+    ValueTask<ActorSession?> GetSyncDownSessionAsync(CancellationToken cancellationToken);
+}

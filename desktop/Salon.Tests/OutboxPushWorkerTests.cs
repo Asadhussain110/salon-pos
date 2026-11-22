@@ -243,9 +243,10 @@ internal sealed class SyncTestHost : IDisposable
     }
 }
 
-internal sealed class FakeActorSessions : IActorSessionProvider
+internal sealed class FakeActorSessions : ISyncDownSessionProvider
 {
     private readonly Dictionary<Guid, ActorSession> _sessions = new();
+    private Guid? _syncDown;
 
     public FakeActorSessions Add(Guid actor, string token = "fake-token")
     {
@@ -253,12 +254,22 @@ internal sealed class FakeActorSessions : IActorSessionProvider
         return this;
     }
 
+    public FakeActorSessions UseSyncDown(Guid actor) { _syncDown = actor; return this; }
+    public int SyncDownRequests { get; private set; }
+    public ValueTask<ActorSession?> GetSyncDownSessionAsync(CancellationToken cancellationToken)
+    {
+        SyncDownRequests++;
+        return ValueTask.FromResult(_syncDown is Guid id && _sessions.TryGetValue(id, out var session) ? session : null);
+    }
+
     public int RefreshCount { get; private set; }
     public ActorSession? RefreshResult { get; set; }
+    public Exception? RefreshError { get; set; }
 
     public ValueTask<ActorSession?> RefreshSessionAsync(Guid actorStaffId, CancellationToken cancellationToken)
     {
         RefreshCount++;
+        if (RefreshError is not null) throw RefreshError;
         return ValueTask.FromResult(RefreshResult);
     }
 

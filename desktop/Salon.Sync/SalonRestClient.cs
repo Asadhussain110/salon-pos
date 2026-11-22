@@ -14,8 +14,8 @@ public interface ISalonRestClient
 
 public sealed class SalonRestException : Exception
 {
-    public SalonRestException(string table, HttpStatusCode statusCode, string? postgresCode = null, string? serverMessage = null, bool licenseLocked = false)
-        : base($"Push to {table} failed with HTTP {(int)statusCode} ({statusCode}): {SyncErrorText.Redact(serverMessage)}")
+    public SalonRestException(string table, HttpStatusCode statusCode, string? postgresCode = null, string? serverMessage = null, bool licenseLocked = false, string operation = "Push to")
+        : base($"{operation} {table} failed with HTTP {(int)statusCode} ({statusCode}): {SyncErrorText.Redact(serverMessage)}")
     {
         Table = table;
         StatusCode = statusCode;
@@ -32,7 +32,7 @@ public sealed class SalonRestException : Exception
 }
 
 /// <summary>D4 insert push. The base URI normally ends in /rest/v1/; the local harness uses its root.</summary>
-public sealed class SalonRestClient : ISalonRestClient
+public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient
 {
     private readonly Uri _restBaseUri;
     private readonly HttpClient _http;
@@ -73,6 +73,53 @@ public sealed class SalonRestClient : ISalonRestClient
             throw new SalonRestException(table, response.StatusCode, code, message,
                 response.StatusCode == HttpStatusCode.Forbidden && await IsLicenseLockedAsync(session, cancellationToken));
         }
+    }
+
+    public async Task<IReadOnlyList<string>> PullPageAsync(PullPageRequest page, ActorSession session, CancellationToken cancellationToken)
+    {
+        var order = (page.CursorColumn is null ? page.KeyColumns : page.KeyColumns.Prepend(page.CursorColumn)).Select(column => column + ".asc");
+        var query = new List<string> { "order=" + string.Join(",", order), "limit=" + page.Limit };
+        if (page.CursorColumn is not null)
+            query.Add(page.CursorColumn + (page.Since is null ? "=not.is.null" : "=gte." + Uri.EscapeDataString(page.Since.Value.ToString("O"))));
+        if (page.AfterKey is not null)
+        {
+            var columns = page.CursorColumn is null ? page.KeyColumns : page.KeyColumns.Prepend(page.CursorColumn).ToArray();
+            var values = page.CursorColumn is null ? page.AfterKey.Split('|') : page.AfterKey.Split('|').Prepend(page.AfterCursor!).ToArray();
+            query.Add("and=(" + Keyset(columns.ToArray(), values, 0) + ")");
+        }
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_restBaseUri, page.Table + "?" + string.Join("&", query)));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        using var response = await _http.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            string? code = null, message = null;
+            try
+            {
+                using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+                if (json.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    if (json.RootElement.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String) code = c.GetString();
+                    if (json.RootElement.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String) message = m.GetString();
+                }
+            }
+            catch (JsonException) { }
+            throw new SalonRestException(page.Table, response.StatusCode, code, message,
+                response.StatusCode == HttpStatusCode.Forbidden && await IsLicenseLockedAsync(session, cancellationToken), "Pull from");
+        }
+        try
+        {
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+            if (body.RootElement.ValueKind != JsonValueKind.Array) throw new HttpRequestException("Pull response was not a JSON array.");
+            return body.RootElement.EnumerateArray().Select(row => row.GetRawText()).ToArray();
+        }
+        catch (JsonException error) { throw new HttpRequestException("Pull response was malformed JSON.", error); }
+    }
+
+    private static string Keyset(string[] columns, string[] values, int index)
+    {
+        if (index == columns.Length - 1) return columns[index] + ".gt." + Uri.EscapeDataString(values[index]);
+        return "or(" + columns[index] + ".gt." + Uri.EscapeDataString(values[index]) + ",and(" + columns[index] + ".eq." +
+            Uri.EscapeDataString(values[index]) + "," + Keyset(columns, values, index + 1) + "))";
     }
 
     private async Task<bool> IsLicenseLockedAsync(ActorSession session, CancellationToken cancellationToken)

@@ -6,13 +6,24 @@ namespace Salon.Data;
 /// <summary>Versioned local SQLite schema. EnsureCreated bootstraps version 1 only; every later change is an ordered step.</summary>
 public static class LocalSchema
 {
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
     private static readonly IReadOnlyList<Action<SqliteConnection, SqliteTransaction>> UpgradeSteps =
     [
         AddLocalCashPayments,
         AddForeignKeysV3,
         AddDeadLetterResolutionsV4,
+        AddPullCursorsV5,
     ];
+
+    private static void AddPullCursorsV5(SqliteConnection connection, SqliteTransaction transaction) =>
+        Execute(connection, transaction, """
+            create table if not exists pull_cursors (
+              table_name text not null,
+              cursor_column text not null,
+              cursor_value text not null,
+              last_key text not null,
+              primary key (table_name, cursor_column));
+            """);
 
     public static void Upgrade(SqliteConnection connection)
     {

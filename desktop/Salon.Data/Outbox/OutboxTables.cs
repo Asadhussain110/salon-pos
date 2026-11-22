@@ -7,7 +7,7 @@ public static class OutboxTables
     public static IReadOnlySet<string> LocalOnly { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         "outbox", "local_device", "bill_counter", "local_cash_payments", "schema_version",
-        "dead_letter_resolutions",
+        "dead_letter_resolutions", "pull_cursors",
     };
 
     /// <summary>Exact /sql/02 tables whose authenticated UPDATE grant is revoked (SYN-10).</summary>
