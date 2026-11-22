@@ -678,4 +678,11 @@ It independently reproduced the suite and ran four temporary probes: failed wron
 - **F40 FULLY CLOSED:** both clauses (never regenerate a key over an existing DB; a mismatch has its own error type) are implemented, tested, and re-verified. The re-check's caveat that "F40 CLOSED" applied to the missing-key path only is resolved.
 - ADR-005 records the wrong-key-vs-corruption decision (WHERE the failure surfaces, not cryptography) and its limit: a decrypt-breakable page 1 is misattributed to the key, which the boundary test now pins as intentional behavior.
 
+## F43 EXECUTED (2026-11-22): slice-2-done moved exactly once, by owner instruction
+- **Old tag commit:** `b29b4934ef3ba9ec5ccfffc5dc9b5a9825530637` (remediation-B state; still contained the F41 defect class and the tautological F31 test).
+- **New tag commit:** `d6bdf6acc45eb492ad6ba58af553f1969b7e5d00` = `slice-2 remediation D: R8-1 wrong-key error`.
+- **Why this commit:** it is the first commit containing every slice-2 fix — F37/F38/F39/F40 (both clauses)/F41/F42/F44/F45/F46 closed, R8-1 fixed, ADR-002/003/004/005 recorded — and the F43 gate conditions were all met at it: (1) the independent re-check by a different model passed with **no new CRITICAL/HIGH** (its only finding, R8-1, was then fixed and closed in remediation D); (2) **0 open CRITICAL, 0 open HIGH**; (3) full suite green **179/179** at that commit.
+- The move was a single `git tag -f` under explicit owner instruction. Per the standing decision, **the tag will never be moved again**; any future defect in slice-2 scope is a new finding against the tagged commit, not a reason to re-point it.
+
+
 

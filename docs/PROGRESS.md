@@ -7,7 +7,7 @@
 |-------|------|--------|------------|--------------|
 | 0 | Foundation + Test Harness | done (tag slice-0-done) | 1 | 2026-11-18 |
 | 1 | Salon.Core (money, discounts, bill math, normalization, till math, attendance math, license state machine, denominations) | done (tag slice-1-done) | 2 | 2026-11-18 |
-| 2 | Salon.Data (EF Core SQLite/SQLCipher, entities, outbox, device identity, bill counter, local mirrors) | in_progress (remediation D complete; old slice-2-done tag retained until final gate) | 8 | 2026-11-22 |
+| 2 | Salon.Data (EF Core SQLite/SQLCipher, entities, outbox, device identity, bill counter, local mirrors) | done (tag slice-2-done at d6bdf6a, moved once 2026-11-22) | 8 | 2026-11-22 |
 | 3 | Salon.Sync (push, pull, cursors, failure classes, dead-letter, id remap, drift, status) | todo | 0 | - |
 | 4 | Edge Functions (activate, heartbeat, templates, create-staff-login, support-grant + token signing + migration 000) | todo | 0 | - |
 | 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | todo | 0 | - |
@@ -59,10 +59,11 @@ subcommand - `update <path>` for code, `/graphify --update` (assistant) for docs
 (graphify-out/ is gitignored; excluded from scan + hash gate; `python -m graphify --help` for all commands)
 
 ## NEXT ACTION
-move slice-2-done once to the final commit, then slice 3
-- Move `slice-2-done` exactly ONCE from `b29b4934ef3ba9ec5ccfffc5dc9b5a9825530637` to the `slice-2 remediation D: R8-1 wrong-key error` commit (`git log -1 --grep "slice-2 remediation D"`), mark slice 2 done, and never move it again. Conditions per the CRITIC_LOG F43 decision are met: the independent different-model re-check passed with no new CRITICAL/HIGH (its only finding R8-1 is now fixed and closed), 0 open CRITICAL/HIGH at the target commit, and the full suite is green (179/179).
-- Then begin slice 3 (Salon.Sync) with owner approval. Its pull worker MUST follow ADR-004: apply pulled rows only inside `LocalDatabase.BeginPullTransaction()` (BEGIN IMMEDIATE + defer_foreign_keys; commit is the integrity gate), bind Guids as typed parameters in any raw SQL (interpolated Guid literals silently match nothing — see TEST_EVIDENCE), and honor the retained attempts/next_attempt_at on inflight reset (F45). First files: `desktop/Salon.Sync/`, `desktop/Salon.Data/LocalPullTransaction.cs` (contract), `desktop/Salon.Tests/OutboxTests.cs`.
-- `opencode.json` stays uncommitted. Remediation D did NOT move any tag.
+slice 3 iteration 3.1 (outbox worker core), awaiting owner approval
+- Slice 2 is done: `slice-2-done` was moved once (b29b493 -> d6bdf6a) under owner instruction on 2026-11-22; see the F43 EXECUTED entry in CRITIC_LOG. The tag will never move again.
+- Iteration 3.1 scope (pending approval): the outbox push worker core in `desktop/Salon.Sync/` — pending-row batching per D4 (≤ 50 consecutive inserts of one table, `POST /rest/v1/{table}?on_conflict=id` with `Prefer: resolution=ignore-duplicates,return=minimal`), failure classes (network/backoff, auth, license, dependency, conflict, validation), inflight reset honoring retained attempts/next_attempt_at (F45), against the local PostgREST harness (ADR-001; not real GoTrue).
+- The pull side of slice 3 MUST follow ADR-004: apply pulled rows only inside `LocalDatabase.BeginPullTransaction()` (BEGIN IMMEDIATE + defer_foreign_keys; commit is the integrity gate), bind Guids as typed parameters in any raw SQL (interpolated Guid literals silently match nothing — see TEST_EVIDENCE). First files: `desktop/Salon.Sync/`, `desktop/Salon.Data/LocalPullTransaction.cs` (contract), `desktop/Salon.Tests/OutboxTests.cs`.
+- `opencode.json` stays uncommitted.
 
 
 ## How to Resume (fresh session)
