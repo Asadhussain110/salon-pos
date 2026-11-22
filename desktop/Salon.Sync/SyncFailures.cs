@@ -25,11 +25,12 @@ internal static class SyncErrorText
 {
     private static readonly Regex Jwt = new(@"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", RegexOptions.Compiled);
     private static readonly Regex Pin = new(@"\$2[aby]\$\d{2}\$[./A-Za-z0-9]{20,}", RegexOptions.Compiled);
-    private static readonly Regex Digits = new(@"(?<!\d)\+?\d[\d -]{8,}\d(?!\d)", RegexOptions.Compiled);
+    private static readonly Regex AssignedSecret = new(@"(?i)\b(refresh_token|pin|password|token|bearer|phone|cnic)\b\s*[:=]?\s*(?:\+?\d[\d\s()+-]{4,}\d|[A-Za-z0-9_./+-]{4,})", RegexOptions.Compiled);
+    private static readonly Regex Digits = new(@"(?<!\d)\+?\d[\d\s()+-]{8,}\d(?!\d)", RegexOptions.Compiled);
     public static string Redact(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return "Server rejected the row.";
-        var safe = Digits.Replace(Pin.Replace(Jwt.Replace(text.Trim(), "<redacted>"), "<redacted>"), "<redacted>");
+        var safe = Digits.Replace(AssignedSecret.Replace(Pin.Replace(Jwt.Replace(text.Trim(), "<redacted>"), "<redacted>"), "$1 <redacted>"), "<redacted>");
         return safe.Length <= 500 ? safe : safe[..500];
     }
 }

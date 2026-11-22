@@ -47,10 +47,14 @@ public sealed class OutboxPushWorker
                 MarkDone(batch);
                 sent += batch.Count;
             }
-            catch (Exception error) when (IsPushFailure(error))
+            catch (Exception error) when (IsPushFailure(error, cancellationToken))
             {
                 ResetInflight(batch);
-                foreach (var row in batch) sent += await PushOneAsync(row, cancellationToken);
+                foreach (var row in batch)
+                {
+                    if (LicensePaused) break;
+                    if (!_pausedActors.Contains(row.Row.ActorStaffId)) sent += await PushOneAsync(row, cancellationToken);
+                }
             }
         }
         return sent;
@@ -62,7 +66,7 @@ public sealed class OutboxPushWorker
         try
         {
             try { await SendAsync(row, [row], cancellationToken); }
-            catch (SalonRestException error) when (IsAuth(error) && !IsLicenseLocked())
+            catch (SalonRestException error) when (IsAuth(error) && !error.LicenseLocked)
             {
                 var refreshed = await _sessions.RefreshSessionAsync(row.Row.ActorStaffId, cancellationToken);
                 if (refreshed is null) throw;
@@ -73,7 +77,7 @@ public sealed class OutboxPushWorker
             MarkDone([row]);
             return 1;
         }
-        catch (Exception error) when (IsPushFailure(error)) { Fail(row.Row, error); return 0; }
+        catch (Exception error) when (IsPushFailure(error, cancellationToken)) { Fail(row.Row, error); return 0; }
     }
 
     private Task SendAsync(PushCandidate first, IReadOnlyList<PushCandidate> rows, CancellationToken cancellationToken) =>
@@ -82,8 +86,8 @@ public sealed class OutboxPushWorker
 
     private void Fail(OutboxMessage row, Exception error)
     {
-        var kind = error is HttpRequestException ? SyncFailureKind.Network :
-            SyncFailureClassifier.Classify((SalonRestException)error, row.Table, IsLicenseLocked());
+        var kind = error is SalonRestException restError ?
+            SyncFailureClassifier.Classify(restError, row.Table, restError.LicenseLocked) : SyncFailureKind.Network;
         var dead = kind == SyncFailureKind.Validation || (kind == SyncFailureKind.Dependency && row.Attempts >= 3) ||
                    (kind == SyncFailureKind.Conflict && !SyncFailureClassifier.CanRemap(row.Table));
         DateTimeOffset? next = kind switch
@@ -147,17 +151,10 @@ public sealed class OutboxPushWorker
         return batch;
     }
 
-    private bool IsLicenseLocked()
-    {
-        using var context = new SalonDbContext(_database.CreateContextOptions<SalonDbContext>());
-        var state = context.AppState.AsNoTracking().SingleOrDefault(row => row.Id == 1);
-        return state is not null && (state.IsLocked || state.IsReadOnly ||
-            (state.LockAfter is not null && state.LockAfter <= _time.GetUtcNow()) ||
-            (state.ReadOnlyAfter is not null && state.ReadOnlyAfter <= _time.GetUtcNow()));
-    }
-
     private static bool IsAuth(SalonRestException error) => error.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden;
-    private static bool IsPushFailure(Exception error) => error is HttpRequestException or SalonRestException;
+    private static bool IsPushFailure(Exception error, CancellationToken cancellationToken) =>
+        error is HttpRequestException or SalonRestException ||
+        error is OperationCanceledException && !cancellationToken.IsCancellationRequested;
     private void ResetInflight(IReadOnlyList<PushCandidate> rows) => ChangeStatus(rows, "inflight", "status='pending'");
     private void MarkDone(IReadOnlyList<PushCandidate> rows) => ChangeStatus(rows, "inflight",
         "status='done',next_attempt_at=null,error_class=null,error_message=null");

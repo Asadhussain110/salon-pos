@@ -1721,4 +1721,62 @@ powershell -File .\tools\check_sql_hashes.ps1
 ```
 Code + tests: **355 added / 43 removed = 398 changed lines**, inside the 400-line HIGH RISK cap. The permitted split is used: dead-letter view/retry/audited resolve is explicitly handed to 3.2b; this iteration does not claim it. No new dependency, schema, SQL/master/TFM/global/props change or tag. `opencode.json` remains uncommitted.
 
+### Independent-review follow-up (checkpoint 898d760; real output)
+```
+# Reviewer ses_dfc9a14b5ffecwywAt2NaxrusU returned 0 CRITICAL / 4 HIGH / 1 MEDIUM.
+# Focused regression run after fixes:
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter "FullyQualifiedName~OutboxPushWorker|FullyQualifiedName~OutboxFailureTests"
+> Passed!  - Failed: 0, Passed: 14, Skipped: 0, Total: 14, Duration: 4 s - Salon.Tests.dll (net10.0)
+
+# First full follow-up run exposed a REAL TEST-ISOLATION RACE, not a product assertion to weaken:
+> Failed FIN-14/FIN-15: wildcard search is a documented local/SQL divergence (F28)
+> Assert.Equal() Failure: Expected: 3 Actual: 4
+# The new global customer fixture overlapped LocalMirrorParityTests. All real-harness classes now
+# share xUnit Collection("Salon harness"), serializing DB fixtures while other tests remain parallel.
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 193, Skipped: 0, Total: 193, Duration: 38 s - Salon.Tests.dll (net10.0)
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded.
+>     0 Warning(s)
+>     0 Error(s)
+> Time Elapsed 00:00:08.03
+
+python .\tools\trace.py
+> SYN-05: AUTO test in desktop\Salon.Tests\OutboxFailureTests.cs
+> FAIL: 96 requirement(s) not covered by any test
+> trace.py exit=1 (35 AUTO / 96 later-slice uncovered; expected)
+
+powershell -File .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (423 files scanned, 15 rules)
+
+powershell -File .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+```
+- R32-1: `TaskCanceledException`/`TimeoutException` with a live caller token is network retry; caller cancellation still preserves the send/done crash gap.
+- R32-2: a 403 now triggers an actor-session GET of server app_state; the real worker test has NO local app_state and still pauses on server read_only. Empty app_state under lock also maps to license; deadlines and flags are evaluated server-side.
+- R32-3: two-row actor/license batches stop isolated sends after pause. The second actor row stays pending without consuming another refresh; the license batch makes only batch + first-single HTTP attempts.
+- R32-4: stored text now redacts labelled PIN/password/token/bearer/phone/CNIC forms and parentheses-formatted numbers, in addition to JWT/bcrypt/unlabelled digit forms.
+- R32-5: non-object/non-string JSON shapes no longer escape `SalonRestException`; HTTP 500 `[]` is network retry.
+- Follow-up code + tests: **81 added / 38 removed = 119 changed lines** (separate owner-requested remediation commit, not hidden inside the original 398-line checkpoint).
+
+### R32-6 reviewer regression and final verdict
+The first re-check closed R32-1..R32-5 but found that empty app_state also matches inactive/non-staff actors. The heuristic was replaced by `/rpc/can_write`: literal false = license; inactive staff receives true = auth refresh/actor-only pause. The same real test now covers both with no local app_state.
+```
+Focused real license regression: Passed 1/1 (2 s)
+Focused worker/failure tests: Passed 14/14 (7 s)
+Full suite: Passed 193/193 (36 s)
+Build: 0 warnings / 0 errors (11.35 s)
+Secret scan: clean (423 files, 15 rules)
+SQL/master hashes: all verified
+trace.py: 35 AUTO / 96 later-slice uncovered (exit 1 expected)
+```
+Same-reviewer final verdict: **R32-1..R32-6 CLOSED; no CRITICAL/HIGH issue remains in the fixed areas.** Graphify rebuilt: **1653 nodes, 3764 edges, 101 communities**.
+
 

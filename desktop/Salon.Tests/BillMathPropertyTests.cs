@@ -21,6 +21,7 @@ namespace Salon.Tests;
 //   bill_payments: amount > 0                                                    (line 676)
 //   K1 GAP (documented, not fixed in 01/04): no constraint that SUM(payments) = total,
 //   so a mismatching payment set is accepted by the server - the CLIENT must block it.
+[Collection("Salon harness")]
 public class BillMathPropertyTests
 {
     private static FsCheck.Gen<decimal> Decimal2(int minCents, int maxCents) =>

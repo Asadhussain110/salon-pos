@@ -6,6 +6,7 @@ using Salon.Sync;
 
 namespace Salon.Tests;
 
+[Collection("Salon harness")]
 public sealed class OutboxPushWorkerHarnessTests : IDisposable
 {
     private static readonly Uri SalonRest = new("http://127.0.0.1:3001/");
@@ -173,12 +174,32 @@ public sealed class OutboxPushWorkerHarnessTests : IDisposable
 
             await ExecuteAsync("update public.app_state set is_read_only = true where id = 1;");
             var branch = OutboxPayload.Serialize(new Branch(UuidV7.NewGuid(), "S32 license", null, null, true, now, now));
-            var license = await CaptureFailure(() => rest.PushInsertsAsync("branches", [branch], session, CancellationToken.None));
-            Assert.Equal(SyncFailureKind.License, SyncFailureClassifier.Classify(license, "branches", true));
+            using var db = _host.OpenInitialized("license");
+            using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+            {
+                context.Outbox.Add(OutboxMessage.Create("branches", "insert", UuidV7.NewGuid(), branch, owner.StaffId)); context.SaveChanges();
+            }
+            var worker = new OutboxPushWorker(db, new FakeActorSessions().Add(owner.StaffId, owner.Token), rest);
+            await worker.PushPendingAsync();
+            Assert.True(worker.LicensePaused); // local app_state is deliberately absent; server state decides.
+            using var verify = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
+            Assert.Equal("license", verify.Outbox.Single().ErrorClass);
+
+            await ExecuteAsync("update public.app_state set is_read_only = false where id = 1; update public.staff set is_active = false where id = @actor;", ("actor", owner.StaffId));
+            using var inactiveDb = _host.OpenInitialized("inactive");
+            using (var context = new SalonDbContext(inactiveDb.CreateContextOptions<SalonDbContext>()))
+            {
+                context.Outbox.Add(OutboxMessage.Create("branches", "insert", UuidV7.NewGuid(), branch, owner.StaffId)); context.SaveChanges();
+            }
+            var inactiveWorker = new OutboxPushWorker(inactiveDb, new FakeActorSessions().Add(owner.StaffId, owner.Token), rest);
+            await inactiveWorker.PushPendingAsync();
+            Assert.False(inactiveWorker.LicensePaused); Assert.True(inactiveWorker.IsActorPaused(owner.StaffId));
+            using var inactiveVerify = new SalonDbContext(inactiveDb.CreateContextOptions<SalonDbContext>());
+            Assert.Equal("auth", inactiveVerify.Outbox.Single().ErrorClass);
         }
         finally
         {
-            await ExecuteAsync("update public.app_state set is_read_only = false where id = 1;");
+            await ExecuteAsync("update public.app_state set is_read_only = false where id = 1; update public.staff set is_active = true where id = @actor; delete from public.branches where name = 'S32 license';", ("actor", owner.StaffId));
             await ExecuteAsync("delete from public.bill_payments where id = @payment; delete from public.bills where id = @bill; delete from public.customers where phone = @phone;",
                 ("payment", paymentId), ("bill", billId), ("phone", creditPhone));
         }

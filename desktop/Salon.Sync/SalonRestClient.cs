@@ -14,18 +14,20 @@ public interface ISalonRestClient
 
 public sealed class SalonRestException : Exception
 {
-    public SalonRestException(string table, HttpStatusCode statusCode, string? postgresCode = null, string? serverMessage = null)
+    public SalonRestException(string table, HttpStatusCode statusCode, string? postgresCode = null, string? serverMessage = null, bool licenseLocked = false)
         : base($"Push to {table} failed with HTTP {(int)statusCode} ({statusCode}): {SyncErrorText.Redact(serverMessage)}")
     {
         Table = table;
         StatusCode = statusCode;
         PostgresCode = postgresCode;
+        LicenseLocked = licenseLocked;
         SafeMessage = SyncErrorText.Redact(serverMessage ?? $"HTTP {(int)statusCode} {statusCode}");
     }
 
     public string Table { get; }
     public HttpStatusCode StatusCode { get; }
     public string? PostgresCode { get; }
+    public bool LicenseLocked { get; }
     public string SafeMessage { get; }
 }
 
@@ -61,12 +63,26 @@ public sealed class SalonRestClient : ISalonRestClient
             try
             {
                 using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-                if (json.RootElement.TryGetProperty("code", out var codeElement)) code = codeElement.GetString();
-                if (json.RootElement.TryGetProperty("message", out var messageElement)) message = messageElement.GetString();
+                if (json.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    if (json.RootElement.TryGetProperty("code", out var codeElement) && codeElement.ValueKind == JsonValueKind.String) code = codeElement.GetString();
+                    if (json.RootElement.TryGetProperty("message", out var messageElement) && messageElement.ValueKind == JsonValueKind.String) message = messageElement.GetString();
+                }
             }
             catch (JsonException) { }
-            throw new SalonRestException(table, response.StatusCode, code, message);
+            throw new SalonRestException(table, response.StatusCode, code, message,
+                response.StatusCode == HttpStatusCode.Forbidden && await IsLicenseLockedAsync(session, cancellationToken));
         }
+    }
+
+    private async Task<bool> IsLicenseLockedAsync(ActorSession session, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_restBaseUri, "rpc/can_write"));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        using var response = await _http.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode) return false;
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        return bool.TryParse(body, out var canWrite) && !canWrite;
     }
 }
 

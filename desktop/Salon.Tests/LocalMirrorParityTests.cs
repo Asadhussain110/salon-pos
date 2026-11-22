@@ -8,6 +8,7 @@ using CoreSchedule = Salon.Core.StaffSchedule;
 
 namespace Salon.Tests;
 
+[Collection("Salon harness")]
 public sealed class LocalMirrorParityTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "SalonPosMirrorTests", Guid.NewGuid().ToString("N"));

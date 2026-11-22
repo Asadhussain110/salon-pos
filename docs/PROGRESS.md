@@ -37,8 +37,8 @@
 | Severity | Open | Closed |
 |----------|------|--------|
 | CRITICAL/BLOCKER | 0 | 2 (F1/F2) + other historical |
-| HIGH/MAJOR | 4 (R32-1..R32-4 independent review; follow-up required) | Iter1 all + F20 + C1-C4 + F21-F23 + F37/F38 |
-| MEDIUM | 2 (F29 slice 14, R32-5 follow-up) | C6-C8 + F31 + F32 purchase-unit_cost payload + F42 local schema upgrades + F39/F40/F41 + R8-1 wrong-key typed error + outbox F25/F26 + F43 tag move executed |
+| HIGH/MAJOR | 0 | Iter1 all + F20 + C1-C4 + F21-F23 + F37/F38 + R32-1..R32-4 + R32-6 |
+| MEDIUM | 1 (F29 slice 14) | C6-C8 + F31 + F32 purchase-unit_cost payload + F42 local schema upgrades + F39/F40/F41 + R8-1 wrong-key typed error + outbox F25/F26 + F43 tag move executed + R32-5 |
 | LOW/MINOR | 7 (F10, F11 slice 13, F27, F28 slice 6, F30, F36 slice 5, R7-3 legacy-sim fidelity note) | 6 historical + C9 + F33/F34 + F44/F45/F46 |
 
 ## Last Verification Summary (2026-11-22, slice-3 iteration 3.2 — HIGH RISK)
@@ -47,7 +47,8 @@
 - REAL salon PostgREST produced P0001 credit validation, 23503 FK dependency, 23505 customer conflict and read-only RLS license denial. Network/429/5xx/auth paths use fakes. Stored errors were proven free of planted phone/CNIC/JWT/PIN hash.
 - Six new tests; focused 14/14; final full **193/193**, build 0/0, scan clean 423 files, hashes OK, trace 35 AUTO / 96 later uncovered. Dependency→validation mutation failed the real test and was restored.
 - Actual code + tests: **355 added / 43 removed = 398 changed lines**, inside the 400 HIGH RISK cap. The permitted split hands dead-letter view/retry/audited resolve to 3.2b. No new dependency/schema/SQL/master/TFM/global/props change and no tag.
-- NOT verified here: dead-letter view/retry/resolve, pull/cursors, ID remap, PATCH, drift/status, multi-point process kills/two-PC/wrong clocks, real GoTrue, and any UI path. Independent review and any dispositions are recorded in CRITIC_LOG.
+- NOT verified here: dead-letter view/retry/resolve, pull/cursors, ID remap, PATCH, drift/status, multi-point process kills/two-PC/wrong clocks, real GoTrue, and any UI path.
+- Independent reviewer returned 4 HIGH + 1 MEDIUM (R32-1..R32-5), then one follow-up HIGH (R32-6). Owner checkpoint `898d760` preserves the 398-line/193-test state. Remediation adds **119 code+test lines**: focused 14/14, full 193/193, build 0/0, scan clean 423, hashes OK. A real customer-count race found by full verify was fixed by serializing all real-harness classes. The same reviewer confirmed **R32-1..R32-6 CLOSED; no remaining CRITICAL/HIGH**. Graphify: 1653 nodes/3764 edges/101 communities.
 
 
 ## Graphify (dev navigation tool - NEVER evidence)
@@ -55,15 +56,15 @@ Rebuild after code changes (no LLM needed):
 ```
 & "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
 ```
-Last rebuild: 1649 nodes, 3748 edges, 101 communities (2026-11-22, slice-3 iteration 3.2). There is no `build`
+Last rebuild: 1653 nodes, 3764 edges, 101 communities (2026-11-22, slice-3 iteration 3.2 review follow-up). There is no `build`
 subcommand - `update <path>` for code, `/graphify --update` (assistant) for docs.
 (graphify-out/ is gitignored; excluded from scan + hash gate; `python -m graphify --help` for all commands)
 
 ## NEXT ACTION
-slice 3 iteration 3.2 review follow-up: R32-1..R32-5, then dead-letter 3.2b
-- Fix timeout classification, server-authoritative license detection, pause behavior during batch isolation, labelled-secret/formatted-phone redaction, and malformed JSON error handling; close the independent findings with focused tests and rerun the full gate in a follow-up commit. Do not self-review.
-- After all CRITICAL/HIGH are closed, implement 3.2b dead-letter view/retry/audited resolve, then `slice 3 iteration 3.3: pull worker (ADR-004)`. Never delete money rows or expose payload/phone/CNIC/PIN/token.
-- The 193/193 checkpoint is preserved at the owner-requested `slice-3 iter-2` commit. Slice 2 tag remains immutable at d6bdf6a. No slice-3 tag exists. `opencode.json` stays uncommitted.
+slice 3 iteration 3.2b: dead-letter view, retry, audited resolve (then 3.3 pull worker ADR-004)
+- Add the manager/owner dead-letter read model plus retry and mark-resolved with a non-empty note and attributable actor/audit record. Never delete money rows and never expose payload/phone/CNIC/PIN/token in projections. Start from the dead rows produced by `OutboxPushWorker`.
+- Independent findings R32-1..R32-6 are closed and the 119-line remediation is committed separately from checkpoint 898d760. After 3.2b, proceed to `slice 3 iteration 3.3: pull worker (ADR-004)` using `LocalDatabase.BeginPullTransaction()` and typed Guid parameters.
+- Slice 2 tag remains immutable at d6bdf6a. No slice-3 tag exists. `opencode.json` stays uncommitted.
 
 
 ## How to Resume (fresh session)

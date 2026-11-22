@@ -3,6 +3,7 @@ using Salon.Core;
 
 namespace Salon.Tests;
 
+[Collection("Salon harness")]
 public class NormalizationTests
 {
     [Theory(DisplayName = "BIL-07: D8 Pakistani phone forms have one canonical identity")]

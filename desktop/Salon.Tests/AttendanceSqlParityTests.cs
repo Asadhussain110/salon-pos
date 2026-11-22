@@ -3,6 +3,7 @@ using Salon.Core;
 
 namespace Salon.Tests;
 
+[Collection("Salon harness")]
 public class AttendanceSqlParityTests
 {
     [Fact(DisplayName = "ATT-08/ATT-12/REP-08: E5 local math exactly matches real SQL rpt_attendance")]

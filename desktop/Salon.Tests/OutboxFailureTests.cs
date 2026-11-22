@@ -21,7 +21,7 @@ public sealed class OutboxFailureTests : IDisposable
         var rest = new RecordingRestClient();
         rest.Failure = batch => batch.Table switch
         {
-            "branches" => new HttpRequestException("connection refused"),
+            "branches" => new TaskCanceledException("timeout", new TimeoutException()),
             "customers" => new SalonRestException(batch.Table, HttpStatusCode.TooManyRequests),
             _ => new SalonRestException(batch.Table, HttpStatusCode.InternalServerError),
         };
@@ -30,7 +30,7 @@ public sealed class OutboxFailureTests : IDisposable
         await worker.PushPendingAsync();
         using var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
         Assert.All(context.Outbox.AsNoTracking().ToList(), row => { Assert.Equal("pending", row.Status); Assert.Equal("network", row.ErrorClass);
-            Assert.InRange((row.NextAttemptAt!.Value - Now).TotalSeconds, 2, 300); Assert.DoesNotContain("connection refused", row.ErrorMessage); });
+            Assert.InRange((row.NextAttemptAt!.Value - Now).TotalSeconds, 2, 300); Assert.DoesNotContain("timeout", row.ErrorMessage); });
     }
     [Fact(DisplayName = "SYN-05: auth refreshes once then pauses only that actor with a banner")]
     public async Task SYN05_Auth_RefreshesOnceThenPausesActor()
@@ -46,22 +46,20 @@ public sealed class OutboxFailureTests : IDisposable
         var worker = new OutboxPushWorker(db, sessions, rest, new FixedTimeProvider(Now));
         Assert.Equal(1, await worker.PushPendingAsync()); Assert.Equal(1, sessions.RefreshCount); Assert.Null(worker.Banner);
         var paused = Guid.NewGuid(); var other = Guid.NewGuid();
-        Seed(db, paused, "customers"); Seed(db, other, "products");
+        Seed(db, paused, "customers", "customers"); Seed(db, other, "products");
         sessions.Add(paused).Add(other); sessions.RefreshResult = null;
         rest.Failure = batch => batch.Table == "customers" ? new SalonRestException("customers", HttpStatusCode.Forbidden) : null;
         await worker.PushPendingAsync();
         Assert.True(worker.IsActorPaused(paused)); Assert.False(worker.IsActorPaused(other));
         Assert.Contains("sign-in", worker.Banner, StringComparison.OrdinalIgnoreCase);
         using var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
-        Assert.Equal("done", context.Outbox.Single(row => row.Table == "products").Status); Assert.Equal("auth", context.Outbox.Single(row => row.Table == "customers").ErrorClass);
-        context.AppState.Add(new AppState(1, "S", "S", null, "PKR", "Asia/Karachi", "{}", false, false, true, null, null, null, null, Now));
-        context.SaveChanges();
-        Seed(db, other, "services");
-        rest.Failure = batch => batch.Table == "services" ? new SalonRestException("services", HttpStatusCode.Forbidden, "42501", "RLS denied") : null;
+        Assert.Equal("done", context.Outbox.Single(row => row.Table == "products").Status); Assert.Equal(2, context.Outbox.Count(row => row.Table == "customers" && row.Status == "pending")); Assert.Single(context.Outbox.Where(row => row.Table == "customers" && row.ErrorClass == "auth")); Assert.Equal(2, sessions.RefreshCount);
+        Seed(db, other, "services", "services");
+        rest.Failure = batch => batch.Table == "services" ? new SalonRestException("services", HttpStatusCode.Forbidden, "42501", "RLS denied", true) : null;
         await worker.PushPendingAsync();
-        Assert.True(worker.LicensePaused); Assert.Equal("pending", context.Outbox.Single(row => row.Table == "services").Status); Assert.Contains("License", worker.Banner);
+        Assert.True(worker.LicensePaused); Assert.Equal(2, context.Outbox.Count(row => row.Table == "services" && row.Status == "pending")); Assert.Equal(2, rest.Batches.Count(batch => batch.Table == "services")); Assert.Contains("License", worker.Banner);
         worker.ResumeLicenseAfterTokenRefresh(); rest.Failure = null;
-        Assert.Equal(1, await worker.PushPendingAsync());
+        Assert.Equal(2, await worker.PushPendingAsync());
         Assert.False(worker.LicensePaused);
     }
     [Fact(DisplayName = "SYN-05: a bad row is isolated, dies with redacted validation, and only its dependants wait")]
@@ -71,7 +69,7 @@ public sealed class OutboxFailureTests : IDisposable
         var actor = Guid.NewGuid();
         var rest = new RecordingRestClient();
         rest.Failure = batch => batch.Payloads.Any(payload => payload.Contains("bad")) ?
-            new SalonRestException("branches", HttpStatusCode.BadRequest, "P0001", "invalid 03211234567 3520212345671 header.payload.signature $2a$12$abcdefghijklmnopqrstuv") : null;
+            new SalonRestException("branches", HttpStatusCode.BadRequest, "P0001", "invalid 03211234567 3520212345671 header.payload.signature $2a$12$abcdefghijklmnopqrstuv; PIN 123456; bearer refresh-token-abc123; phone +92 (321) 1234567") : null;
         OutboxMessage bad;
         using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
         {
@@ -85,7 +83,7 @@ public sealed class OutboxFailureTests : IDisposable
         using var verify = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
         Assert.Equal(2, verify.Outbox.Count(row => row.Status == "done")); Assert.Equal("dead", verify.Outbox.Single(row => row.Id == bad.Id).Status);
         Assert.Equal("pending", verify.Outbox.Single(row => row.Table == "service_categories").Status);
-        var error = verify.Outbox.Single(row => row.Id == bad.Id).ErrorMessage; Assert.Contains("invalid", error); Assert.DoesNotContain("03211234567", error); Assert.DoesNotContain("3520212345671", error); Assert.DoesNotContain("header.payload.signature", error); Assert.DoesNotContain("$2a$12$abcdefghijklmnopqrstuv", error);
+        var error = verify.Outbox.Single(row => row.Id == bad.Id).ErrorMessage; Assert.Contains("invalid", error); Assert.DoesNotContain("03211234567", error); Assert.DoesNotContain("3520212345671", error); Assert.DoesNotContain("header.payload.signature", error); Assert.DoesNotContain("$2a$12$abcdefghijklmnopqrstuv", error); Assert.DoesNotContain("123456;", error); Assert.DoesNotContain("refresh-token-abc123", error); Assert.DoesNotContain("+92 (321) 1234567", error);
     }
     [Fact(DisplayName = "SYN-05: conflicts wait for remap or die, and bounded dependencies die on attempt three")]
     public async Task SYN05_ConflictAndDependency_PoliciesAreDistinct()

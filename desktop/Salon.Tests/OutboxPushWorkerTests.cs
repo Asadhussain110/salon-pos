@@ -126,6 +126,9 @@ public sealed class OutboxPushWorkerTests : IDisposable
         using var body = JsonDocument.Parse(handler.Body);
         Assert.Equal(JsonValueKind.Array, body.RootElement.ValueKind);
         Assert.Single(body.RootElement.EnumerateArray());
+        handler.StatusCode = HttpStatusCode.InternalServerError; handler.ResponseBody = "[]";
+        var malformed = await Assert.ThrowsAsync<SalonRestException>(() => client.PushInsertsAsync("customers", ["{}"], session, CancellationToken.None));
+        Assert.Equal(SyncFailureKind.Network, SyncFailureClassifier.Classify(malformed, "customers", false));
     }
 
     [Fact(DisplayName = "SYN-10: append-only money rows reject update and delete before any HTTP send")]
@@ -193,6 +196,9 @@ public sealed class OutboxPushWorkerTests : IDisposable
         public string Prefer { get; private set; } = "";
         public string Body { get; private set; } = "";
 
+        public HttpStatusCode StatusCode { get; set; } = HttpStatusCode.Created;
+        public string ResponseBody { get; set; } = "";
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Method = request.Method;
@@ -201,7 +207,7 @@ public sealed class OutboxPushWorkerTests : IDisposable
             AuthorizationParameter = request.Headers.Authorization?.Parameter;
             Prefer = string.Join(",", request.Headers.GetValues("Prefer"));
             Body = await request.Content!.ReadAsStringAsync(cancellationToken);
-            return new HttpResponseMessage(HttpStatusCode.Created) { Content = new StringContent("", Encoding.UTF8, "application/json") };
+            return new HttpResponseMessage(StatusCode) { Content = new StringContent(ResponseBody, Encoding.UTF8, "application/json") };
         }
     }
 }
