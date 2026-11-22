@@ -247,6 +247,15 @@ internal sealed class FakeActorSessions : IActorSessionProvider
         return this;
     }
 
+    public int RefreshCount { get; private set; }
+    public ActorSession? RefreshResult { get; set; }
+
+    public ValueTask<ActorSession?> RefreshSessionAsync(Guid actorStaffId, CancellationToken cancellationToken)
+    {
+        RefreshCount++;
+        return ValueTask.FromResult(RefreshResult);
+    }
+
     public ValueTask<ActorSession?> GetSessionAsync(Guid actorStaffId, CancellationToken cancellationToken) =>
         ValueTask.FromResult(_sessions.TryGetValue(actorStaffId, out var session) ? session : null);
 }
@@ -257,14 +266,19 @@ internal sealed class RecordingRestClient : ISalonRestClient
 {
     public List<RecordedBatch> Batches { get; } = [];
 
+    public Func<RecordedBatch, Exception?>? Failure { get; set; }
+
     public Task PushInsertsAsync(string table, IReadOnlyList<string> payloads, ActorSession session, CancellationToken cancellationToken)
     {
-        Batches.Add(new RecordedBatch(table, payloads.ToArray(), session));
+        var batch = new RecordedBatch(table, payloads.ToArray(), session);
+        Batches.Add(batch);
+        if (Failure?.Invoke(batch) is { } error) throw error;
         return Task.CompletedTask;
     }
 }
 
 internal sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
 {
-    public override DateTimeOffset GetUtcNow() => now;
+    public DateTimeOffset Now { get; set; } = now;
+    public override DateTimeOffset GetUtcNow() => Now;
 }

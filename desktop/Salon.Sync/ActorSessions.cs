@@ -20,4 +20,5 @@ public sealed class ActorSession
 public interface IActorSessionProvider
 {
     ValueTask<ActorSession?> GetSessionAsync(Guid actorStaffId, CancellationToken cancellationToken);
+    ValueTask<ActorSession?> RefreshSessionAsync(Guid actorStaffId, CancellationToken cancellationToken);
 }

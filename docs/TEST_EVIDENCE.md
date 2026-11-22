@@ -1638,4 +1638,87 @@ Code + tests only: **635 added / 0 removed = 635 changed lines** (HIGH RISK; ins
 
 STEP 4 independent critic was skipped by explicit owner instruction; the independent review is due at the end of slice 3. Not verified here: failure classes/backoff calculation, dead-letter UI/retry/resolve, pull/cursors, ID remap, PATCH, drift/status reporting, multi-point process kills, two-PC/wrong-clock suite, real GoTrue or any UI path.
 
+---
+
+## Slice 3, Iteration 3.2 (2026-11-22) — HIGH RISK failure classes/retry/isolation
+
+### STEP 0 blocking gate (real output)
+```
+& .\tools\harness\setup_harness.ps1
+> central schema already loaded - skipping 01
+> salon schema already loaded - skipping 02 and seed
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 187, Skipped: 0, Total: 187, Duration: 34 s - Salon.Tests.dll (net10.0)
+```
+
+### Tests first / focused VERIFY (real output)
+```
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter "FullyQualifiedName~OutboxFailureTests|FullyQualifiedName~SYN05_RealPostgREST_FailureClasses"
+# Initial RED compile included missing SyncBackoff, SyncFailureKind, SalonRestException.PostgresCode,
+# five-argument worker constructor, auth/banner members. A test-only init-only assignment was fixed
+# with a raw outbox UPDATE; no test was skipped or weakened.
+
+# Fixture corrections before green: seed customers default credit_allowed=true, so validation now
+# creates its own false-credit customer; bill_payments' BEFORE trigger raises P0001 before FK, so the
+# real 23503 case uses receivable_payments.customer_id (no such BEFORE trigger). Product code was not
+# changed to accommodate these fixture corrections.
+
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter "FullyQualifiedName~OutboxFailureTests|FullyQualifiedName~SYN05_RealPostgREST_FailureClasses"
+> Passed!  - Failed: 0, Passed: 6, Skipped: 0, Total: 6, Duration: 3 s - Salon.Tests.dll (net10.0)
+
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter "FullyQualifiedName~OutboxPushWorker|FullyQualifiedName~OutboxFailureTests"
+> Passed!  - Failed: 0, Passed: 14, Skipped: 0, Total: 14, Duration: 4 s - Salon.Tests.dll (net10.0)
+```
+
+### Real PostgREST and deterministic behavior proven
+- Real salon PostgREST :3001 + owner mock JWT produced: credit-not-allowed **P0001 -> validation**; orphan `receivable_payments.customer_id` **23503 -> dependency**; duplicate customer phone **23505 -> conflict**; `app_state.is_read_only=true` RLS **403 -> license** when the replicated local state says read-only. Server `details`, `hint` and full bodies are never retained.
+- Network exception, 429 and 500 are fake-only and remain pending/network with deterministic retry, never a retry-count cap. Backoff assertions pin 2 s, 3 s (first-attempt jitter endpoints), 5 s (attempt 2 midpoint), and 300 s cap. Auth refreshes once and immediately succeeds, or pauses only the failing actor with a banner. License pauses the queue and resumes through `ResumeLicenseAfterTokenRefresh`.
+- A failed three-row batch is retried one by one: two good rows finish, the P0001 row is dead, and its dependant stays pending. Remap-target conflicts wait at `DateTimeOffset.MaxValue` for 3.4; other conflicts are dead; dependency dies on attempt 3.
+- Stored validation text contains `invalid` but not the planted phone, CNIC, JWT-shaped token or bcrypt PIN hash. Network exception text is not stored. No production logger was added and money rows are never deleted.
+- Dependency bound = 3 attempts and license/local-state boundary are recorded in OPEN_QUESTIONS because D4 does not specify the bound and PostgREST uses the same RLS shape for actor/license denials.
+
+### Mutation check (classification deliberately broken, then restored)
+```
+# SyncFailureClassifier 23503 changed Dependency -> Validation.
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter "FullyQualifiedName~SYN05_RealPostgREST_FailureClasses"
+> Assert.Equal() Failure: Expected: Dependency Actual: Validation
+> Failed! - Failed: 1, Passed: 0, Skipped: 0, Total: 1
+# Exact classifier restored; focused 14/14 and final full 193/193 prove restoration.
+```
+
+### Final full VERIFY (real output)
+```
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 193, Skipped: 0, Total: 193, Duration: 29 s - Salon.Tests.dll (net10.0)
+# 187 baseline + 6 new tests.
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded.
+>     0 Warning(s)
+>     0 Error(s)
+> Time Elapsed 00:00:09.18
+
+python .\tools\trace.py
+> Found 131 requirement IDs
+> SYN-05: AUTO test in desktop\Salon.Tests\OutboxFailureTests.cs
+> FAIL: 96 requirement(s) not covered by any test
+> trace.py exit=1 (35 AUTO / 96 later-slice uncovered; expected before final project gate)
+
+powershell -File .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (423 files scanned, 15 rules)
+
+powershell -File .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+```
+Code + tests: **355 added / 43 removed = 398 changed lines**, inside the 400-line HIGH RISK cap. The permitted split is used: dead-letter view/retry/audited resolve is explicitly handed to 3.2b; this iteration does not claim it. No new dependency, schema, SQL/master/TFM/global/props change or tag. `opencode.json` remains uncommitted.
+
 

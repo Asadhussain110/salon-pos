@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Salon.Data;
 
@@ -11,11 +12,21 @@ public interface ISalonRestClient
     Task PushInsertsAsync(string table, IReadOnlyList<string> payloads, ActorSession session, CancellationToken cancellationToken);
 }
 
-public sealed class SalonRestException(string table, HttpStatusCode statusCode)
-    : Exception($"Push to {table} failed with HTTP {(int)statusCode} ({statusCode}). No server response body was retained.")
+public sealed class SalonRestException : Exception
 {
-    public string Table { get; } = table;
-    public HttpStatusCode StatusCode { get; } = statusCode;
+    public SalonRestException(string table, HttpStatusCode statusCode, string? postgresCode = null, string? serverMessage = null)
+        : base($"Push to {table} failed with HTTP {(int)statusCode} ({statusCode}): {SyncErrorText.Redact(serverMessage)}")
+    {
+        Table = table;
+        StatusCode = statusCode;
+        PostgresCode = postgresCode;
+        SafeMessage = SyncErrorText.Redact(serverMessage ?? $"HTTP {(int)statusCode} {statusCode}");
+    }
+
+    public string Table { get; }
+    public HttpStatusCode StatusCode { get; }
+    public string? PostgresCode { get; }
+    public string SafeMessage { get; }
 }
 
 /// <summary>D4 insert push. The base URI normally ends in /rest/v1/; the local harness uses its root.</summary>
@@ -44,7 +55,18 @@ public sealed class SalonRestClient : ISalonRestClient
         request.Headers.TryAddWithoutValidation("Prefer", "resolution=ignore-duplicates,return=minimal");
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
         using var response = await _http.SendAsync(request, cancellationToken);
-        if (!response.IsSuccessStatusCode) throw new SalonRestException(table, response.StatusCode);
+        if (!response.IsSuccessStatusCode)
+        {
+            string? code = null, message = null;
+            try
+            {
+                using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+                if (json.RootElement.TryGetProperty("code", out var codeElement)) code = codeElement.GetString();
+                if (json.RootElement.TryGetProperty("message", out var messageElement)) message = messageElement.GetString();
+            }
+            catch (JsonException) { }
+            throw new SalonRestException(table, response.StatusCode, code, message);
+        }
     }
 }
 

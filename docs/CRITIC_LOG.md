@@ -729,5 +729,44 @@ Independent critique was explicitly skipped by the owner for 3.1; the independen
 - **Outbox F26 CLOSED:** a real HTTP-send/done-gap cancellation, dispose/reopen and duplicate-effect assertion now exercise the crash path instead of merely seeding inflight state.
 - No new CRITICAL/HIGH/MEDIUM finding was identified. F29 remains slice 14; low UI/future items remain with their existing owners. Full fault classes, pull, remap, PATCH, drift/status, UI and real GoTrue are not claimed.
 
+---
+
+# Slice 3, Iteration 2 (3.2) — failure classes, retry, isolation
+
+## STEP 0 blocking gate
+Harness bootstrap succeeded (both schemas present; PostgREST 3000/3001 HTTP 200). Baseline full suite: **187 passed, 0 failed, 0 skipped**. HEAD `611e1ee`; only pre-existing `opencode.json` is modified.
+
+## STEP 1 PLAN (HIGH RISK; hard cap about 400 code+test lines)
+1. Invoke the owner's permitted split: 3.2 implements classification, deterministic retry, auth/license pause state, one-by-one isolation and validation-to-dead; dead-letter view/retry/audited resolve is 3.2b, with no pretend UI or unaudited resolve path.
+2. Extend `SalonRestException` with parsed PostgREST `code` and a bounded/redacted message only (never details/hint/body/token). Add `SyncFailureKind`, classifier, safe-text redaction and pure jitter calculation (`2 s..5 min`, capped after 0..50% jitter).
+3. `OutboxPushWorker`: batch failure resets and retries each row; network/5xx/429 unlimited backoff; dependency bounded at 3 attempts (D4 leaves the bound unspecified; record assumption); 23505 remap targets wait for 3.4, other conflicts dead; P0001/4xx validation dead.
+4. Auth 401/403 calls `IActorSessionProvider.RefreshSessionAsync` once; success retries immediately, otherwise that actor is paused with a non-PII banner. Known local app_state lock/read-only distinguishes license 403, pauses the whole queue and resumes through an explicit token-refresh notification.
+5. Tests first in `OutboxFailureTests.cs`: SYN-05 deterministic backoff boundaries, unlimited network/429/5xx, auth refresh/pause, batch isolation, dependants waiting, conflict/dependency/validation policies and redaction.
+6. Extend real harness tests with one compact SYN-05 proof: credit validation P0001, orphan FK 23503, duplicate customer phone 23505, and app_state read-only RLS denial. HTTP fakes are used only for network/429/5xx/auth paths.
+7. `FixedTimeProvider` becomes settable; injected `Random` plus pure calculation makes all retry assertions deterministic. No sleeping or wall-clock assertions.
+8. Contract: existing outbox/error fields only; no local schema migration or dead-letter audit table in this split. D4/SYN-05 and K3 actor sessions; no SQL/master/TFM/global/props/dependency edits.
+9. No token/PIN/CNIC/phone in exception or stored outbox error text; only PostgREST `message`, bounded and redacted, is eligible for storage. Money rows remain untouched and undeleted.
+10. VERIFY focused tests then one full suite/build/trace/secret/hash gate, mutation-check a classification and restore, record actual changed lines and hand off 3.2b; graphify + commit `slice-3 iter-2: ...`, no tag.
+
+## STEP 2 GENERATE + STEP 3 VERIFY (3.2 final)
+- Six tests were written first and RED-compiled against the missing classifier/backoff/auth API. The implementation adds `SyncFailures`, structured/redacted PostgREST errors, deterministic retry and pause state, and per-row isolation while preserving the 3.1 send/done crash gap.
+- Real PostgREST produced P0001 validation, 23503 dependency, 23505 conflict and read-only RLS denial. Fixture corrections selected a false-credit customer and a real FK path (`receivable_payments.customer_id`) rather than changing product behavior or accepting the bill-payment trigger's earlier P0001 as 23503.
+- Focused 6/6 and worker+failure 14/14 passed. Full suite **193/193**, build 0/0, scan clean 423 files, hashes OK, trace **35 AUTO / 96 later-slice uncovered**. Backoff and redaction (phone/CNIC/JWT/PIN hash) tests are deterministic; no sleeping or raw server details are used.
+- Mutation changed dependency classification to validation; the real test failed `Expected Dependency / Actual Validation`, then the exact classifier was restored and 14/14 + full 193/193 passed.
+- Actual code + tests: **355 added / 43 removed = 398 changed lines**, inside the hard 400 cap. Dead-letter view/retry/audited resolve is the explicit 3.2b handoff; no unaudited substitute was added.
+
+## STEP 4 INDEPENDENT CRITIQUE — returned, follow-up required
+Fresh-context reviewer `ses_dfc9a14b5ffecwywAt2NaxrusU` returned **0 CRITICAL, 4 HIGH, 1 MEDIUM**. The 193/193 checkpoint is committed separately by owner instruction; these findings are NOT closed by that checkpoint and gate a follow-up commit.
+
+| ID | Severity | Finding / reproduction | Disposition |
+|----|----------|------------------------|-------------|
+| R32-1 | HIGH | HTTP timeouts throw `TaskCanceledException`/`TimeoutException`, outside `IsPushFailure`; the row remains inflight without network backoff and unrelated rows abort. | OPEN — reproduce with caller token not cancelled; classify only that case as network while preserving caller-cancellation crash semantics; add focused regression and rerun gates. |
+| R32-2 | HIGH | License detection trusts local app_state. With stale/absent local state and a real server read_only lock, 403 becomes actor auth and the whole queue does not pause. The real test called the classifier directly instead of the worker. | OPEN — query server app_state through the actor REST session on 403, run the worker with absent local state, and assert queue pause/resume. |
+| R32-3 | HIGH | Batch isolation continues after actor/license pause: two same-actor 401 rows each refresh/send after the first has paused the actor. | OPEN — skip remaining isolated rows for paused actor/license; strengthen the existing two-row test without adding a redundant case. |
+| R32-4 | HIGH | Redaction retains six-digit PINs, opaque bearer tokens and parenthesized international phone numbers in stored error_message. | OPEN — redact labelled secrets and formatted numbers; extend the existing stored-error adversarial test. |
+| R32-5 | MEDIUM | Valid non-object/non-string JSON error bodies throw `InvalidOperationException`, bypassing `SalonRestException` and stranding inflight rows. | OPEN — shape-check JSON and assert HTTP 500 `[]` still becomes network retry. |
+
+STEP 5 REFINE is required in the follow-up commit for all five. No self-review is substituted for the independent reviewer. The owner’s requested checkpoint message says “review pending” because the verified 193/193 implementation is being preserved before these follow-up edits.
+
 
 

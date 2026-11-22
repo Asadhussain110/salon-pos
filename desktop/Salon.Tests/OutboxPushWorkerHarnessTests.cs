@@ -59,9 +59,9 @@ public sealed class OutboxPushWorkerHarnessTests : IDisposable
                 Assert.Equal(4, linesBefore);
 
                 // A literal duplicate push through the same actor/RLS client must be a no-op.
-                await rest.PushInsertsAsync("bills", [billPayload], ownerSession(owner), CancellationToken.None);
-                await rest.PushInsertsAsync("bill_items", [itemPayload], ownerSession(owner), CancellationToken.None);
-                await rest.PushInsertsAsync("bill_payments", [paymentPayload], ownerSession(owner), CancellationToken.None);
+                await rest.PushInsertsAsync("bills", [billPayload], OwnerSession(owner), CancellationToken.None);
+                await rest.PushInsertsAsync("bill_items", [itemPayload], OwnerSession(owner), CancellationToken.None);
+                await rest.PushInsertsAsync("bill_payments", [paymentPayload], OwnerSession(owner), CancellationToken.None);
                 Assert.Equal(entriesBefore, await CountAsync("journal_entries", "bill_id", billId));
                 Assert.Equal(linesBefore, await JournalLineCountAsync(billId));
                 Assert.Equal(1, await CountAsync("bills", "id", billId));
@@ -136,9 +136,59 @@ public sealed class OutboxPushWorkerHarnessTests : IDisposable
         }
     }
 
+    [Fact(DisplayName = "SYN-05: real PostgREST produces validation, dependency, conflict and license failures")]
+    public async Task SYN05_RealPostgREST_FailureClasses()
+    {
+        var owner = await OwnerHarnessAsync(); using var http = new HttpClient();
+        var rest = new SalonRestClient(SalonRest, http); var session = OwnerSession(owner);
+        var billId = UuidV7.NewGuid(); var paymentId = UuidV7.NewGuid(); var now = DateTimeOffset.UtcNow;
+        var creditPhone = "038" + Random.Shared.Next(10000000, 99999999).ToString();
+        try
+        {
+            await ExecuteAsync("insert into public.customers (phone,full_name,credit_allowed) values (@phone,'S32 no credit',false);", ("phone", creditPhone));
+            await ExecuteAsync("""
+                insert into public.bills (id,bill_no,branch_id,device_id,customer_id,subtotal,total,created_by)
+                select @bill,@number,@branch,@device,(select id from public.customers where phone = @phone),100,100,@actor;
+                """, ("bill", billId), ("number", "S32-" + Guid.NewGuid().ToString("N")),
+                ("branch", owner.BranchId), ("device", owner.DeviceId), ("actor", owner.StaffId), ("phone", creditPhone));
+            var credit = OutboxPayload.Serialize(new BillPayment(paymentId, billId, owner.BranchId, owner.DeviceId,
+                "credit", 100m, null, now, owner.StaffId, now));
+            var validation = await CaptureFailure(() => rest.PushInsertsAsync("bill_payments", [credit], session, CancellationToken.None));
+            Assert.Equal("P0001", validation.PostgresCode); Assert.Equal(SyncFailureKind.Validation, SyncFailureClassifier.Classify(validation, "bill_payments", false));
+            Assert.Contains("credit is not allowed", validation.SafeMessage);
+
+            var orphan = OutboxPayload.Serialize(new ReceivablePayment(UuidV7.NewGuid(), UuidV7.NewGuid(), null,
+                owner.BranchId, owner.DeviceId, "cash", 1m, null, null, now, owner.StaffId, now));
+            var dependency = await CaptureFailure(() => rest.PushInsertsAsync("receivable_payments", [orphan], session, CancellationToken.None));
+            Assert.Equal("23503", dependency.PostgresCode); Assert.Equal(SyncFailureKind.Dependency, SyncFailureClassifier.Classify(dependency, "receivable_payments", false));
+
+            var phone = "039" + Random.Shared.Next(10000000, 99999999).ToString();
+            await ExecuteAsync("insert into public.customers (phone,full_name) values (@phone,'S32 conflict');", ("phone", phone));
+            var duplicate = OutboxPayload.Serialize(new Customer(UuidV7.NewGuid(), phone, "S32 duplicate", null,
+                null, null, false, null, true, owner.DeviceId, owner.StaffId, now, now));
+            var conflict = await CaptureFailure(() => rest.PushInsertsAsync("customers", [duplicate], session, CancellationToken.None));
+            Assert.Equal("23505", conflict.PostgresCode); Assert.Equal(SyncFailureKind.Conflict, SyncFailureClassifier.Classify(conflict, "customers", false));
+            Assert.DoesNotContain(phone, conflict.SafeMessage);
+            await ExecuteAsync("delete from public.customers where phone = @phone;", ("phone", phone));
+
+            await ExecuteAsync("update public.app_state set is_read_only = true where id = 1;");
+            var branch = OutboxPayload.Serialize(new Branch(UuidV7.NewGuid(), "S32 license", null, null, true, now, now));
+            var license = await CaptureFailure(() => rest.PushInsertsAsync("branches", [branch], session, CancellationToken.None));
+            Assert.Equal(SyncFailureKind.License, SyncFailureClassifier.Classify(license, "branches", true));
+        }
+        finally
+        {
+            await ExecuteAsync("update public.app_state set is_read_only = false where id = 1;");
+            await ExecuteAsync("delete from public.bill_payments where id = @payment; delete from public.bills where id = @bill; delete from public.customers where phone = @phone;",
+                ("payment", paymentId), ("bill", billId), ("phone", creditPhone));
+        }
+    }
+
+    private static async Task<SalonRestException> CaptureFailure(Func<Task> push)
+    { var error = await Assert.ThrowsAsync<SalonRestException>(push); Assert.False(string.IsNullOrWhiteSpace(error.SafeMessage)); return error; }
     public void Dispose() => _host.Dispose();
 
-    private static ActorSession ownerSession(OwnerHarness owner) => new(owner.StaffId, owner.Token);
+    private static ActorSession OwnerSession(OwnerHarness owner) => new(owner.StaffId, owner.Token);
 
     private static async Task<OwnerHarness> OwnerHarnessAsync()
     {

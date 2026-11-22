@@ -1,45 +1,107 @@
-using Microsoft.Data.Sqlite;
+using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Salon.Data;
 
 namespace Salon.Sync;
 
-/// <summary>
-/// Single-owner D4 outbox push worker. Rows are made inflight before HTTP and done only after a
-/// successful response; a crash in that gap is recovered by LocalDatabase.Open and idempotent POST.
-/// </summary>
+/// <summary>Single-owner D4 push worker with idempotent crash recovery and per-row failure isolation.</summary>
 public sealed class OutboxPushWorker
 {
     private readonly LocalDatabase _database;
     private readonly IActorSessionProvider _sessions;
     private readonly ISalonRestClient _rest;
     private readonly TimeProvider _time;
+    private readonly Random _random;
+    private readonly HashSet<Guid> _pausedActors = [];
 
-    public OutboxPushWorker(LocalDatabase database, IActorSessionProvider sessions, ISalonRestClient rest, TimeProvider? timeProvider = null)
+    public OutboxPushWorker(LocalDatabase database, IActorSessionProvider sessions, ISalonRestClient rest,
+        TimeProvider? timeProvider = null, Random? random = null)
     {
         _database = database ?? throw new ArgumentNullException(nameof(database));
         _sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
         _rest = rest ?? throw new ArgumentNullException(nameof(rest));
         _time = timeProvider ?? TimeProvider.System;
+        _random = random ?? Random.Shared;
     }
+
+    public string? Banner { get; private set; }
+    public bool LicensePaused { get; private set; }
+    public bool IsActorPaused(Guid actor) => _pausedActors.Contains(actor);
+    public void ResumeActor(Guid actor) { _pausedActors.Remove(actor); Banner = null; }
+    public void ResumeLicenseAfterTokenRefresh() { LicensePaused = false; Banner = null; }
 
     public async Task<int> PushPendingAsync(CancellationToken cancellationToken = default)
     {
         var sent = 0;
-        while (true)
+        while (!LicensePaused)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var batch = await NextBatchAsync(cancellationToken);
             if (batch.Count == 0) return sent;
+            if (batch.Count == 1) { sent += await PushOneAsync(batch[0], cancellationToken); continue; }
             MarkInflight(batch);
-            var first = batch[0];
-            var payloads = batch.Select(item => OutboxPushPayload.Sanitize(first.Row.Table, item.Row.Payload)).ToArray();
-            await _rest.PushInsertsAsync(first.Row.Table, payloads, first.Session, cancellationToken);
-            // This check deliberately separates HTTP success from the durable done transition.
-            cancellationToken.ThrowIfCancellationRequested();
-            MarkDone(batch);
-            sent += batch.Count;
+            try
+            {
+                await SendAsync(batch[0], batch, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                MarkDone(batch);
+                sent += batch.Count;
+            }
+            catch (Exception error) when (IsPushFailure(error))
+            {
+                ResetInflight(batch);
+                foreach (var row in batch) sent += await PushOneAsync(row, cancellationToken);
+            }
         }
+        return sent;
+    }
+
+    private async Task<int> PushOneAsync(PushCandidate row, CancellationToken cancellationToken)
+    {
+        MarkInflight([row]);
+        try
+        {
+            try { await SendAsync(row, [row], cancellationToken); }
+            catch (SalonRestException error) when (IsAuth(error) && !IsLicenseLocked())
+            {
+                var refreshed = await _sessions.RefreshSessionAsync(row.Row.ActorStaffId, cancellationToken);
+                if (refreshed is null) throw;
+                row.Session = refreshed;
+                await SendAsync(row, [row], cancellationToken);
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            MarkDone([row]);
+            return 1;
+        }
+        catch (Exception error) when (IsPushFailure(error)) { Fail(row.Row, error); return 0; }
+    }
+
+    private Task SendAsync(PushCandidate first, IReadOnlyList<PushCandidate> rows, CancellationToken cancellationToken) =>
+        _rest.PushInsertsAsync(first.Row.Table, rows.Select(row => OutboxPushPayload.Sanitize(first.Row.Table, row.Row.Payload)).ToArray(),
+            first.Session, cancellationToken);
+
+    private void Fail(OutboxMessage row, Exception error)
+    {
+        var kind = error is HttpRequestException ? SyncFailureKind.Network :
+            SyncFailureClassifier.Classify((SalonRestException)error, row.Table, IsLicenseLocked());
+        var dead = kind == SyncFailureKind.Validation || (kind == SyncFailureKind.Dependency && row.Attempts >= 3) ||
+                   (kind == SyncFailureKind.Conflict && !SyncFailureClassifier.CanRemap(row.Table));
+        DateTimeOffset? next = kind switch
+        {
+            SyncFailureKind.Network or SyncFailureKind.Dependency when !dead => _time.GetUtcNow() + SyncBackoff.Calculate(row.Attempts, _random.NextDouble()),
+            SyncFailureKind.Conflict when !dead => DateTimeOffset.MaxValue,
+            _ => null,
+        };
+        if (kind == SyncFailureKind.Auth) { _pausedActors.Add(row.ActorStaffId); Banner = "Actor sign-in required; that actor's sync is paused."; }
+        if (kind == SyncFailureKind.License) { LicensePaused = true; Banner = "License is locked or read-only; the sync queue is paused."; }
+        using var command = _database.Connection.CreateCommand();
+        command.CommandText = "update outbox set status=$status,next_attempt_at=$next,error_class=$class,error_message=$message where seq=$seq;";
+        command.Parameters.AddWithValue("$status", dead ? "dead" : "pending");
+        command.Parameters.AddWithValue("$next", next is null ? DBNull.Value : next);
+        command.Parameters.AddWithValue("$class", kind.ToString().ToLowerInvariant());
+        command.Parameters.AddWithValue("$message", error is SalonRestException rest ? rest.SafeMessage : "Network failure; retry scheduled.");
+        command.Parameters.AddWithValue("$seq", row.Seq);
+        command.ExecuteNonQuery();
     }
 
     private async Task<IReadOnlyList<PushCandidate>> NextBatchAsync(CancellationToken cancellationToken)
@@ -56,12 +118,13 @@ public sealed class OutboxPushWorker
             if (row.Status != "pending" || (row.NextAttemptAt is not null && row.NextAttemptAt > now)) continue;
             if (row.Op == "update" && OutboxTables.InsertOnly.Contains(row.Table))
                 throw new InvalidOperationException($"SYN-10: {row.Table} is append-only; update cannot be pushed.");
-            if (row.Op != "insert") continue; // PATCH semantics belong to iteration 3.5.
+            if (row.Op != "insert") continue;
             if (row.DependsOn is Guid dependency &&
                 (!statusById.TryGetValue(dependency, out var dependencyStatus) || dependencyStatus != "done")) continue;
             if (!sessions.TryGetValue(row.ActorStaffId, out var session))
             {
-                session = await _sessions.GetSessionAsync(row.ActorStaffId, cancellationToken);
+                session = _pausedActors.Contains(row.ActorStaffId) ? null :
+                    await _sessions.GetSessionAsync(row.ActorStaffId, cancellationToken);
                 sessions[row.ActorStaffId] = session;
             }
             if (session is null)
@@ -84,33 +147,45 @@ public sealed class OutboxPushWorker
         return batch;
     }
 
-    private void MarkInflight(IReadOnlyList<PushCandidate> batch)
+    private bool IsLicenseLocked()
+    {
+        using var context = new SalonDbContext(_database.CreateContextOptions<SalonDbContext>());
+        var state = context.AppState.AsNoTracking().SingleOrDefault(row => row.Id == 1);
+        return state is not null && (state.IsLocked || state.IsReadOnly ||
+            (state.LockAfter is not null && state.LockAfter <= _time.GetUtcNow()) ||
+            (state.ReadOnlyAfter is not null && state.ReadOnlyAfter <= _time.GetUtcNow()));
+    }
+
+    private static bool IsAuth(SalonRestException error) => error.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden;
+    private static bool IsPushFailure(Exception error) => error is HttpRequestException or SalonRestException;
+    private void ResetInflight(IReadOnlyList<PushCandidate> rows) => ChangeStatus(rows, "inflight", "status='pending'");
+    private void MarkDone(IReadOnlyList<PushCandidate> rows) => ChangeStatus(rows, "inflight",
+        "status='done',next_attempt_at=null,error_class=null,error_message=null");
+
+    private void MarkInflight(IReadOnlyList<PushCandidate> rows)
+    {
+        ChangeStatus(rows, "pending", "status='inflight',attempts=attempts+1");
+        foreach (var row in rows) row.Row = row.Row with { Status = "inflight", Attempts = row.Row.Attempts + 1 };
+    }
+
+    private void ChangeStatus(IReadOnlyList<PushCandidate> rows, string from, string set)
     {
         using var transaction = _database.Connection.BeginTransaction(deferred: false);
-        foreach (var item in batch)
+        foreach (var row in rows)
         {
             using var command = _database.Connection.CreateCommand();
             command.Transaction = transaction;
-            command.CommandText = "update outbox set status = 'inflight', attempts = attempts + 1 where seq = $seq and status = 'pending';";
-            command.Parameters.AddWithValue("$seq", item.Row.Seq);
-            if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("Outbox row changed before it could be made inflight.");
+            command.CommandText = $"update outbox set {set} where seq=$seq and status=$from;";
+            command.Parameters.AddWithValue("$seq", row.Row.Seq);
+            command.Parameters.AddWithValue("$from", from);
+            if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("Outbox row changed unexpectedly.");
         }
         transaction.Commit();
     }
 
-    private void MarkDone(IReadOnlyList<PushCandidate> batch)
+    private sealed class PushCandidate(OutboxMessage row, ActorSession session)
     {
-        using var transaction = _database.Connection.BeginTransaction(deferred: false);
-        foreach (var item in batch)
-        {
-            using var command = _database.Connection.CreateCommand();
-            command.Transaction = transaction;
-            command.CommandText = "update outbox set status = 'done', next_attempt_at = null, error_class = null, error_message = null where seq = $seq and status = 'inflight';";
-            command.Parameters.AddWithValue("$seq", item.Row.Seq);
-            if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("Inflight outbox row changed before completion.");
-        }
-        transaction.Commit();
+        public OutboxMessage Row { get; set; } = row;
+        public ActorSession Session { get; set; } = session;
     }
-
-    private sealed record PushCandidate(OutboxMessage Row, ActorSession Session);
 }
