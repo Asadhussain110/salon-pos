@@ -1053,7 +1053,7 @@ The refinement RED run reproduced six failures (9-vs-5 sends, missing chain rows
 
 ## STEP 6 RECORD
 
-Final code + tests: **253 added / 60 removed = 313 changed lines** (docs/evidence excluded), inside the ~400 cap. Open defects after 3.3r: **0 CRITICAL / 0 HIGH / 3 MEDIUM backlog** (F29 slice 14, R3R-8 owner 3.5, R3RR-5 bounded-backlog optimisation owner slice 14) plus the previously recorded LOW items. R3R-1/R3R-2 fixes are green and independently re-critiqued in this session; the owner-requested **different-model** re-check remains the exact NEXT ACTION before 3.4. Slice 3 stays `in_progress`; no tag was created or moved and `opencode.json` stays uncommitted.
+Final code + tests: **253 added / 62 removed = 315 changed lines** (RC-3 correction; docs/evidence excluded), inside the ~400 cap. Open defects after 3.3r: **0 CRITICAL / 0 HIGH / 3 MEDIUM backlog** as assessed by that session (the subsequent independent re-check opened RC-1 HIGH, closed in 3.3s); F29 slice 14, R3R-8 and R3RR-5 remain backlog, plus previously recorded LOW items. R3R-1/R3R-2 fixes are green and independently re-critiqued in this session; the owner-requested **different-model** re-check remains the exact NEXT ACTION before 3.4. Slice 3 stays `in_progress`; no tag was created or moved and `opencode.json` stays uncommitted.
 
 
 
@@ -1138,3 +1138,41 @@ Real GoTrue (mock-JWT harness per ADR-001), two-PC/real network fault injection,
 ## Disposition required before 3.4
 
 RC-1 is HIGH and master prompt 4.1 item 2 forbids leaving it open. The R3R-1/R3R-2 fixes are accepted as genuinely closed; RC-1 is a new consequence of the per-page change that the 3.3r tests missed. The owner must fix the pull order (explicit parent-first list + the derived FK-order test) and re-run this audit before starting 3.4. Slice 3 stays `in_progress`; no tag was created or moved.
+
+---
+
+# Slice 3 remediation 3.3s (RC-1) — 2026-11-23
+
+## STEP 1 PLAN (10 lines; cap about 150 code+test lines)
+1. `desktop/Salon.Sync/PullWorker.cs`: replace `OutboxTables.Replicated` HashSet iteration with one explicit ordered list containing exactly the 29 D4 tables.
+2. Derive that list from `SalonDbContext.ConfigureForeignKeys`: every principal precedes every dependent, specifically `purchases` before `payable_payments`; preserve all cursor-column behavior.
+3. `desktop/Salon.Tests/PullWorkerTests.cs`: tests-first model-derived graph audit checks exact membership, no duplicates, no cycles, and every FK child after all parents.
+4. Tests-first real-harness extension seeds a supplier purchase and its payable payment, then proves an empty SQLCipher PC converges over three actual PostgREST pulls.
+5. Run both new regressions against the old incidental order and paste the RC-1 RED output before changing production code.
+6. ADR-004 decision 3 will state the enforced explicit-list rule and that the model contains no self-reference/cycle among the 29 tables; same-page deferred FK remains the rule if one is later introduced.
+7. RC-2 remains LOW and backlogged with R3R-8, now owned by slice 14 because permanent pending updates otherwise pin a cursor; newer rows still arrive.
+8. RC-3/RC-4 records correct the historical 3.3r count to 253 added / 62 removed = 315 and explicitly record the superseded whole-pull snapshot test removal.
+9. SYN-06/SYN-04 are the scoped REQ rows; D4 and ADR-004 govern; no SQL identifiers, K-gap mitigation, dependency, TFM or SQL file changes.
+10. VERIFY/CRITIQUE/REFINE: required order-swap mutation, full suite/build/secret/hash/trace once, independent focused review, graphify update, evidence and truthful defect counts; no 3.4 work or tag.
+
+## STEP 2 GENERATE + STEP 3 VERIFY
+
+- Tests-first RED: the model-derived order audit failed `payable_payments must pull after purchases`; the real PostgREST empty-PC purchase/payable fixture failed with `Dependency`. Output is in TEST_EVIDENCE before the production edit.
+- `PullWorker.PullOrder` is now the explicit 29-table topological list and `CursorColumns` is built from it, not from `OutboxTables.Replicated` HashSet enumeration. The extended harness performs three complete pulls and verifies both rows with typed Guid predicates.
+- Focused regressions: **2/2 green**. Full suite: **220/220**, build **0 warnings / 0 errors**, secret scan **clean (430 files)**, all SQL/master hashes **OK**, trace **35 AUTO / 96 later-slice uncovered** (expected exit 1). Real output is in TEST_EVIDENCE.
+- Required mutation: swapping purchases and payable payments made the order audit RED with the original inversion; the list was restored before the full suite. Code + tests = **46 added / 3 removed = 49 changed lines**, inside the ~150 cap.
+
+## STEP 4 CRITIQUE (fresh-context independent subagent, read-only)
+
+**No CRITICAL, HIGH, MEDIUM or LOW findings.** The reviewer inspected the uncommitted diff without rerunning gates or modifying files. Its seven adversarial checks passed: missing/extra/duplicate tables, every EF parent/child position, Kahn-style cycle/self-FK exhaustion, unchanged cursor semantics and actual iterated sequence, real three-pull fixture and cleanup, mutation restoration, and scope/line-cap/tag exclusions. It independently confirmed purchases at one-based position 24 and payable payments at 25, and that `CursorColumns.Keys` is the production sequence under audit.
+
+## STEP 5 REFINE / RC DISPOSITIONS
+
+| ID | Disposition | Closing evidence |
+|----|-------------|------------------|
+| RC-1 HIGH | **CLOSED**: explicit parent-first `PullOrder`; purchases precede payable payments; no incidental HashSet iteration remains. | `SYN06_PullOrder_MatchesEveryModelledForeignKey`, extended `SYN06_SYN08_RealPostgREST_EmptyPcRebuildAndMirrorParity`, RED-before-fix and swap-mutation output, full 220/220. |
+| RC-2 LOW | **OPEN / BACKLOG with R3R-8, owner slice 14.** Permanent pending update rows can pin a cursor, causing re-fetch cost; newer rows are still delivered, so there is no data loss. A targeted protected-key/cursor redesign belongs with update delivery and hardening rather than this 49-line ordering remediation. | Independent re-check probe D; REQUIREMENTS SYN-05/SYN-06 and PROGRESS defect ledger carry the owner and reason. |
+| RC-3 NOTE | **CLOSED**: historical 3.3r count corrected wherever claimed to 253 added / 62 removed = 315. | CRITIC_LOG 3.3r STEP 6 and the independent RC-3 mechanical numstat. |
+| RC-4 NOTE | **CLOSED / RECORDED**: `SYN06_ProtectionSnapshot_IsAtomicWithPull` was removed in 3.3r because it pinned the superseded whole-pull transaction that R3R-2 proved blocked checkout. It was not skipped to make a build pass; per-page checkout, earlier-page persistence and schema-drift rollback tests enforce the replacement design. | Existing `SYN06_PageTransactions_AllowCheckoutBetweenPages`, `SYN06_SameTable_SecondPageFailure_PreservesFirstPage`, `SYN06_SchemaDrift_IsClassifiedWithoutPartialPage`; no `Skip` introduced. |
+
+Applicable section-3.2 checklist: **Spec fidelity YES** (SYN-04/SYN-06 AUTO; D4 explicit parent-first pull and ADR-004; no out-of-scope work or invented identifier; SQL hashes unchanged). **Sync/offline YES for this scoped defect** (real empty-PC rebuild converges over three pulls; per-page/no-network behavior retained; broader kill/two-PC/remap scenarios remain explicitly unverified). **Security N/A for product change; gate YES** (scan clean, no credential or permission change). **Money/permissions/licensing/attendance/admin/UI N/A** (no such logic or action changed). **Quality YES** (220/220, build 0/0, required mutation detected/restored, no dependency/TFM change, 49-line cap). Slice exit is not claimed: 3.4+ work remains and no tag was created.

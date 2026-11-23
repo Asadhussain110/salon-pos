@@ -2195,3 +2195,91 @@ dotnet build .\desktop\Salon.slnx --no-restore
 
 Not verified by this remediation: real GoTrue, a different-model closure review (NEXT ACTION), ID remap, PATCH/update delivery, drift/status, multi-point process kills/two-PC scenarios and UI. ADR-001 mock-JWT/PostgREST limitations remain unchanged.
 
+## Slice 3 remediation 3.3s — STEP 0 baseline gate
+
+PowerShell 5.1; only local Postgres/PostgREST used.
+```
+& tools\harness\setup_harness.ps1
+> central schema already loaded - skipping 01
+> salon schema already loaded - skipping 02 and seed
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+
+dotnet test desktop\Salon.slnx --no-restore
+> Passed!  - Failed:     0, Passed:   219, Skipped:     0, Total:   219, Duration: 36 s - Salon.Tests.dll (net10.0)
+```
+Baseline is green at **219/219**. `git status --short` showed only pre-existing uncommitted `opencode.json`; it remains excluded from every commit.
+
+## Slice 3 remediation 3.3s — STEP 2 tests-first RED (RC-1 reproduced)
+
+Both committed regressions were run against the old `HashSet`-derived order before any production fix:
+```
+dotnet test desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~SYN06_PullOrder_MatchesEveryModelledForeignKey|FullyQualifiedName~SYN06_SYN08_RealPostgREST_EmptyPcRebuildAndMirrorParity"
+> [FAIL] SYN-04/SYN-06: pull order is an acyclic parent-first ordering of the complete EF D4 graph
+> payable_payments must pull after purchases
+> [FAIL] SYN-06/SYN-08: real PostgREST rebuilds an empty PC and mirrors match server dues/till
+> Assert.Null() Failure: Value of type 'Nullable<SyncFailureKind>' has a value
+> Expected: null
+> Actual:   Dependency
+> Failed!  - Failed:     2, Passed:     0, Skipped:     0, Total:     2, Duration: 3 s - Salon.Tests.dll (net10.0)
+```
+The model audit reproduces the exact inversion, and the real PostgREST empty-PC fixture containing one purchase plus its payable payment reproduces the stuck dependency pull.
+
+## Slice 3 remediation 3.3s — focused GREEN and required mutation
+
+After replacing only the dictionary's source with explicit `PullOrder`, both regressions passed. The initial post-fix harness run also exposed a test-only Guid literal comparison (`Expected 1 / Actual 0`); assertions were corrected to typed EF Guid predicates without changing production code or weakening the expected counts.
+```
+dotnet test desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~SYN06_PullOrder_MatchesEveryModelledForeignKey|FullyQualifiedName~SYN06_SYN08_RealPostgREST_EmptyPcRebuildAndMirrorParity"
+> Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 3 s - Salon.Tests.dll (net10.0)
+```
+Required mutation: swapped `purchases` and `payable_payments` in `PullOrder`, ran the model audit, then restored the exact order.
+```
+dotnet test desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~SYN06_PullOrder_MatchesEveryModelledForeignKey"
+> [FAIL] SYN-04/SYN-06: pull order is an acyclic parent-first ordering of the complete EF D4 graph
+> payable_payments must pull after purchases
+> Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 910 ms - Salon.Tests.dll (net10.0)
+```
+The mutation was restored before the authoritative full suite below.
+
+## Slice 3 remediation 3.3s — authoritative final gates
+
+```
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed:     0, Passed:   220, Skipped:     0, Total:   220, Duration: 37 s - Salon.Tests.dll (net10.0)
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded.
+>     0 Warning(s)
+>     0 Error(s)
+> Time Elapsed 00:00:04.87
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (430 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+> Found 131 requirement IDs
+> SYN-04: AUTO test in desktop\Salon.Tests\OutboxPushWorkerHarnessTests.cs
+> SYN-06: AUTO test in desktop\Salon.Tests\EntityRoundTripTests.cs
+> FAIL: 96 requirement(s) not covered by any test
+> trace.py exit=1 (expected 1 before final project gate; 35 AUTO / 96 later-slice uncovered)
+```
+Actual non-fixture code + tests: **46 added / 3 removed = 49 changed lines**, within the ~150 cap. No 3.4 work, SQL/TFM/dependency change or tag was made. `opencode.json` remains excluded.
+
+Graphify rebuild after the gates:
+```
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
+> AST extraction: 12/12 uncached files (100%)
+> warning: pre-existing mobile/linux/runner/my_application.h syntax error; no symbols extracted
+> Rebuilt: 1841 nodes, 4394 edges, 104 communities
+> graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+```
+

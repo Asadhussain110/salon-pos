@@ -13,7 +13,16 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
 {
     private static readonly HashSet<string> Updated = ["branches", "staff", "staff_private", "devices", "app_state", "salon_settings", "staff_schedule", "customers", "service_categories", "services", "packages", "products", "till_sessions"];
     private static readonly HashSet<string> Synced = ["bill_items", "bill_payments", "till_entries", "expenses", "receivable_payments", "receivable_writeoffs", "payable_payments", "purchases", "purchase_items", "stock_movements", "attendance_logs", "staff_advances"];
-    public static IReadOnlyDictionary<string, IReadOnlyList<string>> CursorColumns { get; } = OutboxTables.Replicated.ToDictionary(table => table,
+    /// <summary>ADR-004: explicit topological order derived from SalonDbContext's declared D4 foreign keys.</summary>
+    public static IReadOnlyList<string> PullOrder { get; } =
+    [
+        "branches", "staff", "staff_branches", "devices", "app_state", "salon_settings", "customers",
+        "service_categories", "services", "packages", "package_items", "products", "bills", "bill_items",
+        "bill_payments", "till_sessions", "till_entries", "expenses", "staff_private", "staff_schedule",
+        "staff_leaves", "receivable_payments", "receivable_writeoffs", "purchases", "payable_payments",
+        "purchase_items", "stock_movements", "attendance_logs", "staff_advances",
+    ];
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> CursorColumns { get; } = PullOrder.ToDictionary(table => table,
         table => (IReadOnlyList<string>)(table == "bills" ? ["synced_at", "voided_at"] : Updated.Contains(table) ? ["updated_at"] : Synced.Contains(table) ? ["synced_at"] : table == "staff_leaves" ? ["created_at"] : []));
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
     private readonly Random _random = random ?? Random.Shared;

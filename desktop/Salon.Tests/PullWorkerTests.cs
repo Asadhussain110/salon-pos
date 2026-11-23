@@ -183,6 +183,29 @@ public sealed class PullWorkerTests : IDisposable
         Assert.Equal(SyncFailureKind.Network, worker.FailureKind); Assert.NotNull(worker.NextAttemptAt);
     }
 
+    [Fact(DisplayName = "SYN-04/SYN-06: pull order is an acyclic parent-first ordering of the complete EF D4 graph")]
+    public void SYN06_PullOrder_MatchesEveryModelledForeignKey()
+    {
+        using var db = _host.OpenInitialized("pull-order");
+        using var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
+        var entities = context.Model.GetEntityTypes().Where(entity => OutboxTables.Replicated.Contains(entity.GetTableName()!)).ToArray();
+        var order = PullWorker.CursorColumns.Keys.ToArray();
+        Assert.Equal(29, order.Length); Assert.Equal(order.Length, order.Distinct().Count());
+        Assert.Equal(entities.Select(entity => entity.GetTableName()).Order(), order.Order());
+        var remaining = entities.Select(entity => entity.GetTableName()!).ToHashSet();
+        while (remaining.Count > 0)
+        {
+            var ready = entities.Where(entity => remaining.Contains(entity.GetTableName()!) &&
+                entity.GetForeignKeys().All(fk => !remaining.Contains(fk.PrincipalEntityType.GetTableName()!))).Select(entity => entity.GetTableName()!).ToArray();
+            Assert.NotEmpty(ready); // No self-reference or multi-table cycle can satisfy parent-first pages.
+            remaining.ExceptWith(ready);
+        }
+        var positions = order.Select((table, index) => (table, index)).ToDictionary(row => row.table, row => row.index);
+        foreach (var entity in entities) foreach (var fk in entity.GetForeignKeys())
+            Assert.True(positions[fk.PrincipalEntityType.GetTableName()!] < positions[entity.GetTableName()!],
+                $"{entity.GetTableName()} must pull after {fk.PrincipalEntityType.GetTableName()}");
+    }
+
     [Fact(DisplayName = "SYN-06: exact D4 table guard includes bill voids and uses sync-down session")]
     public async Task SYN06_TableGuard_BillVoidCursor_HighestRoleSession()
     {

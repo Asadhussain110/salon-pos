@@ -18,17 +18,22 @@ public sealed class PullWorkerHarnessTests : IDisposable
     {
         var owner = await OwnerAsync(); var bill = UuidV7.NewGuid(); var item = UuidV7.NewGuid();
         var cash = UuidV7.NewGuid(); var credit = UuidV7.NewGuid(); var till = UuidV7.NewGuid(); var customer = await ScalarGuid("select id from public.customers where phone='03211234567';");
+        var supplier = UuidV7.NewGuid(); var purchase = UuidV7.NewGuid(); var payable = UuidV7.NewGuid();
         try
         {
             await Execute("""
                 insert into public.service_categories(name,sort_order,is_active,updated_at) select 'P33-'||g,g,true,'2026-11-22T00:00:00+00:00' from generate_series(1,1000) g;
                 insert into public.staff_schedule(staff_id,weekday,updated_at) values(@actor,0,'2026-11-22T00:00:00+00:00'),(@actor,1,'2026-11-22T00:00:00+00:00');
+                insert into public.suppliers(id,name) values(@supplier,'P33 pull supplier');
+                insert into public.purchases(id,branch_id,device_id,supplier_id,total_amount,created_by) values(@purchase,@branch,@device,@supplier,100,@actor);
+                insert into public.payable_payments(id,purchase_id,branch_id,device_id,amount,method,created_by) values(@payable,@purchase,@branch,@device,40,'bank_transfer',@actor);
                 insert into public.till_sessions(id,branch_id,device_id,opened_at,opened_by,opening_cash) values(@till,@branch,@device,now()-interval '1 hour',@actor,500);
                 insert into public.bills(id,bill_no,branch_id,device_id,customer_id,subtotal,total,created_by) values(@bill,@number,@branch,@device,@customer,200,200,@actor);
                 insert into public.bill_items(id,bill_id,branch_id,device_id,item_type,description,quantity,unit_price,line_total,created_by) values(@item,@bill,@branch,@device,'custom','Pull fixture',1,200,200,@actor);
                 insert into public.bill_payments(id,bill_id,branch_id,device_id,method,amount,created_by) values(@cash,@bill,@branch,@device,'cash',150,@actor),(@credit,@bill,@branch,@device,'credit',50,@actor);
                 """, ("till", till), ("bill", bill), ("item", item), ("cash", cash), ("credit", credit), ("customer", customer),
-                ("number", "P33-" + Guid.NewGuid().ToString("N")), ("branch", owner.BranchId), ("device", owner.DeviceId), ("actor", owner.StaffId));
+                ("number", "P33-" + Guid.NewGuid().ToString("N")), ("branch", owner.BranchId), ("device", owner.DeviceId), ("actor", owner.StaffId),
+                ("supplier", supplier), ("purchase", purchase), ("payable", payable));
             using var db = _host.OpenInitialized("real-rebuild"); using var http = new HttpClient();
             var sessions = (FakeActorSessions)new FakeActorSessions().Add(owner.StaffId, owner.Token).UseSyncDown(owner.StaffId);
             var rest = new SalonRestClient(RestUri, http);
@@ -60,15 +65,21 @@ public sealed class PullWorkerHarnessTests : IDisposable
             using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>())) Assert.Equal("void", context.Bills.Single(row => row.Id == bill).Status);
             var voidRow = Assert.Single(await rest.PullPageAsync(new PullPageRequest("bills", "voided_at", null, null, null, ["id"], 1), session, default));
             using var voidJson = JsonDocument.Parse(voidRow); Assert.Equal(bill, voidJson.RootElement.GetProperty("id").GetGuid());
+            await worker.PullAsync(); Assert.Null(worker.FailureKind); // Third complete pull: nothing is stuck.
+            using var final = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
+            Assert.Equal(1, final.Purchases.Count(row => row.Id == purchase));
+            Assert.Equal(1, final.PayablePayments.Count(row => row.Id == payable));
         }
         finally
         {
             await Execute("""
                 delete from public.journal_lines where entry_id in (select id from public.journal_entries where bill_id=@bill);
                 delete from public.journal_entries where bill_id=@bill; delete from public.bill_payments where bill_id=@bill;
+                delete from public.journal_entries where source_type='payable_payment' and source_id=@payable;
+                delete from public.payable_payments where id=@payable; delete from public.purchases where id=@purchase; delete from public.suppliers where id=@supplier;
                 delete from public.bill_items where bill_id=@bill; delete from public.bills where id=@bill; delete from public.till_sessions where id=@till;
                 delete from public.staff_schedule where staff_id=@actor; delete from public.service_categories where name like 'P33-%';
-                """, ("bill", bill), ("till", till), ("actor", owner.StaffId));
+                """, ("bill", bill), ("till", till), ("actor", owner.StaffId), ("supplier", supplier), ("purchase", purchase), ("payable", payable));
         }
     }
 
