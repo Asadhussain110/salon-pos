@@ -32,6 +32,7 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
     private int _pages;
 
     public List<PullOverwrite> OverwriteLog { get; } = [];
+    internal Action<string>? Fault { get; init; }
     public SyncFailureKind? FailureKind { get; private set; }
     public DateTimeOffset? NextAttemptAt { get; private set; }
     public bool LicensePaused { get; private set; }
@@ -80,12 +81,18 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
                         foreach (var json in rows)
                         {
                             if (Apply(entity, json, pull.Transaction, protectedRows, out var skipped)) pageApplied++;
+                            Fault?.Invoke("row");
                             holdCursor |= skipped;
                         }
-                        if (cursor is not null && rows.Count > 0 && !holdCursor) SaveCursor(table, cursor, rows[^1], entity, pull.Transaction);
+                        if (cursor is not null && rows.Count > 0 && !holdCursor)
+                        {
+                            Fault?.Invoke("cursor");
+                            SaveCursor(table, cursor, rows[^1], entity, pull.Transaction);
+                        }
                         pull.Commit();
                         _applied += pageApplied;
                         _pages++;
+                        Fault?.Invoke("page");
                         if (rows.Count < 1000) break;
                         afterCursor = cursor is null ? null : Cursor(rows[^1], cursor);
                         afterKey = Key(rows[^1], entity);

@@ -1262,3 +1262,46 @@ Reviewed the 3.5 diff as another author's work against D2/D4/SYN-02/04/05/07/10 
 
 R3R-8 is **CLOSED** (update rows push as PATCH on id; no silent pending updates; SYN05-UPDATE-DEPENDS-ON records the 404/depends_on contract). RC-2 remains LOW/backlog slice 14 (reduced trigger). Drift (SYN-07 measurement + D2 feeding) and `device_sync_status` (counts-only upsert) are implemented and proven rather than handed off to 3.5b — the cap overage is recorded as SC-2. Slice 3 stays `in_progress`: 3.6 fault injection + independent end-of-slice review + exit gate remain; the still-mandatory slice-3 exit review must cover the 3.4 diff (`db3751c`, review never returned) together with this iteration's. No tag was created or moved.
 
+---
+
+# Slice 3, Iteration 6 (3.6) — fault-injection suite A
+
+## STEP 0 blocking gate (2026-11-24)
+
+PowerShell 5.1; HEAD `7dc7cae`; only pre-existing `opencode.json` modified; no slice-3 tag exists or may be created/moved. Harness bootstrap succeeded (PostgREST 3000/3001 HTTP 200). Baseline full suite **247 passed, 0 failed, 0 skipped**, exactly as expected. Raw output is in TEST_EVIDENCE.md. Read D4, ADR-004, scenarios 2/3/5/12/13/15/16/18 and E2; scenario 18 remains a later-slice fingerprint concern, not a sync kill point.
+
+## STEP 1 PLAN (HIGH RISK; about 400 non-fixture code+test lines; owner's explicit split invoked)
+
+1. Deliver items **1, 3 and 8 first**. Network loss, two-PC either-order E2 expansion, integrated wrong clocks, license mid-queue and salon-DB outage are handed off as **3.6b**; the cap will not be overrun. Existing tests already cover slices of those behaviours but are not represented as this iteration's new scope.
+2. New `SyncFaultInjectionTests.cs`, real PostgREST collection: eight deterministic kill cases — before send, after send/before done, after a multi-row batch, between remap steps, business-write/outbox atomicity, mid-pull-page, between pull pages, and between page apply/cursor save. Each disposes and reopens the SAME SQLCipher file before draining.
+3. Add only a narrow internal pull fault callback at row apply, pre-cursor and post-page-commit boundaries. An unclassified test-only exception escapes like process death; `using` disposal rolls back an uncommitted page. No production recovery behaviour is bypassed.
+4. Reuse `ConflictIdRemapper`'s existing fault callback for the remap case and an invalid second outbox row for the business/outbox rollback case. No test-only endpoint, schema, dependency, SQL or TFM change.
+5. Duplicate-send test sends the same real bill/items/payment POST payloads twice, then drains after restart; assert one effect and unchanged trigger-derived journal counts.
+6. Build ONE `AssertSyncInvariants` helper and call it at the end of every new scenario: exact server bill/item/payment and journal entry/line counts, no bill/customer orphans, global `rpt_trial_balance` debit=credit, bill cash-account movement=expected cash, local `foreign_key_check` clean, local/server bill+children mirrors equal, local outbox drained.
+7. Deterministic seeds are InlineData; any exception is wrapped with `point` + `seed`, so failure output is reproducible. Seeded values generate unique bill numbers/phones; no random sleeps or wall-clock timing assertions.
+8. Tests are tagged SYN-01/02/03/04/06/09 as applicable. D4 and ADR-004 govern; K1/K2/K5 remain UI duties and K3 uses the real owner actor JWT. Contract rows: outbox, pull_cursors, bills/items/payments, customers, journal_entries/journal_lines, `rpt_trial_balance`.
+9. VERIFY focused tests first, fix any product bug with a failing test (never weaken the oracle), then mutation-check removal of the idempotency `Prefer` header or dependency ordering and require multiple scenarios to fail before restoring.
+10. Final single full suite/build/secret/hash/trace gates, evidence, self/fresh-context critique subject to availability, graphify, commit `slice-3 iter-6: ...` BEFORE final ledger edits; update REQUIREMENTS/PROGRESS with exact line count and NEXT ACTION **3.6b**, not the end-of-slice review until the handed-off scope is complete.
+
+## STEP 2 GENERATE + STEP 3 VERIFY
+
+- Tests-first RED compile proved the three pull boundaries absent. Production adds only an internal init-only callback at post-row-apply, pre-cursor-save and post-page-commit; an escaping `ProcessKillException` models abrupt termination and disposal/reopen exercises the real transaction/startup recovery. No classifier, cursor, push or remap behaviour changed.
+- Nine real-PostgREST cases green: five push-side points (before send, after send/before done, after a two-item batch, between remap steps, business/outbox rollback) and three pull-side points (mid-page, between committed pages, page-applied/before-cursor). Every scenario reopens the SAME SQLCipher file and drains. Duplicate sends POST the exact customer/bill/two items/payment payloads twice before restart/drain.
+- One shared oracle checks exact server rows and trigger journal counts, bill cash movement, global trial-balance equality, server/local orphans, local/server mirrors and done outbox rows. Seeds 3601..3608/3610 are printed in every failure wrapper.
+- Mutation removed the real idempotency header: **3/9 failed** (after-send, mid-batch, duplicate sends) and 6 passed; exact header restored. Final **256/256**, build 0/0, scan clean 440 files, hashes OK, trace 36 AUTO/95 later-slice uncovered. Graphify 2030 nodes/5121 edges/109 communities.
+- Actual code+tests: **233 changed lines** (224 new test lines + 8 additions/1 deletion in PullWorker), inside cap even before fixture exclusion. No product bug exposed. Full raw output and the simulated-vs-real-OS-process boundary are recorded in TEST_EVIDENCE.
+
+## STEP 4 CRITIQUE (explicit self-critique fallback) + STEP 5 REFINE
+
+The exploration subagent failed with `service temporarily unavailable`; the fresh-context critique subagent was dispatched and asked to return early but had not returned by completion of verification. Per MASTER_PROMPT 2.4, this is an explicit role-switch self-critique, not a claim of independent review. The DeepSeek end-of-slice review remains mandatory after 3.6b.
+
+| ID | Severity | Evidence-backed finding | Disposition |
+|----|----------|-------------------------|-------------|
+| FI-1 | LOW (test fidelity) | `ProcessKillException` + disposal/reopen proves transaction/startup recovery at exact boundaries, but is not termination of an external OS process. | ACCEPTED boundary, explicit in TEST_EVIDENCE and NOT VERIFIED; do not claim real OS-kill coverage. Real process supervision can be added in slice-14 hardening without changing product code. |
+| FI-2 | MEDIUM (missing oracle) | Initial after-send/mid-batch tests could pass final invariants without pinning the required pre-restart inflight state; pull cases did not distinguish rolled-back vs committed cursor state. | FIXED: push faults now assert inflight before reopen; pull mid-page/pre-cursor assert zero cursors, between-pages asserts one committed cursor. Focused 9/9 and full 256/256 green. |
+| FI-3 | LOW (weak exception oracle) | Business/outbox fault used `ThrowsAny<Exception>`, which could pass for an unrelated defect. | FIXED: exact `DbUpdateException` → `SqliteException` error 19 and empty business/outbox rows before reseeding. |
+| FI-4 | LOW (numeric oracle) | Shared cash assertion converted numeric to Int64, unsuitable for future fractional-rupee fixtures, and only global balance was checked. | FIXED: decimal scalar for cash, exact expected cash plus per-bill debit−credit=0; existing global `rpt_trial_balance` check retained. |
+| FI-5 | LOW (review evidence) | No independent 3.6a critique returned; self-critique is not independent proof. | RECORDED: no false independent claim. NEXT ACTION after 3.6b remains the owner-requested DeepSeek review covering 3.4, 3.5, 3.6a/b and the 4.1 gate. |
+
+Checklist: spec YES for tagged SYN-01/02/03/04/06/09 and D4/ADR-004; no 1.9 feature or new SQL identifier/dependency. Money YES for this fixture: exact item/payment/journal counts, decimal cash, per-bill and global trial balance, no deletes in product. Sync YES for the eight injected boundaries, same-file restart, dependency drain and duplicate idempotency; network/two-PC-order/license/outage are explicitly 3.6b, not claimed. Security YES: owner-only test JWT, no sensitive rendering or new secrets; scan clean. Quality YES after REFINE: focused 9/9, full 256/256, build 0/0, mutation 3 failures/restored, scan/hash/trace run and evidence pasted. No CRITICAL/HIGH/MEDIUM finding remains open; FI-1/FI-5 are LOW records.
+

@@ -2505,4 +2505,127 @@ Graphify rebuild:
 
 NOT verified here: multi-point process kills / network loss / two offline PCs / wrong clocks (3.6 fault-injection suite), real GoTrue, UI banners for drift/ack, heartbeat scheduling of the status report (slice 4/5), and the 3.4 independent review (never returned; covered by the mandatory slice-3 exit review).
 
+## Slice 3, iteration 3.6 - STEP 0 blocking gate (2026-11-24)
+
+```
+& .\tools\harness\setup_harness.ps1
+> central schema already loaded - skipping 01
+> salon schema already loaded - skipping 02 and seed
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed:     0, Passed:   247, Skipped:     0, Total:   247, Duration: 37 s - Salon.Tests.dll (net10.0)
+```
+
+Baseline is green at the expected **247/247**. HEAD `7dc7cae`; only pre-existing `opencode.json` is modified. The explicit 3.6 cap split is invoked: this iteration delivers kill points, duplicate sends and the shared invariant helper (items 1/3/8, deterministic seeds from item 9); remaining scenarios are 3.6b.
+
+## Slice 3, iteration 3.6 - focused VERIFY and mutation
+
+Tests were written first. The initial RED compile reported the missing internal `PullWorker.Fault` seam (plus one test-local variable-name compile error, corrected without changing an assertion). After the three fault-boundary callbacks were added:
+
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~SyncFaultInjectionTests"
+> Passed!  - Failed:     0, Passed:     9, Skipped:     0, Total:     9, Duration: 13 s - Salon.Tests.dll (net10.0)
+```
+
+The nine cases are eight kill points plus duplicate sends. Every case reopens the same SQLCipher file, drains push/pull, and calls the same `AssertSyncInvariants` oracle (server row and journal counts, cash movement, global trial balance, orphan/FK checks, local/server mirror counts and totals, drained outbox). Failure wrappers print `point` and `seed`.
+
+MUTATION: the real `Prefer: resolution=ignore-duplicates,return=minimal` header was removed from `SalonRestClient.PushInsertsAsync`. Exactly three scenarios failed; their real output included:
+
+```
+SYN-... kill points(point: "mid-batch", seed: 3603) [FAIL]
+  Reproduce with point=mid-batch, seed=3603.
+  Assert.Equal() Failure: Expected: 3 Actual: 1
+
+SYN-... kill points(point: "after-send", seed: 3602) [FAIL]
+  Reproduce with point=after-send, seed=3602.
+  Assert.Equal() Failure: Expected: 4 Actual: 0
+
+SYN-02/SYN-03: duplicate bill, items and payment sends have one effect after restart [FAIL]
+  Reproduce with point=duplicate, seed=3610.
+  SalonRestException: Push to customers failed with HTTP 409 (Conflict):
+  duplicate key value violates unique constraint "customers_pkey"
+
+Failed!  - Failed:     3, Passed:     6, Skipped:     0, Total:     9
+```
+
+The exact header was restored. No test or assertion was changed to accommodate the mutation.
+
+## Slice 3, iteration 3.6 - final STEP 3 gates
+
+Run after restoring the mutation:
+
+```
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed:     0, Passed:   256, Skipped:     0, Total:   256, Duration: 43 s - Salon.Tests.dll (net10.0)
+> (247 baseline + 9 new)
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded.
+> 0 Warning(s)
+> 0 Error(s)
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (440 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+> Found 131 requirement IDs
+> SYN-01..SYN-10: AUTO
+> FAIL: 95 requirement(s) not covered by any test
+> TRACE_EXIT=1 (expected before the final project gate; 36 AUTO / 95 later-slice uncovered)
+```
+
+Graphify rebuild:
+
+```
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
+> AST extraction: 10/10 uncached files (100%)
+> warning: 1 pre-existing generated file had syntax errors: mobile/linux/runner/my_application.h
+> [graphify watch] Rebuilt: 2030 nodes, 5121 edges, 109 communities
+> [graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+```
+
+Actual code+test count: `SyncFaultInjectionTests.cs` 209 lines + `PullWorker.cs` 8 additions/1 deletion = **218 changed lines**, inside the ~400 cap before excluding fixtures. No production bug was exposed; no product recovery/classification logic changed. Not verified in 3.6a: deterministic network-drop/reconnect, both two-PC sync orders, integrated ±2h clocks, license lock/unlock mid-queue and salon-DB outage/recovery (explicit 3.6b handoff); real OS-process termination is represented by an escaping process-death exception plus disposing/reopening the same SQLCipher file, not by killing an external test process.
+
+### Post-CRITIQUE REFINE gates
+
+Self-critique FI-2/FI-3/FI-4 strengthened intermediate inflight/cursor assertions, the exact SQLite constraint exception, and decimal/per-bill ledger oracles. Focused tests returned 9/9; required full gates were re-run:
+
+```
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed:     0, Passed:   256, Skipped:     0, Total:   256, Duration: 57 s - Salon.Tests.dll (net10.0)
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded.
+> 0 Warning(s)
+> 0 Error(s)
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (440 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+trace.py
+> Found 131 requirement IDs; SYN-01..SYN-10 AUTO
+> FAIL: 95 requirement(s) not covered; TRACE_EXIT=1 (expected)
+```
+
+Final line count after REFINE: 224 new test lines + 8 additions/1 deletion = **233 changed lines**. Final graphify rebuild: **2033 nodes, 5126 edges, 116 communities**; the same pre-existing generated mobile C++ header syntax warning was emitted. No SQL/master-prompt/global.json/Directory.Build.props file changed and no tag was created or moved.
+
 
