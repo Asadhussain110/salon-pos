@@ -32,13 +32,13 @@ public sealed class OutboxPushWorker
 
     public async Task<int> PushPendingAsync(CancellationToken cancellationToken = default)
     {
-        var sent = 0;
+        var sent = 0; var refreshedSessions = new Dictionary<Guid, ActorSession>();
         while (!LicensePaused)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var batch = await NextBatchAsync(cancellationToken);
             if (batch.Count == 0) return sent;
-            if (batch.Count == 1) { sent += await PushOneAsync(batch[0], cancellationToken); continue; }
+            if (batch.Count == 1) { sent += await PushOneAsync(batch[0], cancellationToken, refreshedSessions); continue; }
             MarkInflight(batch);
             try
             {
@@ -53,14 +53,14 @@ public sealed class OutboxPushWorker
                 foreach (var row in batch)
                 {
                     if (LicensePaused) break;
-                    if (!_pausedActors.Contains(row.Row.ActorStaffId)) sent += await PushOneAsync(row, cancellationToken);
+                    if (!_pausedActors.Contains(row.Row.ActorStaffId)) sent += await PushOneAsync(row, cancellationToken, refreshedSessions);
                 }
             }
         }
         return sent;
     }
 
-    private async Task<int> PushOneAsync(PushCandidate row, CancellationToken cancellationToken)
+    private async Task<int> PushOneAsync(PushCandidate row, CancellationToken cancellationToken, Dictionary<Guid, ActorSession> refreshedSessions)
     {
         MarkInflight([row]);
         try
@@ -68,8 +68,12 @@ public sealed class OutboxPushWorker
             try { await SendAsync(row, [row], cancellationToken); }
             catch (SalonRestException error) when (IsAuth(error) && !error.LicenseLocked)
             {
-                var refreshed = await _sessions.RefreshSessionAsync(row.Row.ActorStaffId, cancellationToken);
-                if (refreshed is null) throw;
+                if (!refreshedSessions.TryGetValue(row.Row.ActorStaffId, out var refreshed))
+                {
+                    refreshed = await _sessions.RefreshSessionAsync(row.Row.ActorStaffId, cancellationToken);
+                    if (refreshed is null) throw;
+                    refreshedSessions[row.Row.ActorStaffId] = refreshed;
+                }
                 row.Session = refreshed;
                 await SendAsync(row, [row], cancellationToken);
             }
@@ -111,10 +115,16 @@ public sealed class OutboxPushWorker
     private async Task<IReadOnlyList<PushCandidate>> NextBatchAsync(CancellationToken cancellationToken)
     {
         using var context = new SalonDbContext(_database.CreateContextOptions<SalonDbContext>());
-        var rows = await context.Outbox.AsNoTracking().OrderBy(row => row.Seq).ToListAsync(cancellationToken);
-        var statusById = rows.ToDictionary(row => row.Id, row => row.Status);
-        var sessions = new Dictionary<Guid, ActorSession?>();
         var now = _time.GetUtcNow();
+        var rows = await context.Outbox.FromSqlInterpolated($"""
+            select * from outbox
+            where status='pending' and (next_attempt_at is null or next_attempt_at <= {now})
+            """).AsNoTracking().OrderBy(row => row.Seq).ToListAsync(cancellationToken);
+        var statusById = rows.ToDictionary(row => row.Id, row => row.Status);
+        var dependencyIds = rows.Where(row => row.DependsOn != null).Select(row => row.DependsOn!.Value).ToArray();
+        foreach (var row in await context.Outbox.AsNoTracking().Where(row => dependencyIds.Contains(row.Id))
+                     .Select(row => new { row.Id, row.Status }).ToListAsync(cancellationToken)) statusById[row.Id] = row.Status;
+        var sessions = new Dictionary<Guid, ActorSession?>();
         var batch = new List<PushCandidate>();
 
         foreach (var row in rows)
@@ -144,7 +154,10 @@ public sealed class OutboxPushWorker
                 continue;
             }
             var first = batch[0].Row;
-            if (row.Table != first.Table || row.ActorStaffId != first.ActorStaffId) break;
+            // A row already isolated as a dependency failure must spend its remaining sends
+            // individually; re-batching would give it extra transmissions beyond the bound of three.
+            if (first.ErrorClass == "dependency" || row.ErrorClass == "dependency" ||
+                row.Table != first.Table || row.ActorStaffId != first.ActorStaffId) break;
             batch.Add(candidate);
             if (batch.Count == 50) break;
         }

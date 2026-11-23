@@ -103,10 +103,10 @@ public sealed class LocalDatabase : IDisposable
         new DbContextOptionsBuilder<TContext>().UseSqlite(_connection).Options;
 
     /// <summary>
-    /// ADR-004: pull-scope transaction. BEGIN IMMEDIATE plus PRAGMA defer_foreign_keys = ON, so
-    /// slice-3 per-table cursors may apply child rows before their parents inside one commit;
-    /// an unresolved orphan fails Commit and rolls the whole pull back. Mirrors opened while a
-    /// pull is active are enlisted automatically (CreateMirrorContext).
+    /// ADR-004: one-page pull transaction. BEGIN IMMEDIATE plus PRAGMA defer_foreign_keys = ON, so
+    /// child rows may precede parents inside one fetched page; an unresolved orphan fails Commit
+    /// and rolls that page/cursor back. HTTP fetches occur before this transaction is opened.
+    /// Mirrors opened during the short page apply are enlisted automatically (CreateMirrorContext).
     /// </summary>
     public LocalPullTransaction BeginPullTransaction()
     {

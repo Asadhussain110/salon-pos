@@ -17,16 +17,35 @@ public sealed class DeadLetterPermissionException(Guid actorStaffId)
 
 public static class DeadLetters
 {
-    /// <summary>Lists dead outbox rows with table, op, error class, redacted server message, attempts,
-    /// created time and actor; optional filters by table and error class. Money rows are included.</summary>
+    /// <summary>Lists dead rows and pending dependants visibly blocked by a dead parent, with table,
+    /// op, error class, redacted server message, attempts, created time and actor; optional filters
+    /// by table and error class. Money rows are included.</summary>
     public static IReadOnlyList<DeadLetterEntry> List(LocalDatabase database, string? table = null, string? errorClass = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
-        var rows = context.Outbox.AsNoTracking().Where(row => row.Status == "dead");
+        var blockedIds = new HashSet<Guid>();
+        using (var command = database.Connection.CreateCommand())
+        {
+            command.CommandText = """
+                with recursive blocked(id) as (
+                    select id from outbox where status='dead'
+                    union
+                    select child.id from outbox child left join outbox parent on parent.id=child.depends_on
+                    where child.status='pending' and child.depends_on is not null and parent.id is null
+                    union
+                    select child.id from outbox child join blocked parent on child.depends_on=parent.id
+                    where child.status='pending'
+                ) select id from blocked;
+                """;
+            using var reader = command.ExecuteReader();
+            while (reader.Read()) blockedIds.Add(Guid.Parse(reader.GetString(0)));
+        }
+        var rows = context.Outbox.AsNoTracking().Where(row => blockedIds.Contains(row.Id));
         if (table is not null) rows = rows.Where(row => row.Table == table);
-        if (errorClass is not null) rows = rows.Where(row => (row.ErrorClass ?? "unknown") == errorClass);
         var dead = rows.OrderBy(row => row.Seq).ToList();
+        if (errorClass is not null) dead = dead.Where(row =>
+            (row.Status == "dead" ? row.ErrorClass ?? "unknown" : "dependency") == errorClass).ToList();
         if (dead.Count == 0) return [];
 
         var actors = dead.Select(row => row.ActorStaffId).ToHashSet();
@@ -49,7 +68,9 @@ public static class DeadLetters
         {
             resolutions.TryGetValue(row.Seq, out var resolution);
             return new DeadLetterEntry(row.Seq, row.Id, row.Table, row.Op, row.RecordId,
-                row.ErrorClass ?? "unknown", SyncErrorText.Redact(row.ErrorMessage), row.Attempts, row.CreatedAt,
+                row.Status == "dead" ? row.ErrorClass ?? "unknown" : "dependency",
+                row.Status == "dead" ? SyncErrorText.Redact(row.ErrorMessage) : "Blocked by a dead or missing parent; retry or resolve the parent first.",
+                row.Attempts, row.CreatedAt,
                 row.ActorStaffId, names.TryGetValue(row.ActorStaffId, out var actor) ? actor : null,
                 resolution != default, resolution == default ? null : resolution.Note,
                 resolution == default ? null : names.TryGetValue(resolution.Actor, out var resolver) ? resolver : null,

@@ -2012,3 +2012,186 @@ powershell -ExecutionPolicy Bypass -File .\tools\check_sql_hashes.ps1
 - Final non-fixture code + tests: **508 added / 12 removed = 520 changed lines**; the 100-line real integration file is counted separately under the owner's fixture exclusion. The 120-line cap overage is explicit: mandatory independent CRITICAL/HIGH remediation followed the initial 421-line implementation.
 - No SQL/master-prompt/TFM/global.json/Directory.Build.props change, no dependency, no UI, no tag. `opencode.json` remains uncommitted.
 
+---
+
+## Slice 3 remediation 3.3r (2026-11-23) — STEP 0 baseline gate
+
+```
+& .\tools\harness\setup_harness.ps1
+> central schema already loaded - skipping 01
+> salon schema already loaded - skipping 02 and seed
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 208, Skipped: 0, Total: 208, Duration: 39 s - Salon.Tests.dll (net10.0)
+```
+
+The expected **208/208** baseline is green. Only the pre-existing `opencode.json` modification is present; it stays uncommitted. No tag will be created or moved.
+
+## Slice 3 remediation 3.3r — STEP 2 tests-first RED
+
+R3R-1/R3R-2 tests were added before either HIGH product fix. This is the real pre-fix run:
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~PullWorkerTests.SYN06_CompositeProtection_FullKey_CursorReFetchesProtectedRow|FullyQualifiedName~PullWorkerTests.SYN06_PageTransactions_AllowCheckoutBetweenPages|FullyQualifiedName~PullWorkerTests.SYN06_Adr004_OrphanPage_RollsBackRowsAndCursor"
+> Failed SYN-06: composite pending rows protect only their full key and never lose siblings
+>   Expected: [1, 5]  Actual: []
+> Failed SYN-01/SYN-06: checkout commits between HTTP pages and all page cursors persist
+>   System.InvalidOperationException : SqliteConnection does not support nested transactions.
+> Failed SYN-06: deferred FK commit rolls back an orphan page and its cursor
+>   Expected: 1  Actual: 0                         (earlier branches page/cursor was rolled back)
+> Failed!  - Failed: 3, Passed: 0, Skipped: 0, Total: 3, Duration: 2 s
+```
+
+The MEDIUM regression tests were also run before their fixes:
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~OutboxFailureTests.SYN05_Auth_BatchIsolationRefreshesOncePerActor|FullyQualifiedName~OutboxFailureTests.SYN05_DependencyBound_IsIndependentOfBatching|FullyQualifiedName~OutboxFailureTests.SYN05_Retryable4xx_AreNotImmediateDeadLetter|FullyQualifiedName~OutboxFailureTests.SYN05_BatchFailure_IsolatesValidationWithoutBlockingOthers"
+> batch auth isolation: Expected refresh count 1 / Actual 2
+> batched dependency rows: Expected attempts 3 / Actual 4 (both rows)
+> 408 + PGRST204 + 40001: Expected Network / Actual Validation (3 cases)
+> dead parent's dependant: no service_categories entry in DeadLetters.List
+> Failed!  - Failed: 6, Passed: 0, Skipped: 0, Total: 6, Duration: 2 s
+```
+
+## Slice 3 remediation 3.3r — STEP 3 focused GREEN and initial full suite
+
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~PullWorkerTests"
+> Passed!  - Failed: 0, Passed: 10, Skipped: 0, Total: 10, Duration: 5 s
+
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~OutboxFailureTests|FullyQualifiedName~PullWorkerTests|FullyQualifiedName~DeadLetterTests"
+> Passed!  - Failed: 0, Passed: 26, Skipped: 0, Total: 26, Duration: 6 s
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 215, Skipped: 0, Total: 215, Duration: 39 s
+```
+
+An intermediate EF SQLite translation failure for `DateTimeOffset <= now` was corrected by keeping the SQL predicate to `status='pending'` and retaining the existing due-time filter in code. Done/dead/inflight history is still never materialised; dependencies are fetched by id only.
+
+## Slice 3 remediation 3.3r — required HIGH mutation checks
+
+```
+# R3R-1: replace full-key selection with legacy RecordId/first-key protection
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~PullWorkerTests.SYN06_CompositeProtection_FullKey_CursorReFetchesProtectedRow"
+> Expected local protected arrival 9:00 AM / Actual overwritten 10:00 AM
+> Failed! - Failed: 1, Passed: 0, Total: 1
+# Mutation detected; exact full-key code restored.
+
+# R3R-2: move BeginPullTransaction above the HTTP fetch (network I/O inside transaction)
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~PullWorkerTests.SYN06_PageTransactions_AllowCheckoutBetweenPages"
+> Expected applied 1001 / Actual 0 (inter-page checkout cannot commit)
+> Failed! - Failed: 1, Passed: 0, Total: 1
+# Mutation detected; fetch-outside-transaction code restored.
+```
+
+## Slice 3 remediation 3.3r — final verification gates
+
+```
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 215, Skipped: 0, Total: 215, Duration: 26 s - Salon.Tests.dll (net10.0)
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded.
+>     0 Warning(s)
+>     0 Error(s)
+> Time Elapsed 00:00:05.30
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (430 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+> Found 131 requirement IDs
+> SYN-01/SYN-02/SYN-03/SYN-04/SYN-05/SYN-06/SYN-07/SYN-08/SYN-10: AUTO
+> SYN-09: UNCOVERED (3.4, not started)
+> FAIL: 96 requirement(s) not covered by any test
+> trace.py exit=1 (expected 1 before final project gate; 35 AUTO / 96 later-slice uncovered)
+```
+
+## Slice 3 remediation 3.3r — STEP 5 refinement evidence and final gates
+
+The independent critique's new regression assertions initially failed with real output: 9 dependency HTTP requests instead of 5, missing transitive/missing-parent entries, `Dependency` instead of `Protocol` for NOT NULL drift, `Protocol` instead of `Network` for a held write lock, and zero committed counts. After REFINE:
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~PullWorkerTests.SYN06_Adr004_OrphanPage_RollsBackRowsAndCursor|FullyQualifiedName~OutboxFailureTests.SYN05_DependencyBound_IsIndependentOfBatching|FullyQualifiedName~OutboxFailureTests.SYN05_BatchFailure_IsolatesValidationWithoutBlockingOthers|FullyQualifiedName~PullWorkerTests.SYN06_SameTable_SecondPageFailure_PreservesFirstPage|FullyQualifiedName~PullWorkerTests.SYN06_NonForeignKeyConstraint_IsProtocolFailure"
+> Passed!  - Failed: 0, Passed: 5, Skipped: 0, Total: 5, Duration: 1 s
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 218, Skipped: 0, Total: 218, Duration: 33 s - Salon.Tests.dll (net10.0)
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded.
+>     0 Warning(s)
+>     0 Error(s)
+> Time Elapsed 00:00:03.63
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (430 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+> Found 131 requirement IDs
+> SYN-01/SYN-02/SYN-03/SYN-04/SYN-05/SYN-06/SYN-07/SYN-08/SYN-10: AUTO
+> FAIL: 96 requirement(s) not covered by any test
+> trace.py exit=1 (expected 1 before final project gate; 35 AUTO / 96 later-slice uncovered)
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
+> AST extraction: 13/13 uncached files (100%)
+> warning: pre-existing mobile/linux/runner/my_application.h syntax error; no symbols extracted
+> Rebuilt: 1838 nodes, 4380 edges, 105 communities
+> graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+```
+
+## Slice 3 remediation 3.3r — final residual closure and authoritative gate
+
+The re-critique's shared-connection residual first failed `Expected Network / Actual Protocol`. After the specific nested-transaction retry fix, the shared-write test plus both HIGH regressions passed **3/3**; the reviewer closed it with no remaining CRITICAL/HIGH/MEDIUM blocker. Authoritative final commands:
+```
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 219, Skipped: 0, Total: 219, Duration: 33 s - Salon.Tests.dll (net10.0)
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded.
+>     0 Warning(s)
+>     0 Error(s)
+> Time Elapsed 00:00:02.20
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (430 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+> Found 131 requirement IDs
+> SYN-01/SYN-02/SYN-03/SYN-04/SYN-05/SYN-06/SYN-07/SYN-08/SYN-10: AUTO
+> FAIL: 96 requirement(s) not covered by any test
+> trace.py exit=1 (expected 1 before final project gate; 35 AUTO / 96 later-slice uncovered)
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
+> AST extraction: 10/10 uncached files (100%)
+> warning: pre-existing mobile/linux/runner/my_application.h syntax error; no symbols extracted
+> Rebuilt: 1839 nodes, 4389 edges, 108 communities
+> graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+```
+
+Not verified by this remediation: real GoTrue, a different-model closure review (NEXT ACTION), ID remap, PATCH/update delivery, drift/status, multi-point process kills/two-PC scenarios and UI. ADR-001 mock-JWT/PostgREST limitations remain unchanged.
+

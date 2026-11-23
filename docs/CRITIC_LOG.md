@@ -992,5 +992,68 @@ Real GoTrue (mock JWT harness per ADR-001), two-PC/real network fault injection,
 
 None of these were fixed here (report-only). R3R-1 and R3R-2 are HIGH and master prompt 4.1 item 2 forbids leaving them open; R3R-3..R3R-9 need a fix or an explicit logged backlog reason. `PROGRESS.md` was deliberately **not** edited by this review, so its defect table (0 open HIGH) contradicts this section until the owner dispositions it - the same way the slice-2 review left FIN-05 open for the owner to decide. Test evidence for every probe above was captured in the review session; the probe file was deleted and the suite re-run unchanged at **208/208**.
 
+---
+
+# Slice 3 remediation 3.3r — R3R correction pass
+
+## STEP 1 PLAN (high-risk cap: about 400 code+test lines; docs/evidence excluded)
+
+1. Tests first in `PullWorkerTests.cs`: R3R-1 uses `staff_schedule` with a full `(staff_id,weekday)` key and proves protected siblings and the protected row itself arrive on later pulls; R3R-2 uses a real two-page pull with an inter-page `LocalWriteSession` commit.
+2. `PullWorker.cs`: derive protection from every primary-key column in the outbox payload, compare canonical full keys, and hold a table cursor back whenever any row on its page is protected; never skip siblings.
+3. `PullWorker.cs`: fetch each page with no local transaction, then apply that page and cursor in its own `BEGIN IMMEDIATE` + deferred-FK transaction. Keep D4 parent-table order; a failed page rolls back only itself while earlier pages/cursors persist.
+4. Strengthen the orphan test to prove earlier committed pages survive, retain child-before-parent/deferred-FK and unresolved-orphan coverage, and update ADR-004 to one transaction per page and no network I/O in a transaction.
+5. `OutboxPushWorker.cs`: share one refreshed session per actor through batch isolation, discount the failed batch attempt before per-row isolation so dependency death is always attempt 3, and query pending/due candidates plus only their dependencies rather than all historical outbox rows.
+6. `SyncFailures.cs`: classify HTTP 408, PostgreSQL 40001 and PostgREST PGRST204 as retryable network/schema-drift failures; P0001 remains immediate validation death. `PullWorker` gains a classified protocol failure for malformed rows/schema drift.
+7. `DeadLetter.cs`: include pending dependants of dead parents as visibly blocked dependency entries without changing their pending state or allowing silent retry/resolve.
+8. Tests cover SYN-05/SYN-06 and the two HIGH mutation checks; existing assertions are strengthened, never skipped or relaxed. R3R-8 is owned by slice 3.5 because actual PATCH semantics are outside this remediation cap; its invisible-update risk is explicitly backlogged rather than hidden.
+9. Contract/design scope: D3/D4, SYN-01/03/04/05/06, ATT-12 and ADR-004; no SQL/TFM/dependency/UI changes, no 3.4 remap work and no tags.
+10. VERIFY both HIGH tests RED before code, then GREEN; run focused/full tests, build, secret/hash/trace gates, mutations and fresh-context critique. Record actual line count and any MEDIUM backlog with owner/reason; commit only 3.3r and leave `opencode.json` out.
+
+## STEP 2 GENERATE + STEP 3 VERIFY (pre-critique)
+
+- Both HIGH reproductions failed before product changes exactly as reported: composite siblings were absent, inter-page checkout hit nested transactions, and the whole-pull transaction rolled back an earlier branch page. The focused pull suite is now 10/10; focused pull/push/dead-letter suites are 26/26; the initial full suite is **215/215**. Raw RED/GREEN output is in TEST_EVIDENCE.
+- R3R-1: protection keys now contain every PK column from the real outbox payload (single-Guid keys use `record_id`), and any protected page holds that table cursor at its last committed value without suppressing siblings or later pages. The staff-schedule regression proves the pending weekday remains local, weekdays 1/5 arrive, and weekday 0 arrives after the outbox completes.
+- R3R-2: every HTTP page is fetched before `BeginPullTransaction`; each page, protection snapshot and cursor commits independently with deferred FKs. A real 1000+1 branch pull commits a `LocalWriteSession` checkout between pages. The orphan page rolls back only itself; its cursor stays absent while the earlier branch row/cursor persists. D4 parent-table order handles child/parent pages; child-before-parent within a page remains deferred, and an actually unresolved orphan is rejected.
+- R3R-3: refreshed sessions are shared per actor for the entire push invocation, including batch isolation; two same-actor rows produce one refresh. R3R-4: the failed batch's speculative per-row attempt is undone before isolation, so lone and batched dependency rows both die at attempt 3.
+- R3R-5: 408/40001/PGRST204 are network retry classes (the latter documents schema-cache drift), while P0001 remains immediate validation death. R3R-6: direct dependants of a dead parent appear in `DeadLetters.List` as blocked dependency entries but remain pending and cannot bypass the parent's retry/resolve rule.
+- R3R-7: malformed pull rows/schema drift become a visible `protocol` pull failure, with no partial current page. R3R-9: batch selection SQL materialises pending rows only and fetches just referenced dependency statuses; done/dead/inflight history is not loaded.
+- **BACKLOG R3R-8 (MEDIUM), owner: slice 3 iteration 3.5 PATCH work.** Reason: silent update rows require the actual D4 PATCH/idempotent-update implementation and its conflict tests, which is the next planned PATCH iteration and cannot be safely substituted by dead-lettering valid business edits in this 3.3r cap. The finding remains explicitly open; it is not claimed fixed.
+- Required mutations restored after detection: first-key protection overwrote the pending weekday (test RED), and moving the HTTP fetch inside the page transaction prevented the inter-page checkout (test RED). No mutation marker remains.
+- Code + tests before any critique refinement: **167 added / 51 removed = 218 changed lines**, inside the ~400 cap. Docs, evidence and fixtures excluded as directed.
+
+## STEP 4 independent critique + STEP 5 REFINE
+
+Fresh-context reviewer `ses_dfa8c00e6ffeU77FbG54sYHW6B` reported **0 CRITICAL / 0 HIGH / 7 MEDIUM**. The following dispositions were implemented tests-first where they exposed behavior gaps:
+
+| ID | Finding | Disposition / closing proof |
+|----|---------|-----------------------------|
+| R3RR-1 | Attempt counter hid extra batch transmissions | FIXED - dependency-errored rows are never rebatched; two always-23503 rows now take initial batch + two isolation + two final single sends (5 requests), each row at most 3 transmissions and `attempts=3`. `SYN05_DependencyBound_IsIndependentOfBatching` asserts both. |
+| R3RR-2 | Only direct dead-parent children visible | FIXED - recursive blocked CTE includes transitive dead/missing dependency chains; the existing batch-isolation test now seeds and finds child, grandchild and missing-parent rows. |
+| R3RR-3 | Every SQLite 19 mislabeled dependency | FIXED - only extended 787 (`SQLITE_CONSTRAINT_FOREIGNKEY`) is dependency; explicit-null NOT NULL drift is `protocol` with no retry schedule in `SYN06_NonForeignKeyConstraint_IsProtocolFailure`. |
+| R3RR-4 | SQLite busy mislabeled protocol | FIXED - SQLite busy/locked (5/6) uses network backoff; `SYN06_LocalDatabaseBusy_IsTransient` holds a real second-connection write lock and proves class + `NextAttemptAt`. Protocol catches are limited to constraint/JSON/schema shapes. |
+| R3RR-5 | Future pending rows still materialised | ORIGINAL R3R-9 FIXED - raw SQL now filters `status='pending'` AND due `next_attempt_at` before materialisation, then fetches only referenced dependency statuses. **Residual keyset/bounded-backlog optimisation BACKLOG, owner slice 14 performance hardening**: preserving skip semantics for unavailable actors/blocked dependencies needs a measured keyset design; it is not a correctness regression and exceeds this remediation's remaining scope. |
+| R3RR-6 | Page tests injected at wrong boundary / missing same-table failure | FIXED - checkout now runs in the second HTTP callback after page 1 commits; `SYN06_SameTable_SecondPageFailure_PreservesFirstPage` proves 1000 rows and the first-page cursor survive a malformed second page. |
+| R3RR-7 | Partial failure returned zero committed work | FIXED - committed counters increment only after page commit and survive failure returns; orphan test proves applied=1 with earlier row/cursor persisted and failed-page work excluded. |
+
+The refinement RED run reproduced six failures (9-vs-5 sends, missing chain rows, SQLite 19/busy classes and zero committed counts). Focused post-fix regression set: **5/5**. Final full suite and gates are below after re-critique.
+
+### Independent re-critique and final residual closure
+
+- The reviewer closed R3RR-1/2/3/5/6/7 and left one shared-connection residual under R3RR-4. A new same-connection open-`LocalWriteSession` test first failed `Expected Network / Actual Protocol`; the worker now recognizes only the provider's specific nested-transaction `InvalidOperationException` as retryable local I/O. Focused shared-write + both HIGH tests passed **3/3**.
+- Final targeted reviewer verdict: **CLOSED — no remaining CRITICAL/HIGH/MEDIUM blocker**. R3RR-5's additional bounded/keyset optimisation is explicitly a slice-14 performance backlog, not the original R3R-9 correctness defect.
+
+### Section 3.2 checklist (3.3r scope)
+
+- **Spec fidelity YES:** new regression names carry SYN-01/SYN-05/SYN-06; trace keeps those IDs AUTO. No 1.9 feature, 3.4 remap, new identifier or dependency was introduced; table/column names still come from EF metadata covered by SQL parity tests. D3/D4 and ADR-004 are the governing designs.
+- **Money N/A for calculations; data-safety guard YES:** no money formula, ledger or delete path changed. Existing SYN-10 guards and the full suite remain green.
+- **Sync/offline YES for this remediation:** R3R-1/R3R-2 failed before fixing and both mutations failed after deliberate reversion; per-page commits, deferred FK integrity, actual retry/send bounds, refresh reuse, recursive visibility, transient classes and committed counters all have named passing tests. Five-point kills/two-PC/remap/PATCH remain later, unclaimed iterations.
+- **Security/privacy YES:** no credential or personal payload is added to logs/errors; scan is clean over 430 files. No real cloud/auth service was touched.
+- **Attendance YES for the affected mirror input:** staff-schedule sibling weekdays are no longer lost and the protected weekday remains eligible; ATT-12 arithmetic itself was not changed.
+- **Quality YES:** final **219/219**, build 0/0, SQL/master hashes OK, trace 35 AUTO/96 expected later-slice uncovered, graphify rebuilt, `git diff --check` clean. Both HIGH mutation checks are recorded in TEST_EVIDENCE.
+
+## STEP 6 RECORD
+
+Final code + tests: **253 added / 60 removed = 313 changed lines** (docs/evidence excluded), inside the ~400 cap. Open defects after 3.3r: **0 CRITICAL / 0 HIGH / 3 MEDIUM backlog** (F29 slice 14, R3R-8 owner 3.5, R3RR-5 bounded-backlog optimisation owner slice 14) plus the previously recorded LOW items. R3R-1/R3R-2 fixes are green and independently re-critiqued in this session; the owner-requested **different-model** re-check remains the exact NEXT ACTION before 3.4. Slice 3 stays `in_progress`; no tag was created or moved and `opencode.json` stays uncommitted.
+
 
 

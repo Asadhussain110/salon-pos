@@ -32,22 +32,23 @@ D4 pull cursors are per-table (`updated_at` for mutable master tables, `synced_a
 
 `SYN06_OldSchema_Upgrade_PreservesData_AndIsIdempotent` simulates the shipped slice-2 layout faithfully: sentinel rows are written through EF first (exact storage formats), then every replicated table is converted to its legacy no-FK shape via `pragma_table_info` reconstruction, and `schema_version`/`local_cash_payments` are dropped. The upgrade preserves the sentinels and their relationships, is idempotent, and `SYN06_OldSchema_Upgrade_RejectsLegacyOrphans` proves the fail-closed path.
 
-### 3. Pulls apply rows in one deferred-FK transaction
+### 3. Pulls apply each page in its own deferred-FK transaction
 
-Slice 3's pull worker MUST use `LocalDatabase.BeginPullTransaction()`:
+Slice 3's pull worker MUST use `LocalDatabase.BeginPullTransaction()` **once per fetched page, never once per pull**:
 
-- `BEGIN IMMEDIATE` + `PRAGMA defer_foreign_keys = ON`. Inside that single transaction, per-table cursors may apply child rows before their parents (receipt before customer, bill_payment before bill) without ordering logic; the constraint set is checked when the transaction commits.
-- **Commit is the integrity gate**: an unresolved orphan (parent never arrived in the batch) makes `Commit` throw SQLite error 19; `LocalPullTransaction` then rolls the whole pull back — nothing partial is persisted. Slice 3 should treat that as a pull-level failure (retry the batch; if a parent is permanently missing server-side, surface it rather than dropping the row).
-- Outside a pull transaction, FK enforcement is immediate: the same orphan insert is rejected outright. The old F31 test's `PRAGMA foreign_keys = OFF` tautology is gone; the rewritten tests exercise the real constraint from both sides.
-- Mirrors opened while a pull is active are enlisted in the pull transaction (`LocalDatabase.CreateMirrorContext`), so they observe mid-pull state on the same connection. The F31 mirror behavior is preserved: `LocalMirrors.CustomerDues` skips receipt/write-off rows whose customer is not yet present and does not crash; when the parent arrives in the same transaction and commits, the balance self-heals (pinned by `FIN14_DuesMirror_MidPullOrphan_DeferredTransaction_SelfHeals`).
-- `defer_foreign_keys` automatically resets to OFF when the transaction ends, so a crash cannot leak deferral into normal writes.
+- HTTP fetches happen with no local transaction open. Only after a page arrives does the worker open `BEGIN IMMEDIATE` + `PRAGMA defer_foreign_keys = ON`, take that page's unsent-outbox protection snapshot, apply the rows and save the page cursor in the same short transaction. There is no network I/O inside a transaction, so checkout can commit between pages.
+- Tables are fetched in D4 parent-first order. A child page therefore follows its modelled parent page; this replaces the rejected whole-pull ordering ambiguity for cross-page relationships. Within a page, deferred FKs still allow child-before-parent JSON order and commit when the parent is present.
+- **Commit is the per-page integrity gate**: an unresolved orphan (its parent is neither already local nor in that page) makes `Commit` throw SQLite error 19. That page and its cursor roll back and are retried; earlier committed pages and cursors persist. A genuinely missing parent remains a visible dependency failure rather than being dropped.
+- A page containing a protected unsent row keeps that table's cursor at its previous committed position. Unrelated full-key siblings still apply and later pages still fetch, while the protected row remains eligible on the next pull.
+- Outside a pull transaction, FK enforcement is immediate: the same orphan insert is rejected outright. `defer_foreign_keys` automatically resets to OFF when each page transaction ends, so a crash cannot leak deferral into normal writes.
+- Mirrors opened during the short page apply are enlisted in that page transaction (`LocalDatabase.CreateMirrorContext`). The F31 mirror behavior is preserved without holding a write lock during network waits.
 
-**Rejected alternative**: parents-first application ordering per D4. It would require a topological sort over per-table cursors that change per pull (and cannot express cross-cursor parents that arrive in a later page), and it still could not prevent a mirror read racing a half-applied pull. One deferred transaction is simpler and gives an all-or-nothing guarantee the ordering approach cannot.
 
 ### 4. Implementation notes for slice 3
 
 - Guid values must be bound as typed parameters (EF and `Microsoft.Data.Sqlite` bind Guids as text in one canonical form); interpolated Guid literals in raw SQL silently match nothing (observed during the remediation-C cascade probe, TEST_EVIDENCE).
-- A second `BeginPullTransaction`/`LocalWriteSession.Begin` while one is active fails with the provider's nested-transaction error — fail-closed, by design.
+- A second `BeginPullTransaction`/`LocalWriteSession.Begin` during the short page-apply transaction fails with the provider's nested-transaction error — fail-closed, by design. Between pages no transaction exists and local checkout writes proceed normally.
+- Push failure classification follows D4 narrowly: P0001 is immediate validation death; HTTP 408, PostgreSQL 40001 (serialization retry) and PostgREST PGRST204 (schema-cache drift/reload) are retryable network failures, never immediate dead letters. Pull JSON/schema drift is a visible `protocol` failure rather than an unclassified exception.
 - `stock_movements.ref_id` is polymorphic (`ref_type`/`ref_id`) and has no REFERENCES clause in `/sql/02`; it stays unconstrained locally, exactly as on the server.
 
 ## Consequences
@@ -55,4 +56,4 @@ Slice 3's pull worker MUST use `LocalDatabase.BeginPullTransaction()`:
 - The F31 orphan class can no longer be persisted outside a pull transaction, and can no longer be committed at all if the parent never arrives.
 - Legacy databases upgrade in place without data loss; corrupt ones fail closed with a recovery instruction instead of silently importing orphans.
 - Local delete semantics now match `/sql/02` (`ON DELETE CASCADE` on staff dependents etc.), verified physically in TEST_EVIDENCE.
-- Slice 3's pull worker has a single, testable contract to follow; deviations (writing outside `BeginPullTransaction`, or committing unresolved orphans) fail loudly.
+- Slice 3's pull worker has a page-scoped, testable contract: no network I/O in a transaction, each page/cursor atomic, unresolved orphans rejected, and previous committed pages preserved.

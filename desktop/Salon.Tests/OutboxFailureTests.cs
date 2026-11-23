@@ -74,9 +74,11 @@ public sealed class OutboxFailureTests : IDisposable
         using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
         {
             bad = OutboxMessage.Create("branches", "insert", Guid.NewGuid(), "{\"name\":\"bad\"}", actor);
+            var child = OutboxMessage.Create("service_categories", "insert", Guid.NewGuid(), "{}", actor, bad.Id);
+            var grandchild = OutboxMessage.Create("staff_leaves", "insert", Guid.NewGuid(), "{}", actor, child.Id);
+            var missing = OutboxMessage.Create("products", "insert", Guid.NewGuid(), "{}", actor, Guid.NewGuid());
             context.Outbox.AddRange(OutboxMessage.Create("branches", "insert", Guid.NewGuid(), "{\"name\":\"good1\"}", actor), bad,
-                OutboxMessage.Create("branches", "insert", Guid.NewGuid(), "{\"name\":\"good2\"}", actor),
-                OutboxMessage.Create("service_categories", "insert", Guid.NewGuid(), "{}", actor, bad.Id));
+                OutboxMessage.Create("branches", "insert", Guid.NewGuid(), "{\"name\":\"good2\"}", actor), child, grandchild, missing);
             context.SaveChanges();
         }
         await new OutboxPushWorker(db, new FakeActorSessions().Add(actor), rest, new FixedTimeProvider(Now)).PushPendingAsync();
@@ -84,6 +86,10 @@ public sealed class OutboxFailureTests : IDisposable
         Assert.Equal(2, verify.Outbox.Count(row => row.Status == "done")); Assert.Equal("dead", verify.Outbox.Single(row => row.Id == bad.Id).Status);
         Assert.Equal("pending", verify.Outbox.Single(row => row.Table == "service_categories").Status);
         var error = verify.Outbox.Single(row => row.Id == bad.Id).ErrorMessage; Assert.Contains("invalid", error); Assert.DoesNotContain("03211234567", error); Assert.DoesNotContain("3520212345671", error); Assert.DoesNotContain("header.payload.signature", error); Assert.DoesNotContain("$2a$12$abcdefghijklmnopqrstuv", error); Assert.DoesNotContain("123456;", error); Assert.DoesNotContain("refresh-token-abc123", error); Assert.DoesNotContain("+92 (321) 1234567", error);
+        var blocked = Assert.Single(DeadLetters.List(db), row => row.Table == "service_categories");
+        Assert.Equal("dependency", blocked.ErrorClass); Assert.Contains("Blocked", blocked.ServerMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(DeadLetters.List(db), row => row.Table == "staff_leaves" && row.ErrorClass == "dependency");
+        Assert.Contains(DeadLetters.List(db), row => row.Table == "products" && row.ErrorClass == "dependency");
     }
     [Fact(DisplayName = "SYN-05: conflicts wait for remap or die, and bounded dependencies die on attempt three")]
     public async Task SYN05_ConflictAndDependency_PoliciesAreDistinct()
@@ -103,6 +109,41 @@ public sealed class OutboxFailureTests : IDisposable
         var dependency = verify.Outbox.Single(row => row.Table == "bill_payments");
         Assert.Equal("dead", dependency.Status); Assert.Equal("dependency", dependency.ErrorClass); Assert.Equal(3, dependency.Attempts);
     }
+    [Fact(DisplayName = "SYN-05: batch auth isolation refreshes once per actor, not once per row")]
+    public async Task SYN05_Auth_BatchIsolationRefreshesOncePerActor()
+    {
+        using var db = _host.OpenInitialized("auth-batch"); var actor = Guid.NewGuid(); Seed(db, actor, "branches", "branches");
+        var sessions = new FakeActorSessions().Add(actor); sessions.RefreshResult = new ActorSession(actor, "fresh-token");
+        var rest = new RecordingRestClient();
+        rest.Failure = batch => batch.Session.AccessToken == "fresh-token" ? null : new SalonRestException(batch.Table, HttpStatusCode.Unauthorized);
+        Assert.Equal(2, await new OutboxPushWorker(db, sessions, rest).PushPendingAsync());
+        Assert.Equal(1, sessions.RefreshCount);
+    }
+
+    [Fact(DisplayName = "SYN-05: dependency death is attempt three even after batch isolation")]
+    public async Task SYN05_DependencyBound_IsIndependentOfBatching()
+    {
+        using var db = _host.OpenInitialized("dependency-batch"); var actor = Guid.NewGuid(); Seed(db, actor, "bill_items", "bill_items");
+        var time = new FixedTimeProvider(Now); var rest = new RecordingRestClient();
+        rest.Failure = batch => new SalonRestException(batch.Table, HttpStatusCode.Conflict, "23503", "missing parent");
+        var worker = new OutboxPushWorker(db, new FakeActorSessions().Add(actor), rest, time, new Random(0));
+        for (var attempt = 0; attempt < 3; attempt++) { await worker.PushPendingAsync(); time.Now += TimeSpan.FromMinutes(6); }
+        using var verify = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
+        Assert.All(verify.Outbox, row => { Assert.Equal("dead", row.Status); Assert.Equal(3, row.Attempts); });
+        Assert.Equal(5, rest.Batches.Count); // initial batch + two isolation sends + two final single sends
+        Assert.All(rest.Batches.Skip(1), batch => Assert.Single(batch.Payloads));
+    }
+
+    [Theory(DisplayName = "SYN-05: retryable 408, serialization and schema-drift responses are network failures")]
+    [InlineData(408, null)]
+    [InlineData(400, "PGRST204")]
+    [InlineData(409, "40001")]
+    public void SYN05_Retryable4xx_AreNotImmediateDeadLetter(int status, string? code)
+    {
+        var error = new SalonRestException("branches", (HttpStatusCode)status, code);
+        Assert.Equal(SyncFailureKind.Network, SyncFailureClassifier.Classify(error, "branches", false));
+    }
+
     private static void Seed(LocalDatabase db, Guid actor, params string[] tables)
     {
         using var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());

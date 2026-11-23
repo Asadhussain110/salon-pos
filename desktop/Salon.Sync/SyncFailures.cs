@@ -1,12 +1,13 @@
 using System.Net;
 using System.Text.RegularExpressions;
 namespace Salon.Sync;
-public enum SyncFailureKind { Network, Auth, License, Dependency, Conflict, Validation }
+public enum SyncFailureKind { Network, Auth, License, Dependency, Conflict, Validation, Protocol }
 public static class SyncFailureClassifier
 {
     public static SyncFailureKind Classify(SalonRestException error, string table, bool licenseLocked)
     {
-        if (error.StatusCode == HttpStatusCode.TooManyRequests || (int)error.StatusCode >= 500) return SyncFailureKind.Network;
+        if (error.StatusCode == HttpStatusCode.TooManyRequests || error.StatusCode == HttpStatusCode.RequestTimeout ||
+            error.PostgresCode is "40001" or "PGRST204" || (int)error.StatusCode >= 500) return SyncFailureKind.Network;
         if (error.PostgresCode == "23503") return SyncFailureKind.Dependency;
         if (error.PostgresCode == "23505") return SyncFailureKind.Conflict;
         if (error.PostgresCode == "P0001") return SyncFailureKind.Validation;

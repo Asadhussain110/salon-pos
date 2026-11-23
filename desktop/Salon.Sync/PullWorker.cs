@@ -19,6 +19,8 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
     private readonly Random _random = random ?? Random.Shared;
     private readonly HashSet<Guid> _pausedActors = [];
     private int _attempts;
+    private int _applied;
+    private int _pages;
 
     public List<PullOverwrite> OverwriteLog { get; } = [];
     public SyncFailureKind? FailureKind { get; private set; }
@@ -31,6 +33,7 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
 
     public async Task<PullResult> PullAsync(CancellationToken cancellationToken = default)
     {
+        _applied = 0; _pages = 0;
         if (LicensePaused || NextAttemptAt > _time.GetUtcNow()) return new PullResult(0, 0);
         ActorSession? session;
         try { session = await sessions.GetSyncDownSessionAsync(cancellationToken); }
@@ -45,34 +48,41 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
         FailureKind = null; NextAttemptAt = null; Banner = null;
         try
         {
-            var applied = 0; var pages = 0;
             var savedCursors = CursorColumns.SelectMany(pair => pair.Value.Select(cursor => (pair.Key, Cursor: cursor)))
                 .ToDictionary(row => row, row => ReadCursor(row.Key, row.Cursor));
-            using var pull = database.BeginPullTransaction();
-            using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
-            context.Database.UseTransaction(pull.Transaction);
-            var protectedRows = ProtectedRows(context);
             foreach (var (table, cursors) in CursorColumns)
                 foreach (var cursor in cursors.DefaultIfEmpty())
                 {
                     var saved = cursor is null ? null : savedCursors[(table, cursor)];
                     var since = saved?.Value - TimeSpan.FromMinutes(10); string? afterCursor = null, afterKey = null;
+                    var holdCursor = false;
                     while (true)
                     {
                         var keys = KeyColumns(table);
                         var request = new PullPageRequest(table, cursor, since, afterCursor, afterKey, keys);
+                        // ADR-004: network I/O is never inside a local write transaction.
                         var rows = await rest.PullPageAsync(request, session, cancellationToken);
+                        using var pull = database.BeginPullTransaction();
+                        using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
+                        context.Database.UseTransaction(pull.Transaction);
+                        var protectedRows = ProtectedRows(context);
                         var entity = context.Model.GetEntityTypes().Single(row => row.GetTableName() == table);
-                        foreach (var json in rows) if (Apply(entity, json, pull.Transaction, protectedRows)) applied++;
-                        if (cursor is not null && rows.Count > 0) SaveCursor(table, cursor, rows[^1], entity, pull.Transaction);
-                        pages++;
+                        var pageApplied = 0;
+                        foreach (var json in rows)
+                        {
+                            if (Apply(entity, json, pull.Transaction, protectedRows, out var skipped)) pageApplied++;
+                            holdCursor |= skipped;
+                        }
+                        if (cursor is not null && rows.Count > 0 && !holdCursor) SaveCursor(table, cursor, rows[^1], entity, pull.Transaction);
+                        pull.Commit();
+                        _applied += pageApplied;
+                        _pages++;
                         if (rows.Count < 1000) break;
                         afterCursor = cursor is null ? null : Cursor(rows[^1], cursor);
                         afterKey = Key(rows[^1], entity);
                     }
                 }
-            pull.Commit();
-            _attempts = 0; return new PullResult(applied, pages);
+            _attempts = 0; return new PullResult(_applied, _pages);
         }
         catch (SalonRestException error) when (error.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden && !error.LicenseLocked && !refreshed)
         {
@@ -85,11 +95,18 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
         catch (SalonRestException error) { return Fail(SyncFailureClassifier.Classify(error, error.Table, error.LicenseLocked), error.SafeMessage, session.ActorStaffId); }
         catch (Exception error) when (IsTransient(error, cancellationToken))
         { return Fail(SyncFailureKind.Network, "Network failure; retry scheduled."); }
-        catch (SqliteException error) when (error.SqliteErrorCode == 19) { return Fail(SyncFailureKind.Dependency, "Pull has an unresolved parent; retry scheduled."); }
+        catch (SqliteException error) when (error.SqliteExtendedErrorCode == 787) { return Fail(SyncFailureKind.Dependency, "Pull has an unresolved parent; retry scheduled."); }
+        catch (SqliteException error) when (error.SqliteErrorCode == 19)
+        { return Fail(SyncFailureKind.Protocol, "Pull data violates the local schema; retry after schema repair."); }
+        catch (InvalidOperationException error) when (error.Message.Contains("nested transactions", StringComparison.OrdinalIgnoreCase))
+        { return Fail(SyncFailureKind.Network, "Local write is active; pull retry scheduled."); }
+        catch (Exception error) when (!cancellationToken.IsCancellationRequested && error is (JsonException or KeyNotFoundException or FormatException or InvalidOperationException))
+        { return Fail(SyncFailureKind.Protocol, "Pull data is malformed or the local schema is stale; retry after schema repair."); }
     }
 
     private static bool IsTransient(Exception error, CancellationToken cancellationToken) =>
-        error is HttpRequestException or TimeoutException || error is OperationCanceledException && !cancellationToken.IsCancellationRequested;
+        error is HttpRequestException or TimeoutException || error is SqliteException { SqliteErrorCode: 5 or 6 } ||
+        error is OperationCanceledException && !cancellationToken.IsCancellationRequested;
 
     private PullResult Fail(SyncFailureKind kind, string message, Guid? actor = null)
     {
@@ -98,29 +115,29 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
         if (kind == SyncFailureKind.Auth && actor is Guid id) _pausedActors.Add(id);
         if (kind is SyncFailureKind.Network or SyncFailureKind.Dependency)
             NextAttemptAt = _time.GetUtcNow() + SyncBackoff.Calculate(++_attempts, _random.NextDouble());
-        return new PullResult(0, 0);
+        return new PullResult(_applied, _pages);
     }
 
     private static HashSet<string> ProtectedRows(SalonDbContext context)
     {
         var rows = context.Outbox.AsNoTracking().Where(row => row.Status == "pending" || row.Status == "inflight" || row.Status == "dead")
-            .Select(row => new { row.Table, row.RecordId }).ToList();
+            .Select(row => new { row.Table, row.RecordId, row.Payload }).ToList();
         var protectedRows = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in rows)
         {
-            var firstKey = context.Model.GetEntityTypes().Single(entity => entity.GetTableName() == row.Table).FindPrimaryKey()!.Properties[0];
-            protectedRows.Add(row.Table + ":" + (firstKey.ClrType == typeof(Guid) ? row.RecordId.ToString("D") : ""));
+            var entity = context.Model.GetEntityTypes().Single(entity => entity.GetTableName() == row.Table);
+            var keys = entity.FindPrimaryKey()!.Properties;
+            var key = keys.Count == 1 && keys[0].ClrType == typeof(Guid) ? row.RecordId.ToString("D") : Key(row.Payload, entity);
+            protectedRows.Add(row.Table + ":" + key);
         }
         return protectedRows;
     }
 
-    private bool Apply(IEntityType entity, string json, SqliteTransaction transaction, HashSet<string> protectedRows)
+    private bool Apply(IEntityType entity, string json, SqliteTransaction transaction, HashSet<string> protectedRows, out bool skipped)
     {
         using var row = JsonDocument.Parse(json); var table = entity.GetTableName()!; var keys = entity.FindPrimaryKey()!.Properties;
-        var key = Key(json, entity); var protectedKey = "";
-        if (keys[0].ClrType == typeof(Guid))
-            protectedKey = table + ":" + row.RootElement.GetProperty(Column(keys[0], table)).GetGuid().ToString("D");
-        if (protectedRows.Contains(table + ":") || protectedRows.Contains(protectedKey)) return false;
+        var key = Key(json, entity); skipped = protectedRows.Contains(table + ":" + key);
+        if (skipped) return false;
         if (CursorColumns[table].Contains("updated_at") && keys.Count > 0)
         {
             var serverTime = row.RootElement.GetProperty("updated_at").GetDateTimeOffset();
