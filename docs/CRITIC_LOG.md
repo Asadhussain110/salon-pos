@@ -1297,11 +1297,26 @@ The exploration subagent failed with `service temporarily unavailable`; the fres
 
 | ID | Severity | Evidence-backed finding | Disposition |
 |----|----------|-------------------------|-------------|
-| FI-1 | LOW (test fidelity) | `ProcessKillException` + disposal/reopen proves transaction/startup recovery at exact boundaries, but is not termination of an external OS process. | ACCEPTED boundary, explicit in TEST_EVIDENCE and NOT VERIFIED; do not claim real OS-kill coverage. Real process supervision can be added in slice-14 hardening without changing product code. |
+| FI-1 | MEDIUM (test fidelity) | `ProcessKillException` + disposal/reopen proves transaction/startup recovery at exact boundaries, but is not termination of an external OS process. | ACCEPTED 3.6b handoff due the owner's cap: build a disposable child-process supervisor, kill/restart a fresh runtime on the same DB, and only then claim real OS-kill coverage. Explicit in TEST_EVIDENCE and NEXT ACTION. |
 | FI-2 | MEDIUM (missing oracle) | Initial after-send/mid-batch tests could pass final invariants without pinning the required pre-restart inflight state; pull cases did not distinguish rolled-back vs committed cursor state. | FIXED: push faults now assert inflight before reopen; pull mid-page/pre-cursor assert zero cursors, between-pages asserts one committed cursor. Focused 9/9 and full 256/256 green. |
 | FI-3 | LOW (weak exception oracle) | Business/outbox fault used `ThrowsAny<Exception>`, which could pass for an unrelated defect. | FIXED: exact `DbUpdateException` → `SqliteException` error 19 and empty business/outbox rows before reseeding. |
 | FI-4 | LOW (numeric oracle) | Shared cash assertion converted numeric to Int64, unsuitable for future fractional-rupee fixtures, and only global balance was checked. | FIXED: decimal scalar for cash, exact expected cash plus per-bill debit−credit=0; existing global `rpt_trial_balance` check retained. |
 | FI-5 | LOW (review evidence) | No independent 3.6a critique returned; self-critique is not independent proof. | RECORDED: no false independent claim. NEXT ACTION after 3.6b remains the owner-requested DeepSeek review covering 3.4, 3.5, 3.6a/b and the 4.1 gate. |
 
-Checklist: spec YES for tagged SYN-01/02/03/04/06/09 and D4/ADR-004; no 1.9 feature or new SQL identifier/dependency. Money YES for this fixture: exact item/payment/journal counts, decimal cash, per-bill and global trial balance, no deletes in product. Sync YES for the eight injected boundaries, same-file restart, dependency drain and duplicate idempotency; network/two-PC-order/license/outage are explicitly 3.6b, not claimed. Security YES: owner-only test JWT, no sensitive rendering or new secrets; scan clean. Quality YES after REFINE: focused 9/9, full 256/256, build 0/0, mutation 3 failures/restored, scan/hash/trace run and evidence pasted. No CRITICAL/HIGH/MEDIUM finding remains open; FI-1/FI-5 are LOW records.
+Checklist: spec YES for tagged SYN-01/02/03/04/06/09 and D4/ADR-004; no 1.9 feature or new SQL identifier/dependency. Money YES for this fixture: exact item/payment/journal counts, decimal cash, per-bill and global trial balance, no deletes in product. Sync YES for the eight injected boundaries, same-file restart, dependency drain and duplicate idempotency; real OS kills, network/two-PC-order/license/outage are explicitly 3.6b, not claimed. Security YES: owner-only test JWT, no sensitive rendering or new secrets; scan clean. Quality YES after REFINE: focused 9/9, full 256/256, build 0/0, mutation 3 failures/restored, scan/hash/trace run and evidence pasted. No CRITICAL/HIGH finding remains; FI-1 is the sole new MEDIUM handoff and FI-5 is a LOW review record.
+
+### Independent critique returned + follow-up REFINE
+
+The fresh-context reviewer reproduced 9/9 and returned no CRITICAL/HIGH, five MEDIUM findings and one LOW. Its re-check closed pagination, targeted-table, mirror and reproducibility findings; a second audit-leak residual was then fixed and proven by an unchanged full-suite fixture audit count.
+
+| Finding | Disposition |
+|---------|-------------|
+| External OS process was not killed (FI-1) | OPEN MEDIUM, explicit 3.6b child-process handoff; no real-OS claim. |
+| Between-pages stopped after a short first page | CLOSED: 1001 real categories, first-page cursor pinned, post-restart real `AfterKey` request asserted. |
+| All pull faults hit only branches | CLOSED: second `bill_items` row, `bill_payments` cursor and `service_categories` page boundary targeted by table/cursor labels. |
+| Customer audit rows leaked; re-check found category audit rows too | CLOSED: cleanup removes phone and marker-name audit rows after fixture DELETE; complete focused suite audit count **59916 before = 59916 after**. |
+| Remap linkage/field mirrors missing | CLOSED: canonical customer id, old-id absence, server/local bill, every item price/total and payment amount compared. |
+| Seed alone could not reproduce UUID/timestamp fixture | CLOSED: every failure prints all ids, phone, bill number and timestamp; timestamp itself is seed-derived. |
+
+Independent final verdict: **no CRITICAL/HIGH found**. This is iteration critique only, not the separate DeepSeek end-of-slice review.
 

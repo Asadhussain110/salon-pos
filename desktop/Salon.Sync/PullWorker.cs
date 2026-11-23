@@ -81,18 +81,18 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
                         foreach (var json in rows)
                         {
                             if (Apply(entity, json, pull.Transaction, protectedRows, out var skipped)) pageApplied++;
-                            Fault?.Invoke("row");
+                            Fault?.Invoke($"row:{table}:{cursor}");
                             holdCursor |= skipped;
                         }
                         if (cursor is not null && rows.Count > 0 && !holdCursor)
                         {
-                            Fault?.Invoke("cursor");
+                            Fault?.Invoke($"cursor:{table}:{cursor}");
                             SaveCursor(table, cursor, rows[^1], entity, pull.Transaction);
                         }
                         pull.Commit();
                         _applied += pageApplied;
                         _pages++;
-                        Fault?.Invoke("page");
+                        Fault?.Invoke($"page:{table}:{cursor}");
                         if (rows.Count < 1000) break;
                         afterCursor = cursor is null ? null : Cursor(rows[^1], cursor);
                         afterKey = Key(rows[^1], entity);

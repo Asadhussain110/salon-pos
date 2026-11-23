@@ -2626,6 +2626,8 @@ trace.py
 > FAIL: 95 requirement(s) not covered; TRACE_EXIT=1 (expected)
 ```
 
-Final line count after REFINE: 224 new test lines + 8 additions/1 deletion = **233 changed lines**. Final graphify rebuild: **2033 nodes, 5126 edges, 116 communities**; the same pre-existing generated mobile C++ header syntax warning was emitted. No SQL/master-prompt/global.json/Directory.Build.props file changed and no tag was created or moved.
+Final line count after independent-review REFINE: checkpoint 233 + follow-up 87 = **320 changed lines** (final test file 267 lines), still inside the ~400 cap. Final graphify rebuild: **2040 nodes, 5149 edges, 113 communities**; the same pre-existing generated mobile C++ header syntax warning was emitted. No SQL/master-prompt/global.json/Directory.Build.props file changed and no tag was created or moved.
+
+Independent-review evidence: the reviewer closed the real-pagination, targeted-table, mirror and reproducibility findings. The residual category-audit cleanup was added after its re-check; the complete nine-case focused suite then reported **AUDIT_BEFORE=59916 AUDIT_AFTER=59916**. Final full regression after all review fixes: **256/256 in 1 m 16 s**, build 0 warnings/0 errors, scan clean 440 files, SQL/master hashes OK, trace 36 AUTO/95 expected later-slice uncovered. External child-process termination remains the sole new MEDIUM handoff to 3.6b (FI-1); all other independent findings are closed.
 
 

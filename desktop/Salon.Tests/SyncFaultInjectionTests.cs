@@ -26,7 +26,8 @@ public sealed class SyncFaultInjectionTests : IDisposable
         var owner = await OwnerAsync(); var fixture = Sale(point, seed); var name = "kill-" + point;
         try
         {
-            if (point == "between-remap-steps") await Execute("insert into public.customers(phone,full_name,credit_allowed) values(@phone,'Canonical',true);", ("phone", fixture.Phone));
+            if (point == "between-remap-steps") await Execute("insert into public.customers(id,phone,full_name,credit_allowed) values(@id,@phone,'Canonical',true);", ("id", fixture.CanonicalId), ("phone", fixture.Phone));
+            if (point == "pull-between-pages") await Execute("insert into public.service_categories(name,sort_order,is_active,updated_at) select @marker||'-'||g,g,true,now() from generate_series(1,1001) g;", ("marker", fixture.Marker));
             var db = _host.OpenInitialized(name);
             try
             {
@@ -40,12 +41,13 @@ public sealed class SyncFaultInjectionTests : IDisposable
                     using var rolledBack = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
                     Assert.Empty(rolledBack.ServiceCategories); Assert.Empty(rolledBack.Outbox); SeedSale(db, owner, fixture);
                 }
-                await DrainPush(db, owner); await DrainPull(db, owner);
+                await DrainPush(db, owner); var pages = await DrainPull(db, owner);
+                if (point == "pull-between-pages") Assert.Contains(pages, page => page.Table == "service_categories" && page.AfterKey is not null);
                 await AssertSyncInvariants(db, fixture);
             }
             finally { db.Dispose(); }
         }
-        catch (Exception error) { throw new InvalidOperationException($"Reproduce with point={point}, seed={seed}.", error); }
+        catch (Exception error) { throw new InvalidOperationException($"Reproduce with point={point}, seed={seed}, fixture={fixture.Identity()}.", error); }
         finally { await Cleanup(fixture); }
     }
 
@@ -64,7 +66,7 @@ public sealed class SyncFaultInjectionTests : IDisposable
             db.Dispose(); db = _host.Reopen("duplicate"); await DrainPush(db, owner); await DrainPull(db, owner);
             await AssertSyncInvariants(db, fixture);
         }
-        catch (Exception error) { throw new InvalidOperationException($"Reproduce with point=duplicate, seed={seed}.", error); }
+        catch (Exception error) { throw new InvalidOperationException($"Reproduce with point=duplicate, seed={seed}, fixture={fixture.Identity()}.", error); }
         finally { db.Dispose(); await Cleanup(fixture); }
     }
 
@@ -98,10 +100,11 @@ public sealed class SyncFaultInjectionTests : IDisposable
         Assert.All(context.Outbox.AsNoTracking(), row => Assert.Equal("done", row.Status));
     }
 
-    private static async Task DrainPull(LocalDatabase db, Owner owner)
+    private static async Task<IReadOnlyList<PullPageRequest>> DrainPull(LocalDatabase db, Owner owner)
     {
-        using var http = new HttpClient(); var rest = new SalonRestClient(RestUri, http);
-        var pull = new PullWorker(db, Sessions(owner), rest); await pull.PullAsync(); Assert.Null(pull.FailureKind);
+        using var http = new HttpClient(); var recording = new RecordingPullClient(new SalonRestClient(RestUri, http));
+        var pull = new PullWorker(db, Sessions(owner), recording); await pull.PullAsync(); Assert.Null(pull.FailureKind);
+        return recording.Pages;
     }
 
     private static async Task AssertSyncInvariants(LocalDatabase db, SaleFixture fixture)
@@ -112,6 +115,14 @@ public sealed class SyncFaultInjectionTests : IDisposable
         Assert.Equal(fixture.ItemIds.Length, context.BillItems.Count(row => row.BillId == fixture.BillId));
         Assert.Equal(1, context.BillPayments.Count(row => row.BillId == fixture.BillId));
         Assert.Equal(1, context.Customers.Count(row => row.Phone == fixture.Phone));
+        if (fixture.CanonicalId != Guid.Empty)
+            Assert.All(context.Outbox.AsNoTracking(), row =>
+            {
+                Assert.DoesNotContain(fixture.CustomerId.ToString(), row.Payload, StringComparison.OrdinalIgnoreCase);
+                Assert.NotEqual(fixture.CustomerId, row.RecordId);
+            });
+        Assert.Equal(await Scalar("select count(*) from public.service_categories where name like @marker||'-%';", ("marker", fixture.Marker)),
+            context.ServiceCategories.Count(row => row.Name.StartsWith(fixture.Marker + "-")));
         Assert.Equal(1L, await Scalar("select count(*) from public.bills where id=@id;", ("id", fixture.BillId)));
         Assert.Equal((long)fixture.ItemIds.Length, await Scalar("select count(*) from public.bill_items where bill_id=@id;", ("id", fixture.BillId)));
         Assert.Equal(1L, await Scalar("select count(*) from public.bill_payments where bill_id=@id;", ("id", fixture.BillId)));
@@ -122,9 +133,26 @@ public sealed class SyncFaultInjectionTests : IDisposable
         Assert.Equal(0m, await DecimalScalar("select coalesce(sum(l.debit-l.credit),0) from public.journal_lines l join public.journal_entries e on e.id=l.entry_id where e.bill_id=@id;", ("id", fixture.BillId)));
         Assert.Equal(0L, await Scalar("select (select count(*) from public.bills b left join public.customers c on c.id=b.customer_id where b.id=@id and c.id is null)+(select count(*) from public.bill_items i left join public.bills b on b.id=i.bill_id where i.bill_id=@id and b.id is null)+(select count(*) from public.bill_payments p left join public.bills b on b.id=p.bill_id where p.bill_id=@id and b.id is null);", ("id", fixture.BillId)));
         using (var check = db.Connection.CreateCommand()) { check.CommandText = "pragma foreign_key_check;"; using var fkReader = check.ExecuteReader(); Assert.False(fkReader.Read()); }
+        await AssertServerMirror(context, fixture);
         await using var connection = new NpgsqlConnection(TestDb.ConnString); await connection.OpenAsync(); await using var transaction = await connection.BeginTransactionAsync();
         await using var trial = new NpgsqlCommand("set local role authenticated; set local \"request.jwt.claims\" = '{\"sub\":\"11111111-0000-0000-0000-000000000001\",\"role\":\"authenticated\"}'; select coalesce(sum(debit),0),coalesce(sum(credit),0) from public.rpt_trial_balance();", connection, transaction);
         await using var reader = await trial.ExecuteReaderAsync(); Assert.True(await reader.ReadAsync()); Assert.Equal(reader.GetDecimal(0), reader.GetDecimal(1));
+    }
+
+    private static async Task AssertServerMirror(SalonDbContext context, SaleFixture fixture)
+    {
+        await using var connection = new NpgsqlConnection(TestDb.ConnString); await connection.OpenAsync();
+        await using var command = new NpgsqlCommand("select customer_id,bill_no,total from public.bills where id=@bill; select id,unit_price,line_total from public.bill_items where bill_id=@bill order by id; select amount from public.bill_payments where bill_id=@bill;", connection);
+        command.Parameters.AddWithValue("bill", fixture.BillId); await using var reader = await command.ExecuteReaderAsync(); Assert.True(await reader.ReadAsync());
+        var bill = context.Bills.Single(row => row.Id == fixture.BillId); var canonical = fixture.CanonicalId == Guid.Empty ? fixture.CustomerId : fixture.CanonicalId;
+        Assert.Equal(canonical, reader.GetGuid(0)); Assert.Equal(canonical, bill.CustomerId); Assert.Equal(bill.BillNo, reader.GetString(1)); Assert.Equal(bill.Total, reader.GetDecimal(2));
+        Assert.True(await reader.NextResultAsync()); var items = context.BillItems.Where(row => row.BillId == fixture.BillId).ToDictionary(row => row.Id);
+        while (await reader.ReadAsync())
+        {
+            var item = items[reader.GetGuid(0)]; Assert.Equal(item.UnitPrice, reader.GetDecimal(1)); Assert.Equal(item.LineTotal, reader.GetDecimal(2));
+        }
+        Assert.True(await reader.NextResultAsync()); Assert.True(await reader.ReadAsync());
+        Assert.Equal(context.BillPayments.Single(row => row.BillId == fixture.BillId).Amount, reader.GetDecimal(0));
     }
 
     private static void InjectBusinessOutboxFault(LocalDatabase db, Guid actor)
@@ -140,7 +168,7 @@ public sealed class SyncFaultInjectionTests : IDisposable
 
     private static void SeedSale(LocalDatabase db, Owner owner, SaleFixture fixture)
     {
-        var now = DateTimeOffset.UtcNow; var customer = new Customer(fixture.CustomerId, fixture.Phone, "Fault", null, null, null, true, null, true, owner.DeviceId, owner.StaffId, now, now);
+        var now = fixture.Now; var customer = new Customer(fixture.CustomerId, fixture.Phone, "Fault", null, null, null, true, null, true, owner.DeviceId, owner.StaffId, now, now);
         var bill = new Bill(fixture.BillId, fixture.BillNo, owner.BranchId, owner.DeviceId, fixture.CustomerId, null, null, fixture.Total, "none", 0, 0, 0, fixture.Total, "completed", null, null, null, null, now, owner.StaffId, now);
         using var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
         context.AddRange(new Staff(owner.StaffId, null, "Owner", "owner", null, null, DateOnly.FromDateTime(now.Date), null, true, now, now), new Branch(owner.BranchId, "Main", null, null, true, now, now), new Device(owner.DeviceId, owner.BranchId, "PC", "S36", "windows", true, false, now, now), customer, bill);
@@ -157,24 +185,29 @@ public sealed class SyncFaultInjectionTests : IDisposable
 
     private static SaleFixture Sale(string point, int seed)
     {
-        var random = new Random(seed); var count = point == "mid-batch" || point == "duplicate" ? 2 : 1;
-        return new SaleFixture(UuidV7.NewGuid(), UuidV7.NewGuid(), Enumerable.Range(0, count).Select(_ => UuidV7.NewGuid()).ToArray(), UuidV7.NewGuid(), "036" + random.Next(10000000, 99999999), "S36-" + random.Next(100000, 999999), 100m);
+        var random = new Random(seed); var count = point is "mid-batch" or "duplicate" or "pull-mid-page" ? 2 : 1;
+        return new SaleFixture(UuidV7.NewGuid(), point == "between-remap-steps" ? UuidV7.NewGuid() : Guid.Empty, UuidV7.NewGuid(),
+            Enumerable.Range(0, count).Select(_ => UuidV7.NewGuid()).ToArray(), UuidV7.NewGuid(), "036" + random.Next(10000000, 99999999),
+            "S36-" + random.Next(100000, 999999), "F" + seed, new DateTimeOffset(2026, 11, 24, 12, 0, 0, TimeSpan.Zero).AddSeconds(seed), 100m);
     }
 
     private static async Task InjectPullFault(LocalDatabase db, Owner owner, string point)
     {
         using var http = new HttpClient(); var rest = new SalonRestClient(RestUri, http); var rows = 0;
+        var target = point switch
+        {
+            "pull-mid-page" => "row:bill_items:synced_at",
+            "pull-between-pages" => "page:service_categories:updated_at",
+            _ => "cursor:bill_payments:synced_at",
+        };
         var pull = new PullWorker(db, Sessions(owner), rest)
         {
-            Fault = step =>
-            {
-                if (step == "row" && point == "pull-mid-page" && ++rows == 2 ||
-                    step == "page" && point == "pull-between-pages" ||
-                    step == "cursor" && point == "pull-before-cursor") throw new ProcessKillException(point);
-            },
+            Fault = step => { if (step == target && (!target.StartsWith("row:", StringComparison.Ordinal) || ++rows == 2)) throw new ProcessKillException(point); },
         };
         await Assert.ThrowsAsync<ProcessKillException>(() => pull.PullAsync());
-        using var cursor = db.Connection.CreateCommand(); cursor.CommandText = "select count(*) from pull_cursors;";
+        var parts = target.Split(':'); using var cursor = db.Connection.CreateCommand();
+        cursor.CommandText = "select count(*) from pull_cursors where table_name=$table and cursor_column=$column;";
+        cursor.Parameters.AddWithValue("$table", parts[1]); cursor.Parameters.AddWithValue("$column", parts[2]);
         Assert.Equal(point == "pull-between-pages" ? 1L : 0L, (long)cursor.ExecuteScalar()!);
     }
 
@@ -201,12 +234,22 @@ public sealed class SyncFaultInjectionTests : IDisposable
     }
 
     private static Task Execute(string sql, params (string Name, object Value)[] parameters) => Scalar(sql, parameters);
-    private static Task Cleanup(SaleFixture f) => Execute("delete from public.journal_lines where entry_id in(select id from public.journal_entries where bill_id=@bill); delete from public.journal_entries where bill_id=@bill; delete from public.bill_payments where bill_id=@bill; delete from public.bill_items where bill_id=@bill; delete from public.bills where id=@bill; delete from public.customers where phone=@phone;", ("bill", f.BillId), ("phone", f.Phone));
+    private static Task Cleanup(SaleFixture f) => Execute("delete from public.journal_lines where entry_id in(select id from public.journal_entries where bill_id=@bill); delete from public.journal_entries where bill_id=@bill; delete from public.bill_payments where bill_id=@bill; delete from public.bill_items where bill_id=@bill; delete from public.bills where id=@bill; delete from public.customers where phone=@phone; delete from public.audit_log where new_data->>'phone'=@phone or old_data->>'phone'=@phone or new_data->>'name' like @marker||'-%' or old_data->>'name' like @marker||'-%'; delete from public.service_categories where name like @marker||'-%';", ("bill", f.BillId), ("phone", f.Phone), ("marker", f.Marker));
     public void Dispose() => _host.Dispose();
 
     private sealed record Owner(Guid StaffId, Guid BranchId, Guid DeviceId, string Token);
-    private sealed record SaleFixture(Guid CustomerId, Guid BillId, Guid[] ItemIds, Guid PaymentId, string Phone, string BillNo, decimal Total);
+    private sealed record SaleFixture(Guid CustomerId, Guid CanonicalId, Guid BillId, Guid[] ItemIds, Guid PaymentId, string Phone, string BillNo, string Marker, DateTimeOffset Now, decimal Total)
+    {
+        public string Identity() => $"customer={CustomerId},canonical={CanonicalId},bill={BillId},items={string.Join(",", ItemIds)},payment={PaymentId},phone={Phone},billNo={BillNo},at={Now:O}";
+    }
     private sealed class ProcessKillException(string point) : Exception("Injected process death: " + point);
+
+    private sealed class RecordingPullClient(ISalonPullClient inner) : ISalonPullClient
+    {
+        public List<PullPageRequest> Pages { get; } = [];
+        public async Task<IReadOnlyList<string>> PullPageAsync(PullPageRequest request, ActorSession session, CancellationToken cancellationToken)
+        { Pages.Add(request); return await inner.PullPageAsync(request, session, cancellationToken); }
+    }
 
     private sealed class FaultingPushClient(ISalonRestClient inner, string point) : ISalonRestClient
     {
