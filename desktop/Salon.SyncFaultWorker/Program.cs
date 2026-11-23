@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using Salon.Data;
 using Salon.Sync;
 
@@ -30,8 +33,10 @@ if (point == "pull-mid-page")
     await pull.PullAsync();
     return 4;
 }
-using var client = point == "mid-send" ? new HttpClient(new MidSendHandler(point)) : new HttpClient();
-ISalonRestClient rest = new SalonRestClient(new Uri("http://127.0.0.1:3001/"), client);
+using var proxy = point == "mid-send" ? new RequestObservedProxy(point) : null;
+if (proxy is not null) _ = proxy.Run();
+using var client = new HttpClient();
+ISalonRestClient rest = new SalonRestClient(proxy?.Endpoint ?? new Uri("http://127.0.0.1:3001/"), client);
 if (point is "before-send" or "after-send") rest = new BoundaryClient(rest, point);
 await new OutboxPushWorker(db, sessions, rest).PushPendingAsync();
 return 5;
@@ -60,15 +65,35 @@ sealed class ChildSessions(ActorSession session) : ISyncDownSessionProvider
     public ValueTask<ActorSession?> RefreshSessionAsync(Guid actor, CancellationToken cancellationToken) => ValueTask.FromResult<ActorSession?>(null);
 }
 
-sealed class MidSendHandler(string point) : DelegatingHandler
+sealed class RequestObservedProxy(string point) : IDisposable
 {
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+    public Uri Endpoint { get; private set; } = null!;
+    public async Task Run()
     {
-        InnerHandler ??= new HttpClientHandler();
-        var pending = base.SendAsync(request, cancellationToken);
-        ChildSignal.Halt(point);
-        return await pending;
+        _listener.Start(); Endpoint = new Uri($"http://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}/");
+        using var incoming = await _listener.AcceptTcpClientAsync(); using var outgoing = new TcpClient();
+        await outgoing.ConnectAsync(IPAddress.Loopback, 3001); await using var input = incoming.GetStream(); await using var output = outgoing.GetStream();
+        using var request = new MemoryStream(); var buffer = new byte[8192]; var headerEnd = -1; var bodyLength = 0;
+        while (headerEnd < 0 || request.Length < headerEnd + bodyLength)
+        {
+            var read = await input.ReadAsync(buffer); if (read == 0) throw new EndOfStreamException("Client closed before its request completed.");
+            request.Write(buffer, 0, read);
+            if (headerEnd < 0)
+            {
+                var text = Encoding.ASCII.GetString(request.GetBuffer(), 0, (int)request.Length); var marker = text.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+                if (marker >= 0)
+                {
+                    headerEnd = marker + 4;
+                    var header = text.Split("\r\n").Single(line => line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase));
+                    bodyLength = int.Parse(header["Content-Length:".Length..]);
+                }
+            }
+        }
+        request.Position = 0; await request.CopyToAsync(output); await output.FlushAsync();
+        ChildSignal.Halt(point); // full request reached the real harness; response is still in flight
     }
+    public void Dispose() => _listener.Stop();
 }
 
 sealed class BoundaryClient(ISalonRestClient inner, string point) : ISalonRestClient

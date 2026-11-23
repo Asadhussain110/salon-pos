@@ -1351,9 +1351,19 @@ Harness bootstrap succeeded (PostgREST 3000/3001 HTTP 200) and the full baseline
 
 A focused before/after query found 11 leaked audit rows (two-PC devices/till and license app_state). Fixture cleanup now covers their exact ids/watermark and runs physical device/till deletion before audit deletion so DELETE-trigger rows are also removed; the first ordering left six rows and was corrected rather than weakening the gate. Both PCs also received real distinct P1/P2 server device rows. Final focused run: **AUDIT_BEFORE=66103, AUDIT_AFTER=66103**, 23/23 green. Post-fix full regression **270/270 in 1 m 15 s**, build 0/0, scan clean 443 files, hashes OK, trace unchanged, orphan workers 0. Exact line count is recalculated at RECORD after all review fixes.
 
-## STEP 4 CRITIQUE (fresh-context dispatch + explicit self-critique fallback)
+## STEP 4 CRITIQUE (fresh-context independent reviewer) + STEP 5 REFINE
 
-A fresh-context read-only critic received the diff, requirements and evidence, and was later asked to conclude without more test runs. It had not returned by completion of verification and REFINE, so this iteration records an explicit role-switch self-critique rather than claiming independent acceptance. The separate mandatory DeepSeek end-of-slice review remains the NEXT ACTION and covers this diff. Self-critique found FI-6 (audit fixture leakage, fixed above), confirmed the credit journal oracle against SQL, checked all five process-kill boundaries and finally-reaping paths, and found no open CRITICAL/HIGH. Any late independent finding remains actionable in that exit review.
+The reviewer returned **1 HIGH + 4 MEDIUM** after the checkpoint commit; all were fixed and independently re-checked before this RECORD handoff.
+
+| ID | Severity | Finding | Disposition |
+|----|----------|---------|-------------|
+| FI-7 | HIGH | `base.SendAsync()` + immediate READY did not prove a distinct in-flight send. | FIXED: a loopback TCP proxy reads the complete Content-Length request, forwards and flushes it to real PostgREST 3001, then signals READY before reading any response. The parent kills only after that server-observed boundary. |
+| FI-8 | MEDIUM | Two-PC used arbitrary `P1-3641` strings and only `NotEqual`. | FIXED: real `BillNumbers.Format` values (`P1-003641`/`P2-003641`) and exact persisted server assertions for both device prefixes. |
+| FI-9 | MEDIUM | Two-PC/clock/license/outage failures lacked enough ids to reproduce UUID fixtures. | FIXED: failure wrappers include seed, both sale identities, devices/till or the single fixture identity as applicable. |
+| FI-10 | MEDIUM | Wrong-clock token dates expired against fixed 2026-11-18 defaults. | FIXED: paid/read-only/lock/issued dates all derive from the dynamic microsecond-precision shifted clock. |
+| FI-11 | MEDIUM | Wrong-clock drift probe used a shifted provider but sync workers used system time. | FIXED: the shifted provider reaches both workers; every outbox row is due exactly at that shifted `now` before drain. |
+
+Targeted reviewer verdict after REFINE: **all five findings closed; no remaining CRITICAL/HIGH/MEDIUM**. Focused 23/23 green twice, latest audit **68140 before = 68140 after**, full **270/270 in 1 m 29 s**, build 0/0, scan/hash/trace gates green/expected, zero orphan workers. FI-6 remains fixed as above.
 
 ## STEP 5 disposition of 3.6a handoff + applicable checklist
 
@@ -1362,4 +1372,6 @@ A fresh-context read-only critic received the diff, requirements and evidence, a
 - **Money YES:** credit and cash journal entry counts follow `/sql/02` exactly; per-bill/global trial balance, cash/AR movement, 200 dues, canonical customer references and no orphan money rows are asserted. No money-row update/delete path was introduced.
 - **Sync YES:** real process death, deterministic network loss/restart, real license denial/resume, refused-endpoint outage/recovery, wrong clocks and both sync orders all finish at the single shared invariant helper. Parent ordering mutation failed 22/23 and was exactly restored. UI scheduling and real GoTrue remain explicit non-claims.
 - **Security/quality YES:** only local mock JWTs and fake XOR test-key protection are used; no payload or token logging was added. Scan clean 443 files, SQL/master hashes OK, build 0/0, full 270/270, audit count unchanged and no orphan worker/tag. FI-6 is fixed; no new CRITICAL/HIGH/MEDIUM remains from the implementation checks.
+
+Final code+test count after all independent fixes: **368 changed lines**, including the test worker/proxy and fixtures (therefore still inside the cap before fixture exclusion). Checkpoint commit `5fce232`; review fixes are committed separately before this PROGRESS handoff. No tag was created or moved and `opencode.json` remains uncommitted.
 

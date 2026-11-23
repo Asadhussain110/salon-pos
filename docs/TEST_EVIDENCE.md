@@ -2745,6 +2745,41 @@ git tag --list slice-3-done
 > (no output)
 ```
 
-Final mechanical count is **322 changed code+test lines** (215 tracked additions + 9 deletions + 98 new-file lines), including the worker and all fixtures, inside the ~400 cap. Final graphify rebuild after REFINE: **2091 nodes / 5379 edges / 130 communities**; only the pre-existing generated mobile C++ header syntax warning was emitted. `global.json`, `Directory.Build.props`, SQL and MASTER_PROMPT are unchanged; no tag exists or was created/moved. Real GoTrue, UI drift/license banners and heartbeat scheduling remain unverified/later-slice boundaries.
+### Independent critique and post-review REFINE
+
+The fresh-context reviewer returned **1 HIGH + 4 MEDIUM**: mid-send was not independently observed, two-PC bill strings/prefix assertions were weak, reproduction diagnostics were incomplete, token dates were fixed, and sync workers used the system clock. All were fixed without weakening a scenario. `RequestObservedProxy` now observes the complete request, forwards/flushes it to real PostgREST and only then signals READY before the response. Bill numbers use `BillNumbers.Format` with exact server assertions; failure wrappers print every fixture id; all license dates are relative; shifted time reaches both workers with outbox rows exactly due. Targeted independent re-check: **all five closed, no remaining CRITICAL/HIGH/MEDIUM**.
+
+```
+AUDIT_BEFORE_REVIEW_RECHECK=68140
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~SyncFaultInjectionTests"
+> Passed!  - Failed:     0, Passed:    23, Skipped:     0, Total:    23, Duration: 41 s - Salon.Tests.dll (net10.0)
+AUDIT_AFTER_REVIEW_RECHECK=68140
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed:     0, Passed:   270, Skipped:     0, Total:   270, Duration: 1 m 29 s - Salon.Tests.dll (net10.0)
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded.
+> 0 Warning(s)
+> 0 Error(s)
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (443 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+trace.py
+> Found 131 requirement IDs; SYN-01..SYN-10 AUTO
+> FAIL: 95 requirement(s) not covered; TRACE_EXIT=1 (expected; 36 AUTO / 95 later-slice)
+ORPHAN_WORKER_PROCESSES=0
+```
+
+Final mechanical count is **368 changed code+test lines** (232 tracked additions + 13 deletions + 123 new-file lines), including the proxy/worker and all fixtures, inside the ~400 cap. Final graphify rebuild after independent-review REFINE: **2095 nodes / 5387 edges / 125 communities**; only the pre-existing generated mobile C++ header syntax warning was emitted. `global.json`, `Directory.Build.props`, SQL and MASTER_PROMPT are unchanged; no tag exists or was created/moved. Real GoTrue, UI drift/license banners and heartbeat scheduling remain unverified/later-slice boundaries.
 
 

@@ -128,8 +128,8 @@ public sealed class SyncFaultInjectionTests : IDisposable
     public async Task SYN08_TwoPcBothOrders_OneCustomerUniqueBillsSessionsAndDues(bool reverse, int seed)
     {
         var owner = await OwnerAsync(); var firstDevice = UuidV7.NewGuid(); var secondDevice = UuidV7.NewGuid(); var till = UuidV7.NewGuid();
-        var firstFixture = Sale("two-first", seed) with { BillNo = "P1-" + seed, Method = "credit" };
-        var secondFixture = Sale("two-second", seed + 10) with { Phone = firstFixture.Phone, BillNo = "P2-" + seed, Method = "credit" };
+        var firstFixture = Sale("two-first", seed) with { BillNo = BillNumbers.Format("P1", seed), Method = "credit" };
+        var secondFixture = Sale("two-second", seed + 10) with { Phone = firstFixture.Phone, BillNo = BillNumbers.Format("P2", seed), Method = "credit" };
         var first = _host.OpenInitialized("two-first-" + reverse); var second = _host.OpenInitialized("two-second-" + reverse);
         try
         {
@@ -142,10 +142,12 @@ public sealed class SyncFaultInjectionTests : IDisposable
             await AssertSyncInvariants(first, reverse ? firstFixture with { CanonicalId = secondFixture.CustomerId } : firstFixture);
             await AssertSyncInvariants(second, reverse ? secondFixture : secondFixture with { CanonicalId = firstFixture.CustomerId });
             Assert.NotEqual(firstFixture.BillNo, secondFixture.BillNo);
+            Assert.Equal(BillNumbers.Format("P1", seed), await TextScalar("select bill_no from public.bills where id=@id;", ("id", firstFixture.BillId)));
+            Assert.Equal(BillNumbers.Format("P2", seed), await TextScalar("select bill_no from public.bills where id=@id;", ("id", secondFixture.BillId)));
             Assert.Equal(2L, await Scalar("select count(*) from public.journal_entries where bill_id in(@first,@second) and till_session_id=@till;", ("first", firstFixture.BillId), ("second", secondFixture.BillId), ("till", till)));
             Assert.Equal(200m, LocalMirrors.CustomerDues(first).Single(row => row.CustomerId == (reverse ? secondFixture.CustomerId : firstFixture.CustomerId)).Dues);
         }
-        catch (Exception error) { throw new InvalidOperationException($"Reproduce with two-PC reverse={reverse}, seed={seed}.", error); }
+        catch (Exception error) { throw new InvalidOperationException($"Reproduce with two-PC reverse={reverse}, seed={seed}, first={firstFixture.Identity()}, second={secondFixture.Identity()}, devices={firstDevice}/{secondDevice}, till={till}.", error); }
         finally
         {
             first.Dispose(); second.Dispose();
@@ -167,11 +169,14 @@ public sealed class SyncFaultInjectionTests : IDisposable
             Assert.NotNull(drift); Assert.True(drift.Value.Duration() > TimeSpan.FromMinutes(115)); Assert.True(Math.Abs((drift.Value + TimeSpan.FromHours(offset)).TotalSeconds) < 10);
             Assert.True(LicenseStateMachine.EvaluateClockDrift(drift.Value, fixture.Now.ToString("yyyy-MM-dd"), null).ClockDriftBanner);
             var now = new DateTimeOffset(time.GetUtcNow().Ticks / TimeSpan.TicksPerMicrosecond * TimeSpan.TicksPerMicrosecond, TimeSpan.Zero);
-            var state = LicenseStateMachine.Compute(new LicenseStateContext(now, LicenseStateMachineTests.ValidToken(issuedAt: now.AddDays(-1)),
+            var state = LicenseStateMachine.Compute(new LicenseStateContext(now, LicenseStateMachineTests.ValidToken(
+                paidUntil: now.AddDays(10), readOnlyAfter: now.AddDays(20), lockAfter: now.AddDays(30), issuedAt: now.AddDays(-1)),
                 LicenseStateMachineTests.Keys(), now, null, false, false, DateTimeOffset.UtcNow));
             Assert.Equal(offset < 0, state.IsClockRollback); Assert.Equal(offset > 0, state.IsCheckoutAllowed);
-            await DrainPush(db, owner); await DrainPull(db, owner); await AssertSyncInvariants(db, fixture);
+            using (var due = db.Connection.CreateCommand()) { due.CommandText = "update outbox set next_attempt_at=$now;"; due.Parameters.AddWithValue("$now", time.GetUtcNow()); due.ExecuteNonQuery(); }
+            await DrainPush(db, owner, time); await DrainPull(db, owner, time); await AssertSyncInvariants(db, fixture);
         }
+        catch (Exception error) { throw new InvalidOperationException($"Reproduce with clock offset={offset}, seed={seed}, fixture={fixture.Identity()}.", error); }
         finally { db.Dispose(); await Cleanup(fixture); }
     }
 
@@ -191,6 +196,7 @@ public sealed class SyncFaultInjectionTests : IDisposable
             await Execute("update public.app_state set is_read_only=false where id=1;"); worker.ResumeLicenseAfterTokenRefresh();
             Assert.Equal(3, await worker.PushPendingAsync()); await DrainPull(db, owner); await AssertSyncInvariants(db, fixture);
         }
+        catch (Exception error) { throw new InvalidOperationException($"Reproduce with license seed={seed}, fixture={fixture.Identity()}.", error); }
         finally { await Execute("update public.app_state set is_read_only=false where id=1; delete from public.audit_log where table_name='app_state' and id>@audit;", ("audit", auditStart)); db.Dispose(); await Cleanup(fixture); }
     }
 
@@ -209,6 +215,7 @@ public sealed class SyncFaultInjectionTests : IDisposable
             Assert.Equal(4, await new OutboxPushWorker(db, new FakeActorSessions().Add(owner.StaffId, owner.Token), rest, time, new Random(seed)).PushPendingAsync());
             await DrainPull(db, owner); await AssertSyncInvariants(db, fixture);
         }
+        catch (Exception error) { throw new InvalidOperationException($"Reproduce with outage seed={seed}, fixture={fixture.Identity()}.", error); }
         finally { db.Dispose(); await Cleanup(fixture); }
     }
 
@@ -249,21 +256,21 @@ public sealed class SyncFaultInjectionTests : IDisposable
         Assert.Contains(recovered.Outbox.AsNoTracking(), row => row.Status == "inflight");
     }
 
-    private static async Task DrainPush(LocalDatabase db, Owner owner)
+    private static async Task DrainPush(LocalDatabase db, Owner owner, TimeProvider? time = null)
     {
         using var http = new HttpClient(); var rest = new SalonRestClient(RestUri, http);
         using var before = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
         var pending = before.Outbox.AsNoTracking().Count(row => row.Status != "done");
-        var sent = await new OutboxPushWorker(db, Sessions(owner), rest).PushPendingAsync();
+        var sent = await new OutboxPushWorker(db, Sessions(owner), rest, time).PushPendingAsync();
         Assert.Equal(pending, sent);
         using var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
         Assert.All(context.Outbox.AsNoTracking(), row => Assert.Equal("done", row.Status));
     }
 
-    private static async Task<IReadOnlyList<PullPageRequest>> DrainPull(LocalDatabase db, Owner owner)
+    private static async Task<IReadOnlyList<PullPageRequest>> DrainPull(LocalDatabase db, Owner owner, TimeProvider? time = null)
     {
         using var http = new HttpClient(); var recording = new RecordingPullClient(new SalonRestClient(RestUri, http));
-        var pull = new PullWorker(db, Sessions(owner), recording); await pull.PullAsync(); Assert.Null(pull.FailureKind);
+        var pull = new PullWorker(db, Sessions(owner), recording, time); await pull.PullAsync(); Assert.Null(pull.FailureKind);
         return recording.Pages;
     }
 
@@ -392,6 +399,12 @@ public sealed class SyncFaultInjectionTests : IDisposable
     {
         await using var connection = new NpgsqlConnection(TestDb.ConnString); await connection.OpenAsync(); await using var command = new NpgsqlCommand(sql, connection);
         foreach (var (name, value) in parameters) command.Parameters.AddWithValue(name, value); return (decimal)(await command.ExecuteScalarAsync())!;
+    }
+
+    private static async Task<string> TextScalar(string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var connection = new NpgsqlConnection(TestDb.ConnString); await connection.OpenAsync(); await using var command = new NpgsqlCommand(sql, connection);
+        foreach (var (name, value) in parameters) command.Parameters.AddWithValue(name, value); return (string)(await command.ExecuteScalarAsync())!;
     }
 
     private static Task Execute(string sql, params (string Name, object Value)[] parameters) => Scalar(sql, parameters);
