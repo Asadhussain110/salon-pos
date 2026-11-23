@@ -1320,3 +1320,46 @@ The fresh-context reviewer reproduced 9/9 and returned no CRITICAL/HIGH, five ME
 
 Independent final verdict: **no CRITICAL/HIGH found**. This is iteration critique only, not the separate DeepSeek end-of-slice review.
 
+# Slice 3, Iteration 6b (3.6b) — remaining fault scenarios
+
+## STEP 0 blocking gate (2026-11-24)
+
+Harness bootstrap succeeded (PostgREST 3000/3001 HTTP 200) and the full baseline is **256/256**, with raw output in TEST_EVIDENCE.md. Only the pre-existing `opencode.json` is modified. D4, scenarios 2/3/5/12/13/15/16/18 and E2 were read; no tag may be created or moved and the .NET 10 lock files stay untouched.
+
+## STEP 1 PLAN (about 400 non-fixture code+test lines)
+
+1. Add a test-only `Salon.SyncFaultWorker` executable referencing production assemblies; `Salon.Tests` launches its DLL, waits for a deterministic READY boundary, calls real `Process.Kill(entireProcessTree: true)`, and always kills/reaps in `finally`.
+2. Add five external-kill cases (before send, mid-send, after send/before done, mid-pull-page, business-added/before-outbox) using the same SQLCipher path/key and real PostgREST; restart, drain and run the existing shared invariant oracle.
+3. Add the narrow internal `LocalWriteSession` business-added fault seam plus worker-only `InternalsVisibleTo`; no classifier, retry, SQL, production credentials or framework changes.
+4. Add seeded network-loss cases with deterministic before/after-send drops, restart/two-hour reconnect and exact-once drain; use a real refused local endpoint for salon-DB outage/recovery.
+5. Expand two-PC coverage into BOTH push orders with distinct device/bill prefixes, one canonical phone customer, credit dues, till-session journal assignment and shared invariants on both databases.
+6. Measure real HTTP-Date drift at local clocks ±2 h, feed D2 drift/rollback checkout rules, and prove push/pull still drains; keep token signing in the existing license test fixture.
+7. Lock real `app_state` after the first queue row, assert license pause/data retention, unlock/resume and drain; every new scenario ends at `AssertSyncInvariants` rather than a copied oracle.
+8. Extend the existing sale fixture only with payment method/optional prefix and customer-cleanup controls needed by credit/two-PC cases; all existing calls retain their defaults and assertions.
+9. VERIFY focused tests, fix product defects rather than tests, then break `depends_on` ordering and require several scenarios to fail before restoring it; run the complete final gates once.
+10. RECORD honest code+test and fixture line counts, close FI-1 only with real OS-kill evidence, rebuild graphify, commit code/evidence before final PROGRESS handoff to the DeepSeek end-of-slice review and 4.1 gate; stop without a tag.
+
+## STEP 2 GENERATE + STEP 3 VERIFY
+
+- Added 14 real-harness cases to the existing suite: five external OS kills (3621..3625), three seeded network-loss/restart cases (3631..3633), both two-PC orders (3641/3642), ±2 h clocks (3651/3652), license mid-queue (3661) and salon outage (3671). Every case calls the 3.6a `AssertSyncInvariants`; both two-PC databases are checked.
+- The test-only worker is a separate .NET 10 executable with no new package. The parent waits for each exact READY boundary, calls `Process.Kill(entireProcessTree: true)` and reaps in `finally`; zero matching worker processes remained after both green and mutation-failing runs. The only production change is the internal business-added fault callback and worker friend declarations.
+- Initial new-oracle mistakes were corrected against `/sql/02`: credit intentionally creates no bill-payment journal entry; blocked dependants retain pending without each receiving the first row's network error; token timestamps are microsecond-precision. Focused suite green **23/23**, full suite **270/270**, build 0/0, scan clean 443 files, hashes OK, trace 36 AUTO/95 later-slice uncovered.
+- Required mutation first disabled only the dependency guard (1/23 failed, insufficient), then also reversed seq order: **22/23 failed**, including all five external-kill scenarios and both PC orders. Exact ordering and guard restored; focused suite green 23/23. No test was changed to accommodate either mutation.
+- Current honest mechanical count, including the worker and all fixtures: **321 changed code+test lines** (214 additions + 9 deletions tracked, plus 98 new-file lines), inside the ~400 cap before excluding fixtures. REQUIREMENTS statuses updated without claiming UI/heartbeat/GoTrue or late-flag coverage.
+
+### Pre-critique REFINE: FI-6 fixture audit hygiene (MEDIUM, FIXED)
+
+A focused before/after query found 11 leaked audit rows (two-PC devices/till and license app_state). Fixture cleanup now covers their exact ids/watermark and runs physical device/till deletion before audit deletion so DELETE-trigger rows are also removed; the first ordering left six rows and was corrected rather than weakening the gate. Both PCs also received real distinct P1/P2 server device rows. Final focused run: **AUDIT_BEFORE=66103, AUDIT_AFTER=66103**, 23/23 green. Post-fix full regression **270/270 in 1 m 15 s**, build 0/0, scan clean 443 files, hashes OK, trace unchanged, orphan workers 0. Exact line count is recalculated at RECORD after all review fixes.
+
+## STEP 4 CRITIQUE (fresh-context dispatch + explicit self-critique fallback)
+
+A fresh-context read-only critic received the diff, requirements and evidence, and was later asked to conclude without more test runs. It had not returned by completion of verification and REFINE, so this iteration records an explicit role-switch self-critique rather than claiming independent acceptance. The separate mandatory DeepSeek end-of-slice review remains the NEXT ACTION and covers this diff. Self-critique found FI-6 (audit fixture leakage, fixed above), confirmed the credit journal oracle against SQL, checked all five process-kill boundaries and finally-reaping paths, and found no open CRITICAL/HIGH. Any late independent finding remains actionable in that exit review.
+
+## STEP 5 disposition of 3.6a handoff + applicable checklist
+
+- **FI-1 CLOSED:** five independent external `dotnet` worker processes were really killed by the parent OS API at before-send, in-flight send, after-send/before-done, second bill-item page apply, and business-staged/before-outbox. Each parent reaped its child, reopened the same SQLCipher database/key and drained through real PostgREST; final exact row, journal, trial-balance, cash, canonical-link, mirror, orphan/FK and outbox checks passed. This is no longer simulated-only coverage.
+- **Spec/REQ YES for scope:** SYN-01/02/03/04/05/06/07/08/09 and LIC-06 have named passing tests; D4 and E2 two-PC/customer/session/dues rules are exercised in both orders. No SQL identifier, dependency, framework or 1.9 feature was added. Fingerprint scenario 18 and token/backup scenario 15 are not sync-worker claims.
+- **Money YES:** credit and cash journal entry counts follow `/sql/02` exactly; per-bill/global trial balance, cash/AR movement, 200 dues, canonical customer references and no orphan money rows are asserted. No money-row update/delete path was introduced.
+- **Sync YES:** real process death, deterministic network loss/restart, real license denial/resume, refused-endpoint outage/recovery, wrong clocks and both sync orders all finish at the single shared invariant helper. Parent ordering mutation failed 22/23 and was exactly restored. UI scheduling and real GoTrue remain explicit non-claims.
+- **Security/quality YES:** only local mock JWTs and fake XOR test-key protection are used; no payload or token logging was added. Scan clean 443 files, SQL/master hashes OK, build 0/0, full 270/270, audit count unchanged and no orphan worker/tag. FI-6 is fixed; no new CRITICAL/HIGH/MEDIUM remains from the implementation checks.
+

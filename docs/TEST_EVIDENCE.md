@@ -2630,4 +2630,121 @@ Final line count after independent-review REFINE: checkpoint 233 + follow-up 87 
 
 Independent-review evidence: the reviewer closed the real-pagination, targeted-table, mirror and reproducibility findings. The residual category-audit cleanup was added after its re-check; the complete nine-case focused suite then reported **AUDIT_BEFORE=59916 AUDIT_AFTER=59916**. Final full regression after all review fixes: **256/256 in 1 m 16 s**, build 0 warnings/0 errors, scan clean 440 files, SQL/master hashes OK, trace 36 AUTO/95 expected later-slice uncovered. External child-process termination remains the sole new MEDIUM handoff to 3.6b (FI-1); all other independent findings are closed.
 
+## Slice 3, iteration 3.6b - STEP 0 blocking gate (2026-11-24)
+
+```
+& .\tools\harness\setup_harness.ps1
+> central schema already loaded - skipping 01
+> salon schema already loaded - skipping 02 and seed
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed:     0, Passed:   256, Skipped:     0, Total:   256, Duration: 48 s - Salon.Tests.dll (net10.0)
+```
+
+Baseline is green at the expected **256/256**. HEAD is the 3.6a handoff; only the pre-existing `opencode.json` modification is present. D4, scenarios 2/3/5/12/13/15/16/18 and E2 were read; scenario 18 remains a fingerprint-input concern and scenario 15 remains token/backup work, while this iteration implements the owner's enumerated sync scope.
+
+## Slice 3, iteration 3.6b - focused VERIFY and mutation
+
+Tests and the disposable worker were written before the production `LocalWriteSession` boundary. The initial RED compile showed the missing `Fault` seam (and three worker-local function accessibility errors, fixed in the fixture). The first real run then exposed three incorrect new-fixture expectations: credit payments create no second payment journal entry by `/sql/02` lines 1322-1327, dependants waiting behind the first network failure do not each carry that error, and license tokens require microsecond timestamps. The shared oracle now derives the exact credit/cash journal counts, the outage assertion distinguishes four retained pending rows from the one attempted network row, and the clock fixture is truncated to SQL precision. No production recovery rule was weakened.
+
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~SyncFaultInjectionTests"
+> Passed!  - Failed:     0, Passed:    23, Skipped:     0, Total:    23, Duration: 40 s - Salon.Tests.dll (net10.0)
+```
+
+These are the nine 3.6a cases plus 14 new cases: five REAL external `Process.Kill(entireProcessTree: true)` points, three seeded network drops, both two-PC orders, two wrong clocks, license mid-queue and salon-DB outage. Each ends at the existing `AssertSyncInvariants`; the external cases kill a separate `dotnet Salon.SyncFaultWorker.dll` process after its READY boundary and reopen the same DB/key files. Seeds 3621..3671 identify every case.
+
+MUTATION 1 (dependency guard disabled, original seq order) produced `Failed: 1, Passed: 22`; this alone was insufficient for the owner's several-scenario requirement. MUTATION 2 kept the guard disabled and reversed candidate ordering to `OrderByDescending(row => row.Seq)`, genuinely sending children before parents. Real result:
+
+```
+Failed!  - Failed:    22, Passed:     1, Skipped:     0, Total:    23, Duration: 22 s
+Representative failures: business-outbox, before-send, all five external-kill cases,
+both two-PC orders, all three network-loss cases, both clocks, license mid-queue and outage.
+DrainPush expected 4 (or 5) completed rows but actual 1; no assertions were changed.
+```
+
+Both exact lines were restored (`OrderBy(row => row.Seq)` and the real `depends_on` guard). The post-restore focused suite again passed **23/23 in 36 s**. A later process query covers both successful and failed/mutation runs:
+
+```
+$workers = @(Get-CimInstance Win32_Process -Filter "Name = 'dotnet.exe'" | Where-Object { $_.CommandLine -like '*Salon.SyncFaultWorker*' })
+> ORPHAN_WORKER_PROCESSES=0
+```
+
+## Slice 3, iteration 3.6b - final STEP 3 gates
+
+```
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed:     0, Passed:   270, Skipped:     0, Total:   270, Duration: 1 m 6 s - Salon.Tests.dll (net10.0)
+> (256 baseline + 14 new)
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded.
+> 0 Warning(s)
+> 0 Error(s)
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (443 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+> Found 131 requirement IDs
+> SYN-01..SYN-10: AUTO
+> FAIL: 95 requirement(s) not covered by any test
+> TRACE_EXIT=1 (expected before the final project gate; 36 AUTO / 95 later-slice uncovered)
+```
+
+### REFINE: audit-hygiene gate and final regression
+
+An additional fixture-hygiene check initially found `AUDIT_BEFORE=66103`, `AUDIT_AFTER=66114`. The 11 rows were exactly two-PC device/till audit rows and license `app_state` updates. Cleanup now removes only fixture device/till audit ids and license rows above the pre-test audit watermark; physical device/till rows are deleted BEFORE their audit rows so DELETE-trigger rows are included too. The first correction still left six DELETE rows, proving that ordering requirement. Both PCs now use newly inserted P1/P2 device ids (rather than only relabelling the seeded D1 device locally).
+
+```
+AUDIT_BEFORE=66103
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~SyncFaultInjectionTests"
+> Passed!  - Failed:     0, Passed:    23, Skipped:     0, Total:    23, Duration: 51 s - Salon.Tests.dll (net10.0)
+AUDIT_AFTER=66103
+```
+
+Post-REFINE complete gates:
+
+```
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed:     0, Passed:   270, Skipped:     0, Total:   270, Duration: 1 m 15 s - Salon.Tests.dll (net10.0)
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded.
+> 0 Warning(s)
+> 0 Error(s)
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (443 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+trace.py
+> Found 131 requirement IDs; SYN-01..SYN-10 AUTO
+> FAIL: 95 requirement(s) not covered; TRACE_EXIT=1 (expected; 36 AUTO / 95 later-slice)
+
+ORPHAN_WORKER_PROCESSES=0
+git tag --list slice-3-done
+> (no output)
+```
+
+Final mechanical count is **322 changed code+test lines** (215 tracked additions + 9 deletions + 98 new-file lines), including the worker and all fixtures, inside the ~400 cap. Final graphify rebuild after REFINE: **2091 nodes / 5379 edges / 130 communities**; only the pre-existing generated mobile C++ header syntax warning was emitted. `global.json`, `Directory.Build.props`, SQL and MASTER_PROMPT are unchanged; no tag exists or was created/moved. Real GoTrue, UI drift/license banners and heartbeat scheduling remain unverified/later-slice boundaries.
+
 

@@ -21,6 +21,8 @@ public sealed class LocalWriteSession : IDisposable
         _actorStaffId = actorStaffId;
     }
 
+    internal Action<string>? Fault { get; set; }
+
     public SalonDbContext Context => _context;
 
     public static LocalWriteSession Begin(LocalDatabase database, Guid actorStaffId)
@@ -54,6 +56,7 @@ public sealed class LocalWriteSession : IDisposable
         var message = OutboxMessage.Create(table, op, recordId, OutboxPayload.Serialize(entity), _actorStaffId, dependsOn);
         if (op == "update") _context.Update(entity);
         else _context.Add(entity);
+        Fault?.Invoke("business-added");
         _context.Outbox.Add(message);
         return message;
     }

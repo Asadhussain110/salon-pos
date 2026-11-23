@@ -4,6 +4,7 @@
   <Project Path="Salon.Data/Salon.Data.csproj" />
   <Project Path="Salon.Services/Salon.Services.csproj" />
   <Project Path="Salon.Sync/Salon.Sync.csproj" />
+  <Project Path="Salon.SyncFaultWorker/Salon.SyncFaultWorker.csproj" />
   <Project Path="Salon.Tests/Salon.Tests.csproj" />
   <Project Path="Salon.ViewModels/Salon.ViewModels.csproj" />
 </Solution>

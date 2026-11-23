@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Salon.Core;
 using Salon.Data;
 using Salon.Sync;
 
@@ -70,6 +72,164 @@ public sealed class SyncFaultInjectionTests : IDisposable
         finally { db.Dispose(); await Cleanup(fixture); }
     }
 
+    [Theory(DisplayName = "SYN-01/SYN-02/SYN-03/SYN-06: real external process kills restart and drain exactly once")]
+    [InlineData("before-send", 3621)]
+    [InlineData("mid-send", 3622)]
+    [InlineData("after-send", 3623)]
+    [InlineData("pull-mid-page", 3624)]
+    [InlineData("business-outbox", 3625)]
+    public async Task SYN03_ExternalProcessKills_RestartSameFile_DrainExactlyOnce(string point, int seed)
+    {
+        var owner = await OwnerAsync(); var fixture = Sale(point, seed); var name = "external-" + point;
+        var db = _host.OpenInitialized(name);
+        try
+        {
+            if (point != "business-outbox") SeedSale(db, owner, fixture);
+            if (point == "pull-mid-page") await DrainPush(db, owner);
+            db.Dispose();
+            await KillChild(point, _host.DatabasePath(name), _host.KeyPath(name), owner);
+            db = _host.Reopen(name);
+            if (point == "business-outbox")
+            {
+                using var rolledBack = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
+                Assert.Empty(rolledBack.ServiceCategories); Assert.Empty(rolledBack.Outbox); SeedSale(db, owner, fixture);
+            }
+            await DrainPush(db, owner); await DrainPull(db, owner); await AssertSyncInvariants(db, fixture);
+        }
+        catch (Exception error) { throw new InvalidOperationException($"Reproduce with external point={point}, seed={seed}, fixture={fixture.Identity()}.", error); }
+        finally { db.Dispose(); await Cleanup(fixture); }
+    }
+
+    [Theory(DisplayName = "SYN-02/SYN-03/SYN-05: seeded network loss drains after reboot and two-hour reconnect")]
+    [InlineData(3631)]
+    [InlineData(3632)]
+    [InlineData(3633)]
+    public async Task SYN05_SeededNetworkLoss_ReconnectsWithoutLossOrDuplicates(int seed)
+    {
+        var owner = await OwnerAsync(); var fixture = Sale("network", seed); var db = _host.OpenInitialized("network-" + seed);
+        try
+        {
+            SeedSale(db, owner, fixture); using var http = new HttpClient();
+            var rest = new NetworkLossClient(new SalonRestClient(RestUri, http), seed); var time = new FixedTimeProvider(fixture.Now);
+            var initiallySent = await new OutboxPushWorker(db, new FakeActorSessions().Add(owner.StaffId, owner.Token), rest, time, new Random(seed)).PushPendingAsync();
+            using (var pending = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+                Assert.Contains(pending.Outbox.AsNoTracking(), row => row.Status != "done");
+            db.Dispose(); db = _host.Reopen("network-" + seed); time.Now += TimeSpan.FromHours(2); rest.Reconnect();
+            Assert.Equal(4 - initiallySent, await new OutboxPushWorker(db, new FakeActorSessions().Add(owner.StaffId, owner.Token), rest, time, new Random(seed)).PushPendingAsync());
+            await DrainPull(db, owner); await AssertSyncInvariants(db, fixture);
+        }
+        catch (Exception error) { throw new InvalidOperationException($"Reproduce with network seed={seed}, fixture={fixture.Identity()}.", error); }
+        finally { db.Dispose(); await Cleanup(fixture); }
+    }
+
+    [Theory(DisplayName = "SYN-02/SYN-04/SYN-08/SYN-09/E2: two offline PCs reconcile in either sync order")]
+    [InlineData(false, 3641)]
+    [InlineData(true, 3642)]
+    public async Task SYN08_TwoPcBothOrders_OneCustomerUniqueBillsSessionsAndDues(bool reverse, int seed)
+    {
+        var owner = await OwnerAsync(); var firstDevice = UuidV7.NewGuid(); var secondDevice = UuidV7.NewGuid(); var till = UuidV7.NewGuid();
+        var firstFixture = Sale("two-first", seed) with { BillNo = "P1-" + seed, Method = "credit" };
+        var secondFixture = Sale("two-second", seed + 10) with { Phone = firstFixture.Phone, BillNo = "P2-" + seed, Method = "credit" };
+        var first = _host.OpenInitialized("two-first-" + reverse); var second = _host.OpenInitialized("two-second-" + reverse);
+        try
+        {
+            await Execute("insert into public.devices(id,branch_id,name,bill_prefix,platform) values(@firstDevice,@branch,'E2 PC1','P1','windows'),(@secondDevice,@branch,'E2 PC2','P2','windows'); insert into public.till_sessions(id,branch_id,device_id,opened_at,opened_by,opening_cash) values(@till,@branch,@main,@opened,@actor,0);",
+                ("firstDevice", firstDevice), ("secondDevice", secondDevice), ("branch", owner.BranchId), ("main", owner.DeviceId), ("till", till), ("opened", firstFixture.Now.AddHours(-1)), ("actor", owner.StaffId));
+            SeedSale(first, owner with { DeviceId = firstDevice }, firstFixture, "P1"); SeedSale(second, owner with { DeviceId = secondDevice }, secondFixture, "P2");
+            if (reverse) { await DrainPush(second, owner); await DrainPush(first, owner); }
+            else { await DrainPush(first, owner); await DrainPush(second, owner); }
+            await DrainPull(first, owner); await DrainPull(second, owner);
+            await AssertSyncInvariants(first, reverse ? firstFixture with { CanonicalId = secondFixture.CustomerId } : firstFixture);
+            await AssertSyncInvariants(second, reverse ? secondFixture : secondFixture with { CanonicalId = firstFixture.CustomerId });
+            Assert.NotEqual(firstFixture.BillNo, secondFixture.BillNo);
+            Assert.Equal(2L, await Scalar("select count(*) from public.journal_entries where bill_id in(@first,@second) and till_session_id=@till;", ("first", firstFixture.BillId), ("second", secondFixture.BillId), ("till", till)));
+            Assert.Equal(200m, LocalMirrors.CustomerDues(first).Single(row => row.CustomerId == (reverse ? secondFixture.CustomerId : firstFixture.CustomerId)).Dues);
+        }
+        catch (Exception error) { throw new InvalidOperationException($"Reproduce with two-PC reverse={reverse}, seed={seed}.", error); }
+        finally
+        {
+            first.Dispose(); second.Dispose();
+            await Execute("delete from public.journal_lines where entry_id in(select id from public.journal_entries where bill_id in(@first,@second)); delete from public.journal_entries where bill_id in(@first,@second); delete from public.bill_payments where bill_id in(@first,@second); delete from public.bill_items where bill_id in(@first,@second); delete from public.bills where id in(@first,@second); delete from public.customers where phone=@phone; delete from public.till_sessions where id=@till; delete from public.devices where id in(@firstDeviceId,@secondDeviceId); delete from public.audit_log where new_data->>'phone'=@phone or old_data->>'phone'=@phone or (table_name='devices' and record_id in(@firstDevice,@secondDevice)) or (table_name='till_sessions' and record_id=@tillText);",
+                ("first", firstFixture.BillId), ("second", secondFixture.BillId), ("phone", firstFixture.Phone), ("firstDevice", firstDevice.ToString()), ("secondDevice", secondDevice.ToString()), ("tillText", till.ToString()), ("till", till), ("firstDeviceId", firstDevice), ("secondDeviceId", secondDevice));
+        }
+    }
+
+    [Theory(DisplayName = "SYN-02/SYN-07/LIC-06: plus/minus two-hour clocks report drift and rollback blocks checkout")]
+    [InlineData(-2, 3651)]
+    [InlineData(2, 3652)]
+    public async Task SYN07_WrongClocks_DriftRollbackAndSync(int offset, int seed)
+    {
+        var owner = await OwnerAsync(); var fixture = Sale("clock", seed); var db = _host.OpenInitialized("clock-" + offset);
+        try
+        {
+            SeedSale(db, owner, fixture); var time = new FixedTimeProvider(DateTimeOffset.UtcNow.AddHours(offset)); using var http = new HttpClient();
+            var rest = new SalonRestClient(RestUri, http, time); var drift = await rest.MeasureDriftAsync(default);
+            Assert.NotNull(drift); Assert.True(drift.Value.Duration() > TimeSpan.FromMinutes(115)); Assert.True(Math.Abs((drift.Value + TimeSpan.FromHours(offset)).TotalSeconds) < 10);
+            Assert.True(LicenseStateMachine.EvaluateClockDrift(drift.Value, fixture.Now.ToString("yyyy-MM-dd"), null).ClockDriftBanner);
+            var now = new DateTimeOffset(time.GetUtcNow().Ticks / TimeSpan.TicksPerMicrosecond * TimeSpan.TicksPerMicrosecond, TimeSpan.Zero);
+            var state = LicenseStateMachine.Compute(new LicenseStateContext(now, LicenseStateMachineTests.ValidToken(issuedAt: now.AddDays(-1)),
+                LicenseStateMachineTests.Keys(), now, null, false, false, DateTimeOffset.UtcNow));
+            Assert.Equal(offset < 0, state.IsClockRollback); Assert.Equal(offset > 0, state.IsCheckoutAllowed);
+            await DrainPush(db, owner); await DrainPull(db, owner); await AssertSyncInvariants(db, fixture);
+        }
+        finally { db.Dispose(); await Cleanup(fixture); }
+    }
+
+    [Fact(DisplayName = "SYN-02/SYN-05: license denial pauses mid-queue and unlock resumes without loss")]
+    public async Task SYN05_LicenseDeniedMidQueue_UnlockResumes()
+    {
+        const int seed = 3661; var owner = await OwnerAsync(); var fixture = Sale("license", seed); var db = _host.OpenInitialized("license-mid-queue");
+        var auditStart = await Scalar("select coalesce(max(id),0) from public.audit_log;");
+        try
+        {
+            SeedSale(db, owner, fixture); using var http = new HttpClient();
+            var rest = new LicenseLossClient(new SalonRestClient(RestUri, http), () => Execute("update public.app_state set is_read_only=true where id=1;"));
+            var worker = new OutboxPushWorker(db, new FakeActorSessions().Add(owner.StaffId, owner.Token), rest);
+            Assert.Equal(1, await worker.PushPendingAsync()); Assert.True(worker.LicensePaused);
+            using (var kept = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+            { Assert.Equal(1, kept.Bills.Count(row => row.Id == fixture.BillId)); Assert.Equal(3, kept.Outbox.Count(row => row.Status == "pending")); }
+            await Execute("update public.app_state set is_read_only=false where id=1;"); worker.ResumeLicenseAfterTokenRefresh();
+            Assert.Equal(3, await worker.PushPendingAsync()); await DrainPull(db, owner); await AssertSyncInvariants(db, fixture);
+        }
+        finally { await Execute("update public.app_state set is_read_only=false where id=1; delete from public.audit_log where table_name='app_state' and id>@audit;", ("audit", auditStart)); db.Dispose(); await Cleanup(fixture); }
+    }
+
+    [Fact(DisplayName = "SYN-02/SYN-05: salon DB unreachable then resumed recovers sync")]
+    public async Task SYN05_SalonDatabaseOutage_ResumeRecovers()
+    {
+        const int seed = 3671; var owner = await OwnerAsync(); var fixture = Sale("outage", seed); var db = _host.OpenInitialized("salon-outage");
+        try
+        {
+            SeedSale(db, owner, fixture); using var http = new HttpClient(); var time = new FixedTimeProvider(fixture.Now);
+            var rest = new ReconnectClient(new SalonRestClient(new Uri("http://127.0.0.1:9/"), http), new SalonRestClient(RestUri, http));
+            Assert.Equal(0, await new OutboxPushWorker(db, new FakeActorSessions().Add(owner.StaffId, owner.Token), rest, time, new Random(seed)).PushPendingAsync());
+            using (var kept = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+            { Assert.Equal(4, kept.Outbox.Count(row => row.Status == "pending")); Assert.Equal(1, kept.Outbox.Count(row => row.ErrorClass == "network")); }
+            rest.Reconnect(); time.Now += TimeSpan.FromMinutes(6);
+            Assert.Equal(4, await new OutboxPushWorker(db, new FakeActorSessions().Add(owner.StaffId, owner.Token), rest, time, new Random(seed)).PushPendingAsync());
+            await DrainPull(db, owner); await AssertSyncInvariants(db, fixture);
+        }
+        finally { db.Dispose(); await Cleanup(fixture); }
+    }
+
+    private static async Task KillChild(string point, string database, string key, Owner owner)
+    {
+        var worker = Path.Combine(AppContext.BaseDirectory, "Salon.SyncFaultWorker.dll"); Assert.True(File.Exists(worker), worker);
+        var info = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (var argument in new[] { worker, point, database, key, owner.StaffId.ToString(), owner.Token }) info.ArgumentList.Add(argument);
+        using var process = new Process { StartInfo = info }; var started = false;
+        try
+        {
+            started = process.Start(); Assert.True(started); using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            Assert.Equal("READY:" + point, await process.StandardOutput.ReadLineAsync(timeout.Token));
+            process.Kill(entireProcessTree: true); await process.WaitForExitAsync();
+        }
+        finally
+        {
+            if (started && !process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); }
+        }
+    }
+
     private static async Task InjectPushFault(LocalDatabase db, Owner owner, SaleFixture fixture, string point)
     {
         if (point == "between-remap-steps")
@@ -127,9 +287,10 @@ public sealed class SyncFaultInjectionTests : IDisposable
         Assert.Equal((long)fixture.ItemIds.Length, await Scalar("select count(*) from public.bill_items where bill_id=@id;", ("id", fixture.BillId)));
         Assert.Equal(1L, await Scalar("select count(*) from public.bill_payments where bill_id=@id;", ("id", fixture.BillId)));
         Assert.Equal(1L, await Scalar("select count(*) from public.customers where phone=@phone;", ("phone", fixture.Phone)));
-        Assert.Equal((long)fixture.ItemIds.Length + 1, await Scalar("select count(*) from public.journal_entries where bill_id=@id;", ("id", fixture.BillId)));
-        Assert.Equal(2L * (fixture.ItemIds.Length + 1), await Scalar("select count(*) from public.journal_lines l join public.journal_entries e on e.id=l.entry_id where e.bill_id=@id;", ("id", fixture.BillId)));
-        Assert.Equal(fixture.Total, await DecimalScalar("select coalesce(sum(l.debit-l.credit),0) from public.journal_lines l join public.journal_entries e on e.id=l.entry_id join public.ledger_accounts a on a.id=l.account_id where e.bill_id=@id and a.code='1000';", ("id", fixture.BillId)));
+        var journalEntries = fixture.ItemIds.Length + (fixture.Method == "credit" ? 0 : 1);
+        Assert.Equal((long)journalEntries, await Scalar("select count(*) from public.journal_entries where bill_id=@id;", ("id", fixture.BillId)));
+        Assert.Equal(2L * journalEntries, await Scalar("select count(*) from public.journal_lines l join public.journal_entries e on e.id=l.entry_id where e.bill_id=@id;", ("id", fixture.BillId)));
+        Assert.Equal(fixture.Method == "cash" ? fixture.Total : 0m, await DecimalScalar("select coalesce(sum(l.debit-l.credit),0) from public.journal_lines l join public.journal_entries e on e.id=l.entry_id join public.ledger_accounts a on a.id=l.account_id where e.bill_id=@id and a.code='1000';", ("id", fixture.BillId)));
         Assert.Equal(0m, await DecimalScalar("select coalesce(sum(l.debit-l.credit),0) from public.journal_lines l join public.journal_entries e on e.id=l.entry_id where e.bill_id=@id;", ("id", fixture.BillId)));
         Assert.Equal(0L, await Scalar("select (select count(*) from public.bills b left join public.customers c on c.id=b.customer_id where b.id=@id and c.id is null)+(select count(*) from public.bill_items i left join public.bills b on b.id=i.bill_id where i.bill_id=@id and b.id is null)+(select count(*) from public.bill_payments p left join public.bills b on b.id=p.bill_id where p.bill_id=@id and b.id is null);", ("id", fixture.BillId)));
         using (var check = db.Connection.CreateCommand()) { check.CommandText = "pragma foreign_key_check;"; using var fkReader = check.ExecuteReader(); Assert.False(fkReader.Read()); }
@@ -166,12 +327,12 @@ public sealed class SyncFaultInjectionTests : IDisposable
         Assert.Empty(verify.ServiceCategories); Assert.Empty(verify.Outbox);
     }
 
-    private static void SeedSale(LocalDatabase db, Owner owner, SaleFixture fixture)
+    private static void SeedSale(LocalDatabase db, Owner owner, SaleFixture fixture, string prefix = "S36")
     {
         var now = fixture.Now; var customer = new Customer(fixture.CustomerId, fixture.Phone, "Fault", null, null, null, true, null, true, owner.DeviceId, owner.StaffId, now, now);
         var bill = new Bill(fixture.BillId, fixture.BillNo, owner.BranchId, owner.DeviceId, fixture.CustomerId, null, null, fixture.Total, "none", 0, 0, 0, fixture.Total, "completed", null, null, null, null, now, owner.StaffId, now);
         using var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
-        context.AddRange(new Staff(owner.StaffId, null, "Owner", "owner", null, null, DateOnly.FromDateTime(now.Date), null, true, now, now), new Branch(owner.BranchId, "Main", null, null, true, now, now), new Device(owner.DeviceId, owner.BranchId, "PC", "S36", "windows", true, false, now, now), customer, bill);
+        context.AddRange(new Staff(owner.StaffId, null, "Owner", "owner", null, null, DateOnly.FromDateTime(now.Date), null, true, now, now), new Branch(owner.BranchId, "Main", null, null, true, now, now), new Device(owner.DeviceId, owner.BranchId, "PC", prefix, "windows", true, false, now, now), customer, bill);
         var customerRow = OutboxMessage.Create("customers", "insert", customer.Id, OutboxPayload.Serialize(customer), owner.StaffId);
         var billRow = OutboxMessage.Create("bills", "insert", bill.Id, OutboxPayload.Serialize(bill), owner.StaffId, customerRow.Id); context.Outbox.AddRange(customerRow, billRow);
         foreach (var id in fixture.ItemIds)
@@ -179,7 +340,7 @@ public sealed class SyncFaultInjectionTests : IDisposable
             var item = new BillItem(id, bill.Id, owner.BranchId, owner.DeviceId, "custom", null, null, null, "Fault line", 1, fixture.Total / fixture.ItemIds.Length, "none", 0, 0, fixture.Total / fixture.ItemIds.Length, null, 0, 0, 0, now, owner.StaffId, now);
             context.Add(item); context.Outbox.Add(OutboxMessage.Create("bill_items", "insert", id, OutboxPayload.Serialize(item), owner.StaffId, billRow.Id));
         }
-        var payment = new BillPayment(fixture.PaymentId, bill.Id, owner.BranchId, owner.DeviceId, "cash", fixture.Total, null, now, owner.StaffId, now);
+        var payment = new BillPayment(fixture.PaymentId, bill.Id, owner.BranchId, owner.DeviceId, fixture.Method, fixture.Total, null, now, owner.StaffId, now);
         context.Add(payment); context.Outbox.Add(OutboxMessage.Create("bill_payments", "insert", payment.Id, OutboxPayload.Serialize(payment), owner.StaffId, billRow.Id)); context.SaveChanges();
     }
 
@@ -238,11 +399,50 @@ public sealed class SyncFaultInjectionTests : IDisposable
     public void Dispose() => _host.Dispose();
 
     private sealed record Owner(Guid StaffId, Guid BranchId, Guid DeviceId, string Token);
-    private sealed record SaleFixture(Guid CustomerId, Guid CanonicalId, Guid BillId, Guid[] ItemIds, Guid PaymentId, string Phone, string BillNo, string Marker, DateTimeOffset Now, decimal Total)
+    private sealed record SaleFixture(Guid CustomerId, Guid CanonicalId, Guid BillId, Guid[] ItemIds, Guid PaymentId, string Phone, string BillNo, string Marker, DateTimeOffset Now, decimal Total, string Method = "cash")
     {
         public string Identity() => $"customer={CustomerId},canonical={CanonicalId},bill={BillId},items={string.Join(",", ItemIds)},payment={PaymentId},phone={Phone},billNo={BillNo},at={Now:O}";
     }
     private sealed class ProcessKillException(string point) : Exception("Injected process death: " + point);
+
+    private abstract class RestClientDecorator(ISalonRestClient inner) : ISalonRestClient
+    {
+        protected ISalonRestClient Inner { get; set; } = inner;
+        public virtual Task PushInsertsAsync(string table, IReadOnlyList<string> payloads, ActorSession session, CancellationToken cancellationToken) => Inner.PushInsertsAsync(table, payloads, session, cancellationToken);
+        public Task PushUpdateAsync(string table, Guid id, string payload, ActorSession session, CancellationToken cancellationToken) => Inner.PushUpdateAsync(table, id, payload, session, cancellationToken);
+        public Task<string> FetchRowAsync(string table, Guid id, ActorSession session, CancellationToken cancellationToken) => Inner.FetchRowAsync(table, id, session, cancellationToken);
+        public Task<string> FetchConflictRowAsync(string table, string key, string value, ActorSession session, CancellationToken cancellationToken) => Inner.FetchConflictRowAsync(table, key, value, session, cancellationToken);
+    }
+
+    private sealed class NetworkLossClient(ISalonRestClient inner, int seed) : RestClientDecorator(inner)
+    {
+        private readonly int _dropAt = new Random(seed).Next(1, 5); private readonly bool _afterSend = new Random(seed + 1).Next(2) == 0;
+        private int _calls; private bool _online = true;
+        public void Reconnect() => _online = true;
+        public override async Task PushInsertsAsync(string table, IReadOnlyList<string> payloads, ActorSession session, CancellationToken cancellationToken)
+        {
+            if (!_online) throw new HttpRequestException("Seeded network outage");
+            var drop = ++_calls == _dropAt;
+            if (drop && !_afterSend) _online = false;
+            if (_online) await Inner.PushInsertsAsync(table, payloads, session, cancellationToken);
+            if (drop) { _online = false; throw new HttpRequestException("Seeded network loss"); }
+        }
+    }
+
+    private sealed class ReconnectClient(ISalonRestClient offline, ISalonRestClient online) : RestClientDecorator(offline)
+    {
+        public void Reconnect() => Inner = online;
+    }
+
+    private sealed class LicenseLossClient(ISalonRestClient inner, Func<Task> lockSalon) : RestClientDecorator(inner)
+    {
+        private bool _locked;
+        public override async Task PushInsertsAsync(string table, IReadOnlyList<string> payloads, ActorSession session, CancellationToken cancellationToken)
+        {
+            await Inner.PushInsertsAsync(table, payloads, session, cancellationToken);
+            if (table == "customers" && !_locked) { _locked = true; await lockSalon(); }
+        }
+    }
 
     private sealed class RecordingPullClient(ISalonPullClient inner) : ISalonPullClient
     {

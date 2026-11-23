@@ -22,6 +22,7 @@
     <ProjectReference Include="..\Salon.Data\Salon.Data.csproj" />
     <ProjectReference Include="..\Salon.Services\Salon.Services.csproj" />
     <ProjectReference Include="..\Salon.Sync\Salon.Sync.csproj" />
+    <ProjectReference Include="..\Salon.SyncFaultWorker\Salon.SyncFaultWorker.csproj" />
   </ItemGroup>
 
 </Project>

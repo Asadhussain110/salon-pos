@@ -23,7 +23,7 @@ public class LicenseStateMachineTests
         Pub = Priv.PublicKey;
     }
 
-    private static Dictionary<string, byte[]> Keys() => new()
+    internal static Dictionary<string, byte[]> Keys() => new()
     {
         ["test-key"] = Pub.Export(KeyBlobFormat.RawPublicKey)
     };
@@ -36,7 +36,7 @@ public class LicenseStateMachineTests
                    .TrimEnd('=').Replace('+', '-').Replace('/', '_');
     }
 
-    private static string ValidToken(
+    internal static string ValidToken(
         DateTimeOffset? paidUntil = null, DateTimeOffset? readOnlyAfter = null,
         DateTimeOffset? lockAfter = null, DateTimeOffset? issuedAt = null,
         bool suspended = false)
