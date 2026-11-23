@@ -45,7 +45,7 @@
 - Step0 gate: harness healthy (PostgREST 3000/3001 HTTP 200); baseline **247/247**. Final full suite **256/256** (9 new real-PostgREST cases), build 0 warnings/0 errors, scan clean 440 files, SQL/master hashes OK, trace 36 AUTO / 95 later-slice uncovered (expected exit 1).
 - 3.6a delivered the owner's split: eight push/pull fault points with same-file restart/drain and duplicate bill/items/payment sends, all ending at one shared invariant oracle (server/journal counts, decimal cash, per-bill + global trial balance, canonical linkage, field mirrors, FK/orphans, drained outbox). Real 1001-row second-page `AfterKey`, second-bill-item mid-page and bill-payment pre-cursor faults are pinned; audit count is unchanged 59916 before/after the focused suite.
 - Required mutation removed the real idempotency header: after-send, mid-batch and duplicate-send scenarios failed (3/9), then the exact header was restored. Independent reviewer returned no CRITICAL/HIGH; its pagination/table-target/audit/mirror/reproducibility findings are closed. FI-1 (a REAL external child process is not yet killed) remains the sole new MEDIUM and is explicitly handed to 3.6b; current tests use escaping process-death exceptions + disposal/reopen.
-- Actual code+test count: **320 changed lines** including the independent-review follow-up, inside the ~400 cap. Checkpoint commit `3063ec7`; review fixes are in the following iter-6 commit. No product bug was exposed and no tag was created/moved.
+- Actual code+test count: **320 changed lines** including the independent-review follow-up, inside the ~400 cap. Checkpoint commit `3063ec7`; independent-review fixes commit `4526f4a`. No product bug was exposed and no tag was created/moved.
 - Graphify rebuilt after final gates: **2040 nodes / 5149 edges / 113 communities**. NOT verified: real OS-process kills (FI-1), network loss, both two-PC orders, integrated wrong clocks, license mid-queue and salon-DB outage (3.6b); real GoTrue and UI/heartbeat scheduling remain later slices.
 
 
@@ -59,7 +59,7 @@ subcommand - `update <path>` for code, `/graphify --update` (assistant) for docs
 (graphify-out/ is gitignored; excluded from scan + hash gate; `python -m graphify --help` for all commands)
 
 ## NEXT ACTION
-slice 3 iteration 3.6b: real external-child-process kill/restart (FI-1) plus remaining fault injection (seeded network loss, both two-PC sync orders/E2, ±2h clocks, license denial mid-queue, salon DB outage/recovery), reusing SyncFaultInjectionTests.AssertSyncInvariants. Then **slice 3 end-of-slice independent review (DeepSeek), then the 4.1 exit gate**. The review must cover 3.4 `db3751c`, 3.5, 3.6 `3063ec7` + its review-follow-up commit and 3.6b. `opencode.json` stays uncommitted; do not create or move any tag.
+slice 3 iteration 3.6b: real external-child-process kill/restart (FI-1) plus remaining fault injection (seeded network loss, both two-PC sync orders/E2, ±2h clocks, license denial mid-queue, salon DB outage/recovery), reusing SyncFaultInjectionTests.AssertSyncInvariants. Then **slice 3 end-of-slice independent review (DeepSeek), then the 4.1 exit gate**. The review must cover 3.4 `db3751c`, 3.5, 3.6 `3063ec7` + `4526f4a` and 3.6b. `opencode.json` stays uncommitted; do not create or move any tag.
 
 
 ## How to Resume (fresh session)
