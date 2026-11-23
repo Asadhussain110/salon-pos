@@ -10,6 +10,8 @@ namespace Salon.Sync;
 public interface ISalonRestClient
 {
     Task PushInsertsAsync(string table, IReadOnlyList<string> payloads, ActorSession session, CancellationToken cancellationToken);
+    Task PushUpdateAsync(string table, Guid id, string payload, ActorSession session, CancellationToken cancellationToken);
+    Task<string> FetchRowAsync(string table, Guid id, ActorSession session, CancellationToken cancellationToken);
     Task<string> FetchConflictRowAsync(string table, string businessKey, string value, ActorSession session, CancellationToken cancellationToken);
 }
 
@@ -37,13 +39,15 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient
 {
     private readonly Uri _restBaseUri;
     private readonly HttpClient _http;
+    private readonly TimeProvider _time;
 
-    public SalonRestClient(Uri restBaseUri, HttpClient? httpClient = null)
+    public SalonRestClient(Uri restBaseUri, HttpClient? httpClient = null, TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(restBaseUri);
         if (!restBaseUri.IsAbsoluteUri) throw new ArgumentException("REST base URI must be absolute.", nameof(restBaseUri));
         _restBaseUri = restBaseUri.AbsoluteUri.EndsWith('/') ? restBaseUri : new Uri(restBaseUri.AbsoluteUri + "/");
         _http = httpClient ?? new HttpClient();
+        _time = timeProvider ?? TimeProvider.System;
     }
 
     public async Task PushInsertsAsync(string table, IReadOnlyList<string> payloads, ActorSession session, CancellationToken cancellationToken)
@@ -107,6 +111,83 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient
             return rows[0].GetRawText();
         }
         catch (JsonException error) { throw new HttpRequestException("Conflict lookup response was malformed JSON.", error); }
+    }
+
+    /// <summary>D4: update operations are PATCH by id. Idempotency rules live in the caller (void/till close).</summary>
+    public async Task PushUpdateAsync(string table, Guid id, string payload, ActorSession session, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(table);
+        if (id == Guid.Empty) throw new ArgumentException("Update id is required.", nameof(id));
+        ArgumentNullException.ThrowIfNull(session);
+        using var request = new HttpRequestMessage(HttpMethod.Patch, new Uri(_restBaseUri, $"{table}?id=eq.{id}"));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        request.Headers.TryAddWithoutValidation("Prefer", "return=minimal");
+        request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+        using var response = await _http.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+            throw await ErrorAsync(table, response, session, cancellationToken, "Update to");
+    }
+
+    /// <summary>Fetches exactly one server row by primary key (void idempotency comparison). No network I/O inside local transactions.</summary>
+    public async Task<string> FetchRowAsync(string table, Guid id, ActorSession session, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(table);
+        if (id == Guid.Empty) throw new ArgumentException("Row id is required.", nameof(id));
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_restBaseUri, $"{table}?id=eq.{id}&limit=2"));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        using var response = await _http.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+            throw await ErrorAsync(table, response, session, cancellationToken, "Fetch from");
+        try
+        {
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+            if (json.RootElement.ValueKind != JsonValueKind.Array) throw new HttpRequestException("Row fetch response was not an array.");
+            var rows = json.RootElement.EnumerateArray().ToArray();
+            if (rows.Length != 1) throw new HttpRequestException("Row fetch did not return exactly one row.");
+            return rows[0].GetRawText();
+        }
+        catch (JsonException error) { throw new HttpRequestException("Row fetch response was malformed JSON.", error); }
+    }
+
+    /// <summary>SYN-07/D14: counts-only device sync report, upserted by device_id (/sql/04 L7).</summary>
+    public async Task ReportDeviceSyncStatusAsync(DeviceSyncStatusPayload status, ActorSession session, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(status);
+        ArgumentNullException.ThrowIfNull(session);
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_restBaseUri, "device_sync_status?on_conflict=device_id"));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        request.Headers.TryAddWithoutValidation("Prefer", "resolution=merge-duplicates,return=minimal");
+        request.Content = new StringContent("[" + DeviceSyncStatus.Serialize(status) + "]", Encoding.UTF8, "application/json");
+        using var response = await _http.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+            throw await ErrorAsync("device_sync_status", response, session, cancellationToken, "Report to");
+    }
+
+    /// <summary>SYN-07/D4: drift from the HTTP Date header of one probe request, corrected by half the round trip.</summary>
+    public async Task<TimeSpan?> MeasureDriftAsync(CancellationToken cancellationToken)
+    {
+        var sentAt = _time.GetUtcNow();
+        using var request = new HttpRequestMessage(HttpMethod.Head, _restBaseUri);
+        using var response = await _http.SendAsync(request, cancellationToken);
+        return ClockDrift.FromServerTime(response.Headers.Date, sentAt, _time.GetUtcNow());
+    }
+
+    private async Task<SalonRestException> ErrorAsync(string table, HttpResponseMessage response, ActorSession session,
+        CancellationToken cancellationToken, string operation)
+    {
+        string? code = null, message = null;
+        try
+        {
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+            if (json.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                if (json.RootElement.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String) code = c.GetString();
+                if (json.RootElement.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String) message = m.GetString();
+            }
+        }
+        catch (JsonException) { }
+        return new SalonRestException(table, response.StatusCode, code, message,
+            response.StatusCode == HttpStatusCode.Forbidden && await IsLicenseLockedAsync(session, cancellationToken), operation);
     }
 
     public async Task<IReadOnlyList<string>> PullPageAsync(PullPageRequest page, ActorSession session, CancellationToken cancellationToken)

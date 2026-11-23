@@ -282,10 +282,13 @@ internal sealed record RecordedBatch(string Table, IReadOnlyList<string> Payload
 internal sealed class RecordingRestClient : ISalonRestClient
 {
     public List<RecordedBatch> Batches { get; } = [];
+    public List<(string Table, Guid Id, string Payload)> Updates { get; } = [];
     public Dictionary<(string Table, string Key, string Value), string> ConflictRows { get; } = [];
+    public Dictionary<string, string> RowsById { get; } = [];
     public List<(string Table, string Key, string Value)> Fetches { get; } = [];
 
     public Func<RecordedBatch, Exception?>? Failure { get; set; }
+    public Func<(string Table, Guid Id, string Payload), Exception?>? UpdateFailure { get; set; }
 
     public Task PushInsertsAsync(string table, IReadOnlyList<string> payloads, ActorSession session, CancellationToken cancellationToken)
     {
@@ -293,6 +296,20 @@ internal sealed class RecordingRestClient : ISalonRestClient
         Batches.Add(batch);
         if (Failure?.Invoke(batch) is { } error) throw error;
         return Task.CompletedTask;
+    }
+
+    public Task PushUpdateAsync(string table, Guid id, string payload, ActorSession session, CancellationToken cancellationToken)
+    {
+        var update = (table, id, payload);
+        Updates.Add(update);
+        if (UpdateFailure?.Invoke(update) is { } error) throw error;
+        return Task.CompletedTask;
+    }
+
+    public Task<string> FetchRowAsync(string table, Guid id, ActorSession session, CancellationToken cancellationToken)
+    {
+        if (!RowsById.TryGetValue(table + ":" + id, out var row)) throw new HttpRequestException("Missing fake server row.");
+        return Task.FromResult(row);
     }
 
     public Task<string> FetchConflictRowAsync(string table, string businessKey, string value, ActorSession session, CancellationToken cancellationToken)

@@ -83,6 +83,28 @@ public sealed class OutboxPushWorker
             MarkDone([row]);
             return 1;
         }
+        catch (SalonRestException error) when (IsPushFailure(error, cancellationToken) && row.Row.Op == "update" &&
+                                               row.Row.Table == "bills" && error.PostgresCode == "P0001")
+        {
+            // D4 idempotency: a void that finds the bill already void with the SAME reason is success.
+            // A different reason is a conflict and goes dead with the (redacted) server message.
+            try
+            {
+                var server = await _rest.FetchRowAsync(row.Row.Table, row.Row.RecordId, row.Session, cancellationToken);
+                if (OutboxUpdates.IsIdempotentVoid(server, row.Row.Payload))
+                {
+                    MarkDone([row]);
+                    return 1;
+                }
+            }
+            catch (Exception fetchError) when (IsPushFailure(fetchError, cancellationToken))
+            {
+                Fail(row.Row, fetchError);
+                return 0;
+            }
+            Fail(row.Row, error);
+            return 0;
+        }
         catch (SalonRestException error) when (IsPushFailure(error, cancellationToken) && error.PostgresCode == "23505" &&
                                                ConflictIdRemapper.BusinessKey(row.Row.Table) is not null)
         {
@@ -102,8 +124,11 @@ public sealed class OutboxPushWorker
     }
 
     private Task SendAsync(PushCandidate first, IReadOnlyList<PushCandidate> rows, CancellationToken cancellationToken) =>
-        _rest.PushInsertsAsync(first.Row.Table, rows.Select(row => OutboxPushPayload.Sanitize(first.Row.Table, row.Row.Payload)).ToArray(),
-            first.Session, cancellationToken);
+        first.Row.Op == "update"
+            ? _rest.PushUpdateAsync(first.Row.Table, first.Row.RecordId,
+                OutboxUpdates.Sanitize(first.Row.Table, first.Row.Payload), first.Session, cancellationToken)
+            : _rest.PushInsertsAsync(first.Row.Table, rows.Select(row => OutboxPushPayload.Sanitize(first.Row.Table, row.Row.Payload)).ToArray(),
+                first.Session, cancellationToken);
 
     private void Fail(OutboxMessage row, Exception error)
     {
@@ -149,9 +174,12 @@ public sealed class OutboxPushWorker
         foreach (var row in rows)
         {
             if (row.Status != "pending" || (row.NextAttemptAt is not null && row.NextAttemptAt > now)) continue;
-            if (row.Op == "update" && OutboxTables.InsertOnly.Contains(row.Table))
-                throw new InvalidOperationException($"SYN-10: {row.Table} is append-only; update cannot be pushed.");
-            if (row.Op != "insert") continue;
+            if (row.Op == "update")
+            {
+                if (!OutboxUpdates.IsUpdatable(row.Table))
+                    throw new InvalidOperationException($"SYN-10: {row.Table} is not client-updatable; the update cannot be pushed.");
+                _ = OutboxUpdates.Sanitize(row.Table, row.Payload); // money-shape guard fires before any HTTP call
+            }
             if (row.DependsOn is Guid dependency &&
                 (!statusById.TryGetValue(dependency, out var dependencyStatus) || dependencyStatus != "done")) continue;
             if (!sessions.TryGetValue(row.ActorStaffId, out var session))
@@ -170,12 +198,14 @@ public sealed class OutboxPushWorker
             if (batch.Count == 0)
             {
                 batch.Add(candidate);
+                if (row.Op == "update") break; // updates are PATCHed by id one at a time, never POST-batched
                 continue;
             }
             var first = batch[0].Row;
             // A row already isolated as a dependency failure must spend its remaining sends
             // individually; re-batching would give it extra transmissions beyond the bound of three.
-            if (first.ErrorClass == "dependency" || row.ErrorClass == "dependency" ||
+            if (first.Op == "update" || row.Op == "update" ||
+                first.ErrorClass == "dependency" || row.ErrorClass == "dependency" ||
                 row.Table != first.Table || row.ActorStaffId != first.ActorStaffId) break;
             batch.Add(candidate);
             if (batch.Count == 50) break;
