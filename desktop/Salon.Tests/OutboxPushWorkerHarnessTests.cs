@@ -205,6 +205,83 @@ public sealed class OutboxPushWorkerHarnessTests : IDisposable
         }
     }
 
+    [Fact(DisplayName = "SYN-09/SYN-02/SYN-04: two offline PCs reconcile one customer, bills, ledger and dues")]
+    public async Task SYN09_SYN02_SYN04_RealPostgREST_TwoPcCustomerRemap()
+    {
+        var owner = await OwnerHarnessAsync(); var firstCustomer = UuidV7.NewGuid(); var secondCustomer = UuidV7.NewGuid();
+        var firstBill = UuidV7.NewGuid(); var secondBill = UuidV7.NewGuid(); var secondDevice = UuidV7.NewGuid();
+        var phone = "037" + Random.Shared.Next(10000000, 99999999).ToString();
+        try
+        {
+            await ExecuteAsync("insert into public.devices (id,branch_id,name,bill_prefix,platform) values (@id,@branch,'S34 PC two','S342','windows');", ("id", secondDevice), ("branch", owner.BranchId));
+            using var first = _host.OpenInitialized("pc-one"); using var second = _host.OpenInitialized("pc-two");
+            SeedOfflineSale(first, owner, owner.DeviceId, "S341", firstCustomer, firstBill, phone, "PC one");
+            SeedOfflineSale(second, owner, secondDevice, "S342", secondCustomer, secondBill, phone, "PC two");
+            using var http = new HttpClient(); var rest = new SalonRestClient(SalonRest, http);
+            Assert.Equal(4, await new OutboxPushWorker(first, new FakeActorSessions().Add(owner.StaffId, owner.Token), rest).PushPendingAsync());
+            var secondSent = await new OutboxPushWorker(second, new FakeActorSessions().Add(owner.StaffId, owner.Token), rest).PushPendingAsync();
+            using (var diagnose = new SalonDbContext(second.CreateContextOptions<SalonDbContext>()))
+                Assert.True(secondSent == 4, string.Join(" | ", diagnose.Outbox.AsNoTracking().Select(row => row.Table + ":" + row.Status + ":" + row.ErrorClass + ":" + row.ErrorMessage)));
+            Assert.Equal(4, secondSent);
+            using (var verify = new SalonDbContext(second.CreateContextOptions<SalonDbContext>()))
+            {
+                Assert.Null(verify.Customers.Find(secondCustomer)); Assert.NotNull(verify.Customers.Find(firstCustomer));
+                Assert.Equal(firstCustomer, verify.Bills.Find(secondBill)!.CustomerId);
+                Assert.All(verify.Outbox.AsNoTracking().ToList(), row => Assert.Equal("done", row.Status));
+            }
+            Assert.Equal(1L, await ScalarAsync<long>("select count(*) from public.customers where phone=@phone;", ("phone", phone)));
+            Assert.Equal(2L, await ScalarAsync<long>("select count(*) from public.bills where customer_id=@customer;", ("customer", firstCustomer)));
+            Assert.Equal(0L, await ScalarAsync<long>("select count(*) from public.bills b left join public.customers c on c.id=b.customer_id where b.id in (@first,@second) and c.id is null;", ("first", firstBill), ("second", secondBill)));
+            var balanced = await ScalarAsync<decimal>("select coalesce(sum(l.debit-l.credit),0) from public.journal_lines l join public.journal_entries e on e.id=l.entry_id where e.bill_id in (@first,@second);", ("first", firstBill), ("second", secondBill));
+            Assert.Equal(0m, balanced);
+            Assert.Equal(200m, await ScalarAsync<decimal>("select coalesce(sum(l.debit-l.credit),0) from public.journal_lines l join public.journal_entries e on e.id=l.entry_id join public.ledger_accounts a on a.id=l.account_id where a.code='1100' and e.customer_id=@customer;", ("customer", firstCustomer)));
+            var sessions = new FakeActorSessions().Add(owner.StaffId, owner.Token).UseSyncDown(owner.StaffId);
+            var pull = new PullWorker(second, sessions, rest); await pull.PullAsync(); Assert.Null(pull.FailureKind);
+            Assert.Equal(200m, LocalMirrors.CustomerDues(second).Single(row => row.CustomerId == firstCustomer).Dues);
+        }
+        finally
+        {
+            await ExecuteAsync("""
+                delete from public.journal_lines where entry_id in (select id from public.journal_entries where bill_id in (@first,@second));
+                delete from public.journal_entries where bill_id in (@first,@second);
+                delete from public.bill_payments where bill_id in (@first,@second);
+                delete from public.bill_items where bill_id in (@first,@second);
+                delete from public.bills where id in (@first,@second);
+                delete from public.customers where phone=@phone;
+                delete from public.devices where id=@device;
+                """, ("first", firstBill), ("second", secondBill), ("phone", phone), ("device", secondDevice));
+        }
+    }
+
+    private static void SeedOfflineSale(LocalDatabase db, OwnerHarness owner, Guid deviceId, string prefix, Guid customerId, Guid billId, string phone, string name)
+    {
+        var now = DateTimeOffset.UtcNow; var itemId = UuidV7.NewGuid(); var paymentId = UuidV7.NewGuid();
+        var customer = new Customer(customerId, phone, name, null, null, null, true, null, true, deviceId, owner.StaffId, now, now);
+        var bill = new Bill(billId, "S34-" + Guid.NewGuid().ToString("N"), owner.BranchId, deviceId, customerId,
+            null, null, 100m, "none", 0m, 0m, 0m, 100m, "completed", null, null, null, null, now, owner.StaffId, now);
+        var item = new BillItem(itemId, billId, owner.BranchId, deviceId, "custom", null, null, null,
+            "Offline sale", 1m, 100m, "none", 0m, 0m, 100m, null, 0m, 0m, 0m, now, owner.StaffId, now);
+        var payment = new BillPayment(paymentId, billId, owner.BranchId, deviceId, "credit", 100m, null, now, owner.StaffId, now);
+        var customerOutbox = OutboxMessage.Create("customers", "insert", customerId, OutboxPayload.Serialize(customer), owner.StaffId);
+        var billOutbox = OutboxMessage.Create("bills", "insert", billId, OutboxPayload.Serialize(bill), owner.StaffId, customerOutbox.Id);
+        using var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
+        context.AddRange(new Staff(owner.StaffId, null, "Owner", "owner", null, null, DateOnly.FromDateTime(now.Date), null, true, now, now),
+            new Branch(owner.BranchId, "Main", null, null, true, now, now),
+            new Device(deviceId, owner.BranchId, "PC", prefix, "windows", true, false, now, now), customer, bill, item, payment,
+            customerOutbox, billOutbox,
+            OutboxMessage.Create("bill_items", "insert", itemId, OutboxPayload.Serialize(item), owner.StaffId, billOutbox.Id),
+            OutboxMessage.Create("bill_payments", "insert", paymentId, OutboxPayload.Serialize(payment), owner.StaffId, billOutbox.Id));
+        context.SaveChanges();
+    }
+
+    private static async Task<T> ScalarAsync<T>(string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var connection = new NpgsqlConnection(TestDb.ConnString); await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        foreach (var (name, value) in parameters) command.Parameters.AddWithValue(name, value);
+        return (T)(await command.ExecuteScalarAsync() ?? throw new InvalidOperationException("Scalar query returned no value."));
+    }
+
     private static async Task<SalonRestException> CaptureFailure(Func<Task> push)
     { var error = await Assert.ThrowsAsync<SalonRestException>(push); Assert.False(string.IsNullOrWhiteSpace(error.SafeMessage)); return error; }
     public void Dispose() => _host.Dispose();

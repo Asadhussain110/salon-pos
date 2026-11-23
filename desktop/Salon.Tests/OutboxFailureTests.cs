@@ -91,20 +91,18 @@ public sealed class OutboxFailureTests : IDisposable
         Assert.Contains(DeadLetters.List(db), row => row.Table == "staff_leaves" && row.ErrorClass == "dependency");
         Assert.Contains(DeadLetters.List(db), row => row.Table == "products" && row.ErrorClass == "dependency");
     }
-    [Fact(DisplayName = "SYN-05: conflicts wait for remap or die, and bounded dependencies die on attempt three")]
+    [Fact(DisplayName = "SYN-05: non-remap conflicts die and bounded dependencies die on attempt three")]
     public async Task SYN05_ConflictAndDependency_PoliciesAreDistinct()
     {
         using var db = _host.OpenInitialized();
         var actor = Guid.NewGuid();
-        Seed(db, actor, "customers", "bills", "bill_payments");
+        Seed(db, actor, "bills", "bill_payments");
         using (var command = db.Connection.CreateCommand())
         { command.CommandText = "update outbox set attempts = 2 where \"table\" = 'bill_payments';"; command.ExecuteNonQuery(); }
         var rest = new RecordingRestClient();
         rest.Failure = batch => new SalonRestException(batch.Table, HttpStatusCode.Conflict, batch.Table == "bill_payments" ? "23503" : "23505", "server conflict");
         await new OutboxPushWorker(db, new FakeActorSessions().Add(actor), rest, new FixedTimeProvider(Now)).PushPendingAsync();
         using var verify = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
-        var remap = verify.Outbox.Single(row => row.Table == "customers");
-        Assert.Equal("pending", remap.Status); Assert.Equal("conflict", remap.ErrorClass); Assert.Equal(DateTimeOffset.MaxValue, remap.NextAttemptAt);
         Assert.Equal("dead", verify.Outbox.Single(row => row.Table == "bills").Status);
         var dependency = verify.Outbox.Single(row => row.Table == "bill_payments");
         Assert.Equal("dead", dependency.Status); Assert.Equal("dependency", dependency.ErrorClass); Assert.Equal(3, dependency.Attempts);

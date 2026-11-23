@@ -10,6 +10,7 @@ namespace Salon.Sync;
 public interface ISalonRestClient
 {
     Task PushInsertsAsync(string table, IReadOnlyList<string> payloads, ActorSession session, CancellationToken cancellationToken);
+    Task<string> FetchConflictRowAsync(string table, string businessKey, string value, ActorSession session, CancellationToken cancellationToken);
 }
 
 public sealed class SalonRestException : Exception
@@ -73,6 +74,39 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient
             throw new SalonRestException(table, response.StatusCode, code, message,
                 response.StatusCode == HttpStatusCode.Forbidden && await IsLicenseLockedAsync(session, cancellationToken));
         }
+    }
+
+    public async Task<string> FetchConflictRowAsync(string table, string businessKey, string value, ActorSession session, CancellationToken cancellationToken)
+    {
+        if (ConflictIdRemapper.BusinessKey(table) != businessKey) throw new ArgumentException("Invalid conflict business key.", nameof(businessKey));
+        using var request = new HttpRequestMessage(HttpMethod.Get,
+            new Uri(_restBaseUri, $"{table}?{businessKey}=eq.{Uri.EscapeDataString(value)}&limit=2"));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        using var response = await _http.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            string? code = null, message = null;
+            try
+            {
+                using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+                if (json.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    if (json.RootElement.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String) code = c.GetString();
+                    if (json.RootElement.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String) message = m.GetString();
+                }
+            }
+            catch (JsonException) { }
+            throw new SalonRestException(table, response.StatusCode, code, message, operation: "Conflict lookup in");
+        }
+        try
+        {
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+            if (json.RootElement.ValueKind != JsonValueKind.Array) throw new HttpRequestException("Conflict lookup response was not an array.");
+            var rows = json.RootElement.EnumerateArray().ToArray();
+            if (rows.Length != 1) throw new HttpRequestException("Conflict lookup did not return exactly one row.");
+            return rows[0].GetRawText();
+        }
+        catch (JsonException error) { throw new HttpRequestException("Conflict lookup response was malformed JSON.", error); }
     }
 
     public async Task<IReadOnlyList<string>> PullPageAsync(PullPageRequest page, ActorSession session, CancellationToken cancellationToken)

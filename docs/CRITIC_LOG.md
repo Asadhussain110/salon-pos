@@ -1176,3 +1176,32 @@ RC-1 is HIGH and master prompt 4.1 item 2 forbids leaving it open. The R3R-1/R3R
 | RC-4 NOTE | **CLOSED / RECORDED**: `SYN06_ProtectionSnapshot_IsAtomicWithPull` was removed in 3.3r because it pinned the superseded whole-pull transaction that R3R-2 proved blocked checkout. It was not skipped to make a build pass; per-page checkout, earlier-page persistence and schema-drift rollback tests enforce the replacement design. | Existing `SYN06_PageTransactions_AllowCheckoutBetweenPages`, `SYN06_SameTable_SecondPageFailure_PreservesFirstPage`, `SYN06_SchemaDrift_IsClassifiedWithoutPartialPage`; no `Skip` introduced. |
 
 Applicable section-3.2 checklist: **Spec fidelity YES** (SYN-04/SYN-06 AUTO; D4 explicit parent-first pull and ADR-004; no out-of-scope work or invented identifier; SQL hashes unchanged). **Sync/offline YES for this scoped defect** (real empty-PC rebuild converges over three pulls; per-page/no-network behavior retained; broader kill/two-PC/remap scenarios remain explicitly unverified). **Security N/A for product change; gate YES** (scan clean, no credential or permission change). **Money/permissions/licensing/attendance/admin/UI N/A** (no such logic or action changed). **Quality YES** (220/220, build 0/0, required mutation detected/restored, no dependency/TFM change, 49-line cap). Slice exit is not claimed: 3.4+ work remains and no tag was created.
+
+---
+
+# Slice 3, Iteration 4 (3.4) — business-key conflict ID remap
+
+## STEP 0 blocking gate
+PowerShell 5.1.26100.9818; HEAD `6fe70b0`; only pre-existing `opencode.json` is modified. Harness bootstrap succeeded (PostgREST 3000/3001 HTTP 200). Baseline full suite **220 passed, 0 failed, 0 skipped**. Raw output is in TEST_EVIDENCE. No slice-3 tag exists or may be created/moved.
+
+## STEP 1 PLAN (HIGH RISK; about 400 code+test lines, docs/evidence/fixtures excluded)
+1. Tests first in `IdRemapTests.cs`: SYN-09 customer/product/category lookup and remap; SYN-04 dependants resume with the new id; all model-derived direct references, merge, other-conflict death, idempotence and thrown-fault rollback.
+2. New `Salon.Sync/ConflictIdRemapper.cs`: derive every referencing table/column from `SalonDbContext` FK metadata (including composite keys); use the explicit parent-first `PullWorker.PullOrder` when updating target/reference rows.
+3. Remap in one `BEGIN IMMEDIATE` with deferred FK checking: target PK or merge into an already-pulled server row, every referencing local row, pending/dead/inflight outbox record ids, JSON GUID values and `depends_on`; no old id survives.
+4. The failed outbox row is marked `done`, never dropped; the canonical server row already exists. No schema/audit table is needed for this non-destructive choice; ADR-006 records it and the no-prior-done-old-id assumption/guard.
+5. `ISalonRestClient` gains an actor-authorized business-key GET returning exactly one row. The key/value comes from the local payload (`phone`, `barcode`, `name`), never from server error text; no network I/O occurs inside the remap transaction.
+6. `OutboxPushWorker` catches only remap-target 23505, fetches then remaps, and lets dependants push in the same run. `bill_no`, `bill_prefix` and CNIC conflicts remain dead under the 3.2 classifier.
+7. Real harness: two SQLCipher DBs create the same phone offline, each queues a bill/item/credit payment, both sync; assert one customer, both bills attached, no orphans, balanced ledger and server/local dues after pull.
+8. Fault injection throws before references, outbox, server-row write and commit, plus after commit; restart/retry proves all-or-none and a repeated remap is a no-op. A done outbox row carrying the old id fails the explicit assumption guard.
+9. D4/SYN-02/SYN-04/SYN-09 and ADR-004 govern; no SQL/master/TFM/global/props/dependency changes. Redact phone in errors/renderings and prove the required payload-remap mutation fails.
+10. VERIFY focused then full suite/build/secret/hash/trace once, independent critique and refinement, honest line count, evidence, graphify, commit `slice-3 iter-4: ...`; stop at 3.4 and hand off 3.5 (or 3.4b if the cap requires it).
+
+## STEP 2 GENERATE + STEP 3 VERIFY
+- Tests-first RED compilation lacked `ConflictIdRemapper`/lookup APIs. Fourteen focused remap tests then passed, followed by **31/31** focused worker/failure/remap tests and **235/235** full tests. The 15 added test cases cover all three keys, every customer FK, merge, composite-key update, other-conflict death, five fault points, done-old-id rejection and the real two-PC case.
+- `ConflictIdRemapper` uses one immediate/deferred-FK transaction and model-derived references; outbox JSON is recursively rewritten for pending/dead/inflight rows. The failed row is done, never deleted; other dead rows stay dead. Lookup is actor-authorized and outside the transaction.
+- VERIFY refinements: identity-only remap avoids introducing the first PC's unpulled device FK on PC2 (canonical fields converge by pull); EF merge-delete preserves the existing no-delete source/runtime guards. A direct ledger-account-1100 oracle avoids the no-JWT `is_staff()` false empty result in the test-only server-dues query.
+- Required mutation disabled outbox-payload GUID replacement: **4/4 selected tests failed** (customer graph + all three business keys); exact restoration returned **4/4 green**. Raw output is in TEST_EVIDENCE.
+- Current raw desktop diff is about **482 added / 5 removed** before final review; fixture helpers are excluded for the requested cap accounting and the exact final count will be recorded below. All three requested keys fit, so no 3.4b handoff is needed.
+
+## STEP 4 CRITIQUE
+Fresh-context reviewer dispatched with only the diff, scoped requirement/design rows, evidence and checklist; its findings and STEP 5 dispositions are recorded below before final gates.

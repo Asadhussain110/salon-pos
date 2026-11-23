@@ -282,6 +282,8 @@ internal sealed record RecordedBatch(string Table, IReadOnlyList<string> Payload
 internal sealed class RecordingRestClient : ISalonRestClient
 {
     public List<RecordedBatch> Batches { get; } = [];
+    public Dictionary<(string Table, string Key, string Value), string> ConflictRows { get; } = [];
+    public List<(string Table, string Key, string Value)> Fetches { get; } = [];
 
     public Func<RecordedBatch, Exception?>? Failure { get; set; }
 
@@ -291,6 +293,13 @@ internal sealed class RecordingRestClient : ISalonRestClient
         Batches.Add(batch);
         if (Failure?.Invoke(batch) is { } error) throw error;
         return Task.CompletedTask;
+    }
+
+    public Task<string> FetchConflictRowAsync(string table, string businessKey, string value, ActorSession session, CancellationToken cancellationToken)
+    {
+        Fetches.Add((table, businessKey, value));
+        if (!ConflictRows.TryGetValue((table, businessKey, value), out var row)) throw new HttpRequestException("Missing fake conflict row.");
+        return Task.FromResult(row);
     }
 }
 

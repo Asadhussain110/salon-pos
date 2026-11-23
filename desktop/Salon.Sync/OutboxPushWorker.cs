@@ -1,4 +1,6 @@
 using System.Net;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Salon.Data;
 
@@ -81,6 +83,21 @@ public sealed class OutboxPushWorker
             MarkDone([row]);
             return 1;
         }
+        catch (SalonRestException error) when (IsPushFailure(error, cancellationToken) && error.PostgresCode == "23505" &&
+                                               ConflictIdRemapper.BusinessKey(row.Row.Table) is not null)
+        {
+            try
+            {
+                var key = ConflictIdRemapper.BusinessKey(row.Row.Table)!;
+                var server = await _rest.FetchConflictRowAsync(row.Row.Table, key,
+                    ConflictIdRemapper.BusinessKeyValue(row.Row), row.Session, cancellationToken);
+                ConflictIdRemapper.Remap(_database, row.Row.Seq, row.Row.Table, row.Row.RecordId, server);
+                return 1;
+            }
+            catch (Exception remapError) when (IsPushFailure(remapError, cancellationToken) ||
+                                               remapError is InvalidOperationException or JsonException or SqliteException or KeyNotFoundException)
+            { Fail(row.Row, remapError); return 0; }
+        }
         catch (Exception error) when (IsPushFailure(error, cancellationToken)) { Fail(row.Row, error); return 0; }
     }
 
@@ -107,7 +124,9 @@ public sealed class OutboxPushWorker
         command.Parameters.AddWithValue("$status", dead ? "dead" : "pending");
         command.Parameters.AddWithValue("$next", next is null ? DBNull.Value : next);
         command.Parameters.AddWithValue("$class", kind.ToString().ToLowerInvariant());
-        command.Parameters.AddWithValue("$message", error is SalonRestException rest ? rest.SafeMessage : "Network failure; retry scheduled.");
+        command.Parameters.AddWithValue("$message", error is SalonRestException rest ? rest.SafeMessage :
+            error is HttpRequestException or OperationCanceledException ? "Network failure; retry scheduled." :
+            $"Conflict remap failed ({error.GetType().Name}); retry scheduled.");
         command.Parameters.AddWithValue("$seq", row.Seq);
         command.ExecuteNonQuery();
     }
