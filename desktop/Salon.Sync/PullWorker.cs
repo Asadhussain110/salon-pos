@@ -7,7 +7,9 @@ using Salon.Data;
 
 namespace Salon.Sync;
 
-/// <summary>D4 incremental pull. Every page and its cursor commit in one ADR-004 deferred-FK transaction.</summary>
+/// <summary>D4 incremental pull. Every page and its cursor commit in one ADR-004 deferred-FK transaction.
+/// Retry backoff is worker-lifetime scheduling: a process restart deliberately makes one immediate recovery
+/// attempt while durable cursors preserve all sync progress. The desktop composition root owns worker lifetime.</summary>
 public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider sessions, ISalonPullClient rest,
     TimeProvider? timeProvider = null, Random? random = null)
 {
@@ -175,7 +177,7 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
         var changed = properties.Except(keys).ToArray(); var columns = properties.Select(property => '"' + Column(property, table) + '"').ToArray();
         using var command = database.Connection.CreateCommand(); command.Transaction = transaction;
         command.CommandText = $"insert into \"{table}\" ({string.Join(",", columns)}) values ({string.Join(",", properties.Select((_, i) => "$p" + i))}) on conflict ({string.Join(",", keys.Select(property => '"' + Column(property, table) + '"'))}) do " +
-            (changed.Length == 0 ? "nothing" : "update set " + string.Join(",", changed.Select(property => '"' + Column(property, table) + "\"=excluded.\"" + Column(property, table) + '"')));
+            (changed.Length == 0 || OutboxTables.InsertOnly.Contains(table) ? "nothing" : "update set " + string.Join(",", changed.Select(property => '"' + Column(property, table) + "\"=excluded.\"" + Column(property, table) + '"')));
         Bind(command, properties.Select(property => (property, row.GetProperty(Column(property, table)))).ToArray(), table); command.ExecuteNonQuery();
     }
 

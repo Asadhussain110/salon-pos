@@ -72,6 +72,21 @@ public sealed class SyncFaultInjectionTests : IDisposable
         finally { db.Dispose(); await Cleanup(fixture); }
     }
 
+    [Fact(DisplayName = "SYN-02: shared invariant per-bill ledger check rejects a deliberately unbalanced fixture")]
+    public async Task SYN02_SharedInvariantOracle_UnbalancedBillIsReported()
+    {
+        const int seed = 3611; var owner = await OwnerAsync(); var fixture = Sale("oracle", seed);
+        var db = _host.OpenInitialized("oracle-unbalanced");
+        try
+        {
+            SeedSale(db, owner, fixture); await DrainPush(db, owner);
+            await AssertBillLedgerBalance(fixture.BillId);
+            await Execute("update public.journal_lines set debit=debit+1 where id in (select l.id from public.journal_lines l join public.journal_entries e on e.id=l.entry_id where e.bill_id=@bill and l.debit>0 limit 1);", ("bill", fixture.BillId));
+            await Assert.ThrowsAsync<Xunit.Sdk.EqualException>(() => AssertBillLedgerBalance(fixture.BillId));
+        }
+        finally { db.Dispose(); await Cleanup(fixture); }
+    }
+
     [Theory(DisplayName = "SYN-01/SYN-02/SYN-03/SYN-06: real external process kills restart and drain exactly once")]
     [InlineData("before-send", 3621)]
     [InlineData("mid-send", 3622)]
@@ -298,7 +313,7 @@ public sealed class SyncFaultInjectionTests : IDisposable
         Assert.Equal((long)journalEntries, await Scalar("select count(*) from public.journal_entries where bill_id=@id;", ("id", fixture.BillId)));
         Assert.Equal(2L * journalEntries, await Scalar("select count(*) from public.journal_lines l join public.journal_entries e on e.id=l.entry_id where e.bill_id=@id;", ("id", fixture.BillId)));
         Assert.Equal(fixture.Method == "cash" ? fixture.Total : 0m, await DecimalScalar("select coalesce(sum(l.debit-l.credit),0) from public.journal_lines l join public.journal_entries e on e.id=l.entry_id join public.ledger_accounts a on a.id=l.account_id where e.bill_id=@id and a.code='1000';", ("id", fixture.BillId)));
-        Assert.Equal(0m, await DecimalScalar("select coalesce(sum(l.debit-l.credit),0) from public.journal_lines l join public.journal_entries e on e.id=l.entry_id where e.bill_id=@id;", ("id", fixture.BillId)));
+        await AssertBillLedgerBalance(fixture.BillId);
         Assert.Equal(0L, await Scalar("select (select count(*) from public.bills b left join public.customers c on c.id=b.customer_id where b.id=@id and c.id is null)+(select count(*) from public.bill_items i left join public.bills b on b.id=i.bill_id where i.bill_id=@id and b.id is null)+(select count(*) from public.bill_payments p left join public.bills b on b.id=p.bill_id where p.bill_id=@id and b.id is null);", ("id", fixture.BillId)));
         using (var check = db.Connection.CreateCommand()) { check.CommandText = "pragma foreign_key_check;"; using var fkReader = check.ExecuteReader(); Assert.False(fkReader.Read()); }
         await AssertServerMirror(context, fixture);
@@ -306,6 +321,9 @@ public sealed class SyncFaultInjectionTests : IDisposable
         await using var trial = new NpgsqlCommand("set local role authenticated; set local \"request.jwt.claims\" = '{\"sub\":\"11111111-0000-0000-0000-000000000001\",\"role\":\"authenticated\"}'; select coalesce(sum(debit),0),coalesce(sum(credit),0) from public.rpt_trial_balance();", connection, transaction);
         await using var reader = await trial.ExecuteReaderAsync(); Assert.True(await reader.ReadAsync()); Assert.Equal(reader.GetDecimal(0), reader.GetDecimal(1));
     }
+
+    private static async Task AssertBillLedgerBalance(Guid billId) =>
+        Assert.Equal(0m, await DecimalScalar("select coalesce(sum(l.debit-l.credit),0) from public.journal_lines l join public.journal_entries e on e.id=l.entry_id where e.bill_id=@id;", ("id", billId)));
 
     private static async Task AssertServerMirror(SalonDbContext context, SaleFixture fixture)
     {

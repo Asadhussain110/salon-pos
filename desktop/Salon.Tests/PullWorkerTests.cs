@@ -277,6 +277,44 @@ public sealed class PullWorkerTests : IDisposable
         await license.PullAsync(); Assert.Equal(SyncFailureKind.License, license.FailureKind); Assert.True(license.LicensePaused);
     }
 
+    [Fact(DisplayName = "SYN-10: pulled append-only money conflicts insert-or-ignore and never UPDATE local values")]
+    public async Task SYN10_PulledMoneyRows_AreInsertOrIgnore()
+    {
+        var bill = UuidV7.NewGuid(); var payment = UuidV7.NewGuid(); var branch = UuidV7.NewGuid(); var device = UuidV7.NewGuid();
+        using var db = _host.OpenInitialized("money-insert-ignore");
+        using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+        {
+            context.AddRange(new Branch(branch, "B", null, null, true, Now, Now),
+                new Staff(Actor, null, "Actor", "owner", null, null, new DateOnly(2026, 1, 1), null, true, Now, Now),
+                new Device(device, branch, "PC", "X", "windows", true, false, Now, Now),
+                new Bill(bill, "X37-money", branch, device, null, null, null, 1m, "none", 0m, 0m, 0m, 1m,
+                    "completed", null, null, null, null, Now, Actor, Now),
+                new BillPayment(payment, bill, branch, device, "cash", 1m, null, Now, Actor, Now));
+            context.SaveChanges();
+        }
+        var fake = new FakePullClient((request, _) => request.Table == "bill_payments" && request.AfterKey is null
+            ? [$$"""{"id":"{{payment}}","bill_id":"{{bill}}","branch_id":"{{branch}}","device_id":"{{device}}","method":"cash","amount":999,"reference":null,"created_at":"{{Now:O}}","created_by":"{{Actor}}","synced_at":"{{Now:O}}"}"""] : []);
+        await Worker(db, fake).PullAsync();
+        using var verify = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
+        Assert.Equal(1m, verify.BillPayments.Single().Amount);
+    }
+
+    [Fact(DisplayName = "SYN-05/SYN-06: worker restart resets scheduling only and makes an immediate recovery pull")]
+    public async Task SYN05_SYN06_PullRestart_ImmediateRecoveryWithDurableCursors()
+    {
+        using (var db = _host.OpenInitialized("retry-restart"))
+        {
+            var failed = Worker(db, new FakePullClient((_, _) => throw new HttpRequestException("offline")));
+            await failed.PullAsync(); Assert.Equal(SyncFailureKind.Network, failed.FailureKind); Assert.True(failed.NextAttemptAt > Now);
+        }
+        using (var reopened = _host.Reopen("retry-restart"))
+        {
+            var recovered = new FakePullClient((_, _) => []); var worker = Worker(reopened, recovered);
+            Assert.Null(worker.NextAttemptAt); await worker.PullAsync();
+            Assert.Null(worker.FailureKind); Assert.Contains(recovered.Requests, row => row.Table == "branches");
+        }
+    }
+
     private PullWorker Worker(LocalDatabase db, FakePullClient fake, ISyncDownSessionProvider? sessions = null) =>
         new(db, sessions ?? Sessions(), fake, new FixedTimeProvider(Now), new Random(1));
     private static FakeActorSessions Sessions() => (FakeActorSessions)new FakeActorSessions().Add(Actor).UseSyncDown(Actor);
