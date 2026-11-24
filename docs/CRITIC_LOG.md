@@ -1480,3 +1480,32 @@ Real GoTrue (mock-JWT harness per ADR-001), DPAPI session storage (slice 5), the
 
 **What was written by this review:** this section only. No product/test/SQL/tag change; the probe file was deleted and the suite re-ran at **270/270**.
 
+---
+
+# Slice 3, Iteration 3.7 — end-of-slice remediation
+
+## STEP 0 gate
+
+Harness setup passed with both PostgREST endpoints HTTP 200. Baseline full suite: **270/270**, failed 0, skipped 0. Raw output is in TEST_EVIDENCE.md.
+
+## STEP 1 PLAN (owner cap: about 400 code+test lines; docs/evidence excluded)
+
+1. Turn X3-1/X3-2/X3-3 probes into persistent SYN-02/SYN-05/SYN-09/SYN-10 tests first; capture RED before product edits.
+2. X3-1: real PostgREST pulled-customer update conflict must retain both customers, the pending local edit, bill/item/payment and dues; update row goes dead as `conflict` with redacted server text.
+3. X3-2: real locally-created update-conflict probe plus an insert-remap guard-failure probe must be terminal/visible `conflict`, never network retry; document that classification in ADR-006.
+4. X3-3: real app_state and reasonless-bill-void rows go dead as `validation` before HTTP while valid customers queued behind them POST successfully; strengthen the old forged-money-row expectation to the same queue-isolation contract.
+5. Product changes are confined to `OutboxPushWorker.cs`: remap INSERT rows only, force local remap-guard failures to dead conflict, and isolate shape-guard exceptions per row.
+6. X3-4: correct ADR-006 rather than invent convergence; post-remap fields retain local values until a strictly newer server `updated_at` arrives, and dead/pending local outbox protection still applies.
+7. X3-5: make pull `insert ... on conflict do nothing` for `OutboxTables.InsertOnly`; add a trace/SQLite test proving a changed pulled money row never UPDATEs the local row.
+8. X3-6: document the single-owner worker-lifetime retry contract and add a restart test if cap permits; X3-7 drift/status production wiring is owned by slice 5.
+9. X3-8..X3-10/X3-13 receive explicit owners/reasons; X3-11 historical line counts become 711, 935 and 394; X3-12 gets an unbalanced real-Postgres invariant-helper self-test if cap permits.
+10. VERIFY: per-fix RED/GREEN and mutation checks, then one full test/build/scan/hash/trace gate, graphify rebuild and RECORD; commit X3-1..X3-3 before any reviewer, no tag, no slice 4, `opencode.json` uncommitted.
+
+## STEP 5 REFINE — X3-1/X3-2/X3-3 committed checkpoint
+
+- **X3-1 FIXED:** the 23505 remap catch now requires `Op == "insert"`. Real PostgREST theories for customer phone, product barcode and service-category name prove pulled UPDATE rows die as `conflict` with redacted server text; both local rows survive. The customer case also proves its pending edit, bill, item, payment and 100 dues remain attached to the original customer.
+- **X3-2 FIXED:** update conflicts take the same terminal conflict path, and a direct INSERT `GuardNoDoneOldId` failure is forced to dead `conflict` with "manual reconciliation". The real locally-created probe remains dead after a ten-minute second run with attempts=1; the direct guard probe proves rollback and visibility. Network failures during conflict lookup retain network retry classification.
+- **X3-3 FIXED:** the existing pre-HTTP `OutboxUpdates.Sanitize` guard is isolated per row. app_state, reasonless bill void and forged insert-only money updates become dead `validation` with the clear SYN-10 message; valid rows behind them send. Real request capture proves only the customer POST occurs, never a bad PATCH.
+- RED: focused **0 passed / 8 failed** at unfixed code; GREEN: **8/8**. Exact output is in TEST_EVIDENCE.md. The old forged-money test was strengthened from expecting a queue-aborting exception/pending row to the required dead/non-HTTP behavior; no assertion was weakened.
+- ADR-006 now records INSERT-only remap, terminal guard conflicts, and the real conditional-convergence limit (X3-4 documentation disposition).
+

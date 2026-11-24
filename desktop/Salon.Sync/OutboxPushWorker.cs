@@ -106,7 +106,7 @@ public sealed class OutboxPushWorker
             return 0;
         }
         catch (SalonRestException error) when (IsPushFailure(error, cancellationToken) && error.PostgresCode == "23505" &&
-                                               ConflictIdRemapper.BusinessKey(row.Row.Table) is not null)
+                                               row.Row.Op == "insert" && ConflictIdRemapper.BusinessKey(row.Row.Table) is not null)
         {
             try
             {
@@ -116,9 +116,14 @@ public sealed class OutboxPushWorker
                 ConflictIdRemapper.Remap(_database, row.Row.Seq, row.Row.Table, row.Row.RecordId, server);
                 return 1;
             }
-            catch (Exception remapError) when (IsPushFailure(remapError, cancellationToken) ||
-                                               remapError is InvalidOperationException or JsonException or SqliteException or KeyNotFoundException)
+            catch (Exception remapError) when (IsPushFailure(remapError, cancellationToken))
             { Fail(row.Row, remapError); return 0; }
+            catch (Exception remapError) when (remapError is InvalidOperationException or JsonException or SqliteException or KeyNotFoundException)
+            {
+                Fail(row.Row, remapError, SyncFailureKind.Conflict,
+                    "Conflict remap requires manual reconciliation; the row is dead.");
+                return 0;
+            }
         }
         catch (Exception error) when (IsPushFailure(error, cancellationToken)) { Fail(row.Row, error); return 0; }
     }
@@ -130,12 +135,13 @@ public sealed class OutboxPushWorker
             : _rest.PushInsertsAsync(first.Row.Table, rows.Select(row => OutboxPushPayload.Sanitize(first.Row.Table, row.Row.Payload)).ToArray(),
                 first.Session, cancellationToken);
 
-    private void Fail(OutboxMessage row, Exception error)
+    private void Fail(OutboxMessage row, Exception error, SyncFailureKind? forcedKind = null, string? safeMessage = null)
     {
-        var kind = error is SalonRestException restError ?
-            SyncFailureClassifier.Classify(restError, row.Table, restError.LicenseLocked) : SyncFailureKind.Network;
+        var kind = forcedKind ?? (error is SalonRestException restError ?
+            SyncFailureClassifier.Classify(restError, row.Table, restError.LicenseLocked) : SyncFailureKind.Network);
         var dead = kind == SyncFailureKind.Validation || (kind == SyncFailureKind.Dependency && row.Attempts >= 3) ||
-                   (kind == SyncFailureKind.Conflict && !SyncFailureClassifier.CanRemap(row.Table));
+                   (kind == SyncFailureKind.Conflict && (forcedKind == SyncFailureKind.Conflict || row.Op == "update" ||
+                                                         !SyncFailureClassifier.CanRemap(row.Table)));
         DateTimeOffset? next = kind switch
         {
             SyncFailureKind.Network or SyncFailureKind.Dependency when !dead => _time.GetUtcNow() + SyncBackoff.Calculate(row.Attempts, _random.NextDouble()),
@@ -149,9 +155,9 @@ public sealed class OutboxPushWorker
         command.Parameters.AddWithValue("$status", dead ? "dead" : "pending");
         command.Parameters.AddWithValue("$next", next is null ? DBNull.Value : next);
         command.Parameters.AddWithValue("$class", kind.ToString().ToLowerInvariant());
-        command.Parameters.AddWithValue("$message", error is SalonRestException rest ? rest.SafeMessage :
+        command.Parameters.AddWithValue("$message", safeMessage ?? (error is SalonRestException rest ? rest.SafeMessage :
             error is HttpRequestException or OperationCanceledException ? "Network failure; retry scheduled." :
-            $"Conflict remap failed ({error.GetType().Name}); retry scheduled.");
+            $"Conflict remap failed ({error.GetType().Name}); retry scheduled."));
         command.Parameters.AddWithValue("$seq", row.Seq);
         command.ExecuteNonQuery();
     }
@@ -176,9 +182,12 @@ public sealed class OutboxPushWorker
             if (row.Status != "pending" || (row.NextAttemptAt is not null && row.NextAttemptAt > now)) continue;
             if (row.Op == "update")
             {
-                if (!OutboxUpdates.IsUpdatable(row.Table))
-                    throw new InvalidOperationException($"SYN-10: {row.Table} is not client-updatable; the update cannot be pushed.");
-                _ = OutboxUpdates.Sanitize(row.Table, row.Payload); // money-shape guard fires before any HTTP call
+                try { _ = OutboxUpdates.Sanitize(row.Table, row.Payload); } // money-shape guard fires before any HTTP call
+                catch (Exception error) when (error is InvalidOperationException or JsonException)
+                {
+                    Fail(row, error, SyncFailureKind.Validation, error.Message);
+                    continue;
+                }
             }
             if (row.DependsOn is Guid dependency &&
                 (!statusById.TryGetValue(dependency, out var dependencyStatus) || dependencyStatus != "done")) continue;

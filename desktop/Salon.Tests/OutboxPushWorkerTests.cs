@@ -158,11 +158,12 @@ public sealed class OutboxPushWorkerTests : IDisposable
             context.SaveChanges();
         }
         var rest = new RecordingRestClient();
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            new OutboxPushWorker(db, new FakeActorSessions().Add(actor), rest).PushPendingAsync());
+        Assert.Equal(0, await new OutboxPushWorker(db, new FakeActorSessions().Add(actor), rest).PushPendingAsync());
         Assert.Empty(rest.Batches);
         using var verify = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
-        Assert.Equal("pending", verify.Outbox.Single(row => row.Id == forged.Id).Status);
+        var dead = verify.Outbox.Single(row => row.Id == forged.Id);
+        Assert.Equal("dead", dead.Status); Assert.Equal("validation", dead.ErrorClass);
+        Assert.Contains("SYN-10", dead.ErrorMessage);
     }
 
     [Fact(DisplayName = "SYN-01/SEC-06: session, outbox and REST errors never render tokens, PINs, CNIC or phones")]

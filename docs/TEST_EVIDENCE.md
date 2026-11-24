@@ -2782,4 +2782,53 @@ ORPHAN_WORKER_PROCESSES=0
 
 Final mechanical count is **368 changed code+test lines** (232 tracked additions + 13 deletions + 123 new-file lines), including the proxy/worker and all fixtures, inside the ~400 cap. Final graphify rebuild after independent-review REFINE: **2095 nodes / 5387 edges / 125 communities**; only the pre-existing generated mobile C++ header syntax warning was emitted. `global.json`, `Directory.Build.props`, SQL and MASTER_PROMPT are unchanged; no tag exists or was created/moved. Real GoTrue, UI drift/license banners and heartbeat scheduling remain unverified/later-slice boundaries.
 
+---
+
+## Slice 3 iteration 3.7 — STEP 0 gate (2026-11-24)
+
+```
+& .\tools\harness\setup_harness.ps1
+> central schema already loaded - skipping 01
+> salon schema already loaded - skipping 02 and seed
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed:     0, Passed:   270, Skipped:     0, Total:   270, Duration: 1 m 46 s - Salon.Tests.dll (net10.0)
+```
+
+Baseline is green at the independently reviewed HEAD; `opencode.json` is the only pre-existing modified file and stays uncommitted.
+
+### X3-1/X3-2/X3-3 RED, then GREEN
+
+The eight focused tests were run against the unfixed worker. All eight failed for the review reasons: three update-row cases returned `sent=1` after remap/merge, the locally-created and direct guard cases stayed `pending`, and the three malformed-shape cases threw `InvalidOperationException` from `NextBatchAsync`. After RED, only `OutboxPushWorker.cs` product logic changed; one fixture-only GUID comparison was then made case-insensitive after it exposed SQLite's uppercase GUID storage, without changing any expected behavior.
+
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~SyncRemediationHarnessTests|FullyQualifiedName~SYN10_MoneyRows_AreInsertOnly"
+# RED at unfixed code
+> SYN-10: append-only money rows reject update and delete before any HTTP send [FAIL]
+> System.InvalidOperationException : SYN-10: bill_payments is not client-updatable; the update cannot be pushed.
+>   at Salon.Sync.OutboxPushWorker.NextBatchAsync(CancellationToken cancellationToken) ... OutboxPushWorker.cs:line 180
+> SYN-09/SYN-05: update-row 23505 never remaps or merges pulled local rows(table: "customers", key: "phone") [FAIL]
+> Expected: 0 / Actual: 1
+> SYN-09/SYN-05: update-row 23505 never remaps or merges pulled local rows(table: "products", key: "barcode") [FAIL]
+> Expected: 0 / Actual: 1
+> SYN-09/SYN-05: update-row 23505 never remaps or merges pulled local rows(table: "service_categories", key: "name") [FAIL]
+> Expected: 0 / Actual: 1
+> SYN-09/SYN-05: locally-created update conflict is terminal conflict, never a retry loop [FAIL]
+> Expected: "dead" / Actual: "pending"
+> SYN-05/SYN-10: invalid update dies before HTTP and valid rows behind it send(table: "app_state", ...) [FAIL]
+> System.InvalidOperationException : SYN-10: app_state is not client-updatable; the update cannot be pushed.
+> SYN-05/SYN-10: invalid update dies before HTTP and valid rows behind it send(table: "bills", ...) [FAIL]
+> System.InvalidOperationException : SYN-10: a bills update must be a void with a reason; money rows are never edited.
+> SYN-09/SYN-05: insert remap guard failure is dead conflict with manual-reconciliation message [FAIL]
+> Expected: "dead" / Actual: "pending"
+> Failed!  - Failed:     8, Passed:     0, Skipped:     0, Total:     8, Duration: 9 s - Salon.Tests.dll (net10.0)
+
+# GREEN after OutboxPushWorker.cs fixes and case-insensitive fixture GUID lookup
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~SyncRemediationHarnessTests|FullyQualifiedName~SYN10_MoneyRows_AreInsertOnly"
+> Passed!  - Failed:     0, Passed:     8, Skipped:     0, Total:     8, Duration: 9 s - Salon.Tests.dll (net10.0)
+```
+
 
