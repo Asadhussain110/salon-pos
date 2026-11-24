@@ -1533,3 +1533,100 @@ Harness setup passed with both PostgREST endpoints HTTP 200. Baseline full suite
 - Current ledger after remediation: **0 CRITICAL / 0 HIGH / 4 MEDIUM** (F29, R3RR-5, X3-4 residual, X3-7) / **16 LOW**, all open items owned in PROGRESS/this log. These are author-assessed remediated-tree counts pending independent re-check, not a tag eligibility declaration.
 - **NEXT ACTION:** independent re-check of X3-1..X3-3 by DeepSeek, then tag slice-3-done once. Do not start slice 4.
 
+---
+
+# Independent re-check, slice 3 remediation 3.7
+
+**Reviewer stance:** fresh context, no authorship. `PROGRESS.md`, `CRITIC_LOG.md` (3.7) and `TEST_EVIDENCE.md` (3.7) were treated as claims to falsify against the code and real runs. **Findings only: no product code, test, SQL, tag or PROGRESS edit was made.** The probe file `desktop/Salon.Tests/RecheckProbes37.cs` was added, run, then deleted; `git status` afterwards showed only `opencode.json`. The only file written by this re-check is this section.
+
+**Commit re-checked:** `9fe3763` "slice-3 iter-3.7: close end-of-slice review findings" (= HEAD). Remediation commits: `d44cf0c` (X3-1..X3-3) + `9fe3763`. Base `slice-2-done` = `d6bdf6a`. Tags unchanged: `slice-0-done`, `slice-1-done`, `slice-2-done`; **no slice-3 tag exists and none was created or moved.**
+**Environment:** PowerShell 5.1 / .NET 10 / real SQLCipher SQLite / real harness (Postgres 5433, PostgREST 3000 and 3001).
+
+## Gate (reproduced independently)
+
+```
+tools\harness\setup_harness.ps1
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete.
+
+dotnet test desktop\Salon.slnx --no-restore
+> Passed!  - Failed: 0, Passed: 280, Skipped: 0, Total: 280, Duration: 1 m 30 s
+# after the temporary probe file was deleted:
+> Passed!  - Failed: 0, Passed: 280, Skipped: 0, Total: 280, Duration: 1 m 15 s
+
+python tools\trace.py            -> Found 131 requirement IDs; 36 AUTO / 95 UNCOVERED; exit 1 (expected)
+tools\scan_secrets.ps1           -> SECRET SCAN: clean (444 files scanned, 15 rules)
+tools\check_sql_hashes.ps1       -> All SQL file hashes verified.
+```
+
+| # | Re-check item | Verdict |
+|---|---|---|
+| 1 | Harness up and suite green | **PASS** — both PostgREST endpoints HTTP 200; full suite **280/280**, 0 failed, 0 skipped, twice (before and after probes). |
+
+## Re-run of the original X3-1/X3-2/X3-3 probes (written independently, real SQLCipher + real PostgREST)
+
+| Probe | Verdict | Evidence |
+|---|---|---|
+| **X3-1** pulled-customer UPDATE 23505 must not remap/merge | **PASS** | Two server customers A/B pulled locally with no outbox rows; local A phone edited to B's; real PATCH. Result: `sent=0`, local customers still **2**, A still present, bill still A's, dues still **100** on A, update row **dead/conflict**, server A phone unchanged and server still holds 2 rows. No phone in stored error. The remap path was not entered. |
+| **X3-2a** locally-created, already-pushed customer update conflict | **PASS** | Insert pushed once (`done`), then phone updated to a server duplicate. First and second push (clock +10 min) returned 0. Row is **dead/conflict**, `attempts=1`, `next_attempt_at=null`, no "retry scheduled" text; local edit retained, server unchanged. No invisible network loop. |
+| **X3-2b** INSERT remap guard failure | **PASS** | Done insert row carries the old id; new insert hits 23505; remap guard throws. Result: **dead/conflict**, message contains "manual reconciliation", both local customers survive (rollback proven). |
+| **X3-3** malformed/non-updatable UPDATE row must not block the queue | **PASS** | `app_state` update and reasonless `bills` void: each push returned 1, **exactly one POST to `/customers`**, bad row **dead/validation** with "SYN-10", valid insert **done**, server row created. No exception escaped `NextBatchAsync`. |
+
+## Four new adversarial probes on the changed code
+
+| Probe | Verdict | Evidence |
+|---|---|---|
+| **N1** UPDATE-row 23505 on **products** and **service_categories** | **PASS** | Both tables: `sent=0`, 2 local rows, edited id still present, row **dead/conflict**, key values absent from the error, server key unchanged and server still 2 rows. Same INSERT gate holds beyond customers. |
+| **N2** remap triggered while an UPDATE is **inflight** | **PASS** | Local customer with a pending conflicting INSERT plus an `inflight` UPDATE row (crashed worker). Push remapped to the server id; the inflight row's `record_id` and payload were rewritten to the canonical id (old id absent) and it **stayed inflight**; one local customer, canonical id. No stale old-id reference left in an unsent row. |
+| **N3** bad UPDATE shape **between two valid INSERTs** | **PASS** | Queue order: valid customer, bad `app_state` update, valid product. Push returned 2 and issued exactly two POSTs (`customers`, `products`); bad row **dead/validation**; both inserts **done**; both server rows exist. Isolation works in the middle of the queue, not only before it. |
+| **N4** pull of an existing **money** row | **PASS** | Local `expenses` amount 1; fake pull returns amount **999**. After pull the local amount is still **1** and the description unchanged: INSERT-or-IGNORE prevents any local money UPDATE. (Same SQL path as the append-only table set.) |
+
+All 10 temporary probe cases (5 re-runs + 5 new) passed: `Failed: 0, Passed: 10, Skipped: 0, Total: 10`.
+
+## Mutation checks — each fix reverted once, exact code restored
+
+| Fix mutated | Test(s) run | Result |
+|---|---|---|
+| **X3-1**: removed `row.Row.Op == "insert"` from the 23505 catch | 3 author theories + my customer/product/category probes | **6 failed / 0 passed** (`Expected 0 / Actual 1`; pulled rows remapped). Restored. |
+| **X3-2**: replaced forced `Conflict` + manual-reconciliation text with plain `Fail` | author guard test + my guard probe | **2 failed / 0 passed** (`Expected "dead" / Actual "pending"`). Restored. |
+| **X3-3**: restored the throwing `IsUpdatable`/`Sanitize` batch block | author theories + my re-run + between-valid probe | **5 failed / 0 passed** (`InvalidOperationException` from `NextBatchAsync`). Restored. |
+| **X3-5** (MEDIUM fixed): removed `OutboxTables.InsertOnly` from pull upsert | author money test + my expense probe | **2 failed / 0 passed** (`Expected 1 / Actual 999`). Restored. |
+
+After every restoration `git status` showed only `opencode.json`; no mutation marker remains.
+
+## MEDIUM/LOW dispositions
+
+| Item | Claim | Verdict | Proof / owner + reason |
+|---|---|---|---|
+| X3-5 | FIXED | **PASS** | Pull `ON CONFLICT DO NOTHING` for every `OutboxTables.InsertOnly` table; author test green and mutation makes both it and an independent `expenses` probe fail (`1` -> `999`). |
+| X3-6 | DOCUMENTED + TESTED | **PASS** | `PullWorker` contract comment states retry backoff is worker-lifetime and durable cursors are progress; `SYN05_SYN06_PullRestart_ImmediateRecoveryWithDurableCursors` green. Slice-5 composition obligation is stated in REQUIREMENTS SYN-06. |
+| X3-4 (MEDIUM, residual) | BACKLOG | **PASS (owner + reason)** | Owner **slice 14**, reason: immediate canonical field-merge needs a two-PC unsent-edit design beyond the cap. ADR-006 §4 now explicitly denies automatic convergence; REQUIREMENTS SYN-09 states the limit. |
+| X3-7 (MEDIUM) | BACKLOG | **PASS (owner + reason)** | Owner **slice 5**, reason: no production scheduler/caller exists in `Salon.Sync`; desktop composition/heartbeat owns drift and `device_sync_status`. REQUIREMENTS SYN-07 says full completion is not claimed; `PROGRESS` repeats it. |
+| F29 / R3RR-5 (MEDIUM) | existing backlog | **PASS (owner + reason)** | Both owner **slice 14**; F29 = O(n) mirror reads at performance hardening, R3RR-5 = bounded/keyset backlog explicitly not the original R3R-9 correctness defect. |
+| X3-8 (LOW fixed) | FIXED | **PASS** | `LocalPullTransaction` contract now says the current page and cursor roll back, earlier pages persist — matches `PullWorker` per-page commit. |
+| X3-11 (LOW process) | FIXED | **PASS** | `git show --numstat` reproduces **3.1 = 711/0**, **3.5 = 928/7 = 935**, **3.6b = 313/9 + 55/17 = 368/26 = 394**. |
+| X3-12 (NOTE) | FIXED | **PASS** | `AssertBillLedgerBalance` extracted, used by the shared invariants and directly self-tested against a deliberately unbalanced real-Postgres journal (green in the suite). |
+| X3-9 / X3-10 (LOW) | BACKLOG | **PASS (owner + reason)** | Both owner **slice 14**; X3-9 needs real schema-reload/deadlock fixtures; X3-10 needs a multi-process lock fixture; neither changes a money/correctness outcome and both exceed the remediation cap. |
+| X3-13 (NOTE) | BACKLOG | **PASS (owner + reason)** | Owner **slice 7** with the desktop till approval workflow (no caller exists in slice 3). |
+
+## Process checks
+
+| Check | Verdict | Evidence |
+|---|---|---|
+| No test removed, weakened or skipped in 3.7 | **PASS** | `git diff 2707351..HEAD -- '*.cs'` contains **no deleted `[Fact]`/`[Theory]`**; no `Skip=` anywhere in `Salon.Tests`; the single changed expectation (forged money row) was **strengthened** from "throws / stays pending" to "dead + validation + SYN-10 + no HTTP", matching SYN-05. Suite grew 270 -> 280. |
+| Claimed 3.7 line count matches git | **PASS** | `git show --numstat` on the two commits, `desktop/` only: **337 additions + 20 deletions = 357** exactly. |
+| "0 open HIGH" statements true at this HEAD | **PASS** | No CRITICAL/HIGH reproduced after remediation; X3-1/X3-2/X3-3 and all four new probes pass. The only historical false "0 open HIGH" statements (at `2707351`) are already annotated by X3-14; current PROGRESS lines 39-42 and CRITIC_LOG 1533 are consistent with this re-check. |
+| No tag created/moved; `opencode.json` uncommitted | **PASS** | `git tag -l` still only slice-0/1/2; `git status --short` = `M opencode.json` (plus this doc before commit). |
+
+## Verdict summary
+
+| Open CRITICAL | Open HIGH | Open MEDIUM | Open LOW | Tracked NOTE |
+|---|---|---|---|---|
+| **0** | **0** | **4** (F29, R3RR-5, X3-4 residual, X3-7) | **16** | **2** (X3-13 slice 7, X3-14 recorded) |
+
+**Bottom line: PASS for remediation 3.7.** X3-1, X3-2 and X3-3 are genuinely fixed at `9fe3763`; the three targeted mutations and the X3-5 mutation all fail the tests that claim to cover them; the four new adversarial probes pass; no test was removed, weakened or skipped; the 357-line and 711/935/394 historical counts are reproducible; and no CRITICAL/HIGH remains open that this re-check can find. The 4 MEDIUM and 16 LOW items are owned as stated. This re-check created no tag and started no slice-4 work; the `slice-3-done` decision remains the owner's next action.
+
+**What this re-check did not verify:** real GoTrue (mock-JWT harness per ADR-001), DPAPI session storage (slice 5), the production drift/status scheduler and UI banners (slice 5), immediate post-remap non-key-field convergence (documented slice-14 residual), till approval PATCH end to end (slice 7), and a full fresh-context 4.1 checklist walk beyond the items above.
+
+
