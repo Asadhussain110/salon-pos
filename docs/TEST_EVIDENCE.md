@@ -3309,4 +3309,108 @@ The documented command resolves `SALON_HARNESS_PSQL` or PostgreSQL 18/`Get-Comma
 
 Graphify rebuild: **2255 nodes / 5803 edges / 128 communities**. The only parser warning is the pre-existing generated `mobile/linux/runner/my_application.h`; graphify is navigation, not test evidence.
 
+## Slice 4, iteration 4.4 - create-staff-login (2026-11-25)
+
+### STEP 0 blocking gate and tests-first RED
+
+```text
+& .\tools\test_functions.ps1
+# Both PostgREST preflights passed; heartbeat forged-token assertion failed at mod_test.ts:58.
+FAILED | 13 passed | 1 failed
+
+dotnet test desktop/Salon.slnx --no-restore
+Passed! - Failed: 0, Passed: 281, Skipped: 0, Total: 281, Duration: 1 m 48 s - Salon.Tests.dll (net10.0)
+
+deno test [scoped local flags] supabase/functions/create-staff-login/mod_test.ts  (before implementation)
+TS2307 [ERROR]: Cannot find module .../supabase/functions/create-staff-login/mod.ts
+TS2554 harness salon-db/JWT helpers not yet present
+Exit code: 1
+
+# A44-2 locked-token regression before refinement: token creation was accepted; assertion failed.
+# A44-3 unknown-device adapter regression before refinement: zero-row device lookup threw instead of returning null.
+# A44-4/A44-5 race and valid-wrong-CNIC coverage added with the same focused role-matrix RED.
+deno test --filter "manager creates helpers" [scoped local flags] create-staff-login/mod_test.ts
+FAILED | 0 passed | 1 failed | 4 filtered out
+
+# Required manager -> manager mutation (role restriction removed):
+matrix manager/manager: HTTP 200, auth calls 1
+FAILED | 0 passed | 1 failed | 4 filtered out
+# Exact target.role !== "helper" guard restored.
+```
+
+The baseline failure was a real non-canonical base64url alias in `license_token.ts`; canonical re-encoding now rejects it. The new integration uses real central/salon Postgres and PostgREST plus the documented auth shim only for GoTrue admin create/delete. It proves owner→manager and manager→helper linking, repeat 409 with no second Auth user, manager→manager/helper/forged/wrong-salon refusal, and fixed count-only central audit rows with no password/CNIC/JWT/email/service credential. CNIC vectors are the unchanged C# normalizer outputs. Real GoTrue is not verified.
+
+### Final post-REFINE STEP 3 gates
+
+```text
+deno check [all shared/activate/heartbeat/create-staff-login modules, indexes and tests]
+Check supabase/functions/shared/mod_test.ts
+Check supabase/functions/activate/mod_test.ts
+Check supabase/functions/activate/index.ts
+Check supabase/functions/heartbeat/mod_test.ts
+Check supabase/functions/heartbeat/index.ts
+Check supabase/functions/create-staff-login/mod_test.ts
+Check supabase/functions/create-staff-login/index.ts
+(exit 0)
+
+& .\tools\test_functions.ps1
+STF-01 SEC-05 CNIC TypeScript parity with Salon.Core Normalization.Cnic vectors ... ok
+STF-06 SEC-01 SEC-06 SEC-07 owner creates manager once and repeat conflicts without credential leakage ... ok
+STF-06 SEC-02 SEC-07 manager creates helpers only and forged cross salon or helper callers refuse ... ok
+STF-06 SEC-05 SEC-06 bounded input and injection strings fail before Auth creation ... ok
+STF-06 SEC-01 SEC-02 SEC-06 SEC-07 real harness owner manager helper conflict forged and cross salon ... ok
+LIC-02 LIC-06 heartbeat refreshes valid and 59-day tokens and fails every 61-day or forged token identically ... ok
+LIC-10 revoked or unknown device is refused before health writes and suspended salon locks now ... ok
+SEC-06 heartbeat validates counts and stores numeric drift and backup status only ... ok
+LIC-09 rollout buckets filter newest releases and stored signature fields pass through ... ok
+LIC-02 LIC-06 LIC-09 LIC-10 ADM-13 SEC-06 real PostgREST heartbeat health rollout suspension and expiry ... ok
+LIC-01 LIC-02 activate returns config and a handler-signed token without secrets ... ok
+LIC-01 LIC-10 failures are generic except device limit and never log activation inputs ... ok
+SEC-09 eleventh failed activation is 429 before the code table is touched ... ok
+SEC-01 activation transport and configuration failures return fixed safe errors ... ok
+LIC-01 LIC-02 SEC-09 real PostgREST redeems once verifies token and limits failures ... ok
+LIC-02 Deno Ed25519 round trip preserves the signed UTC payload ... ok
+LIC-02 tamper wrong kid expired and wrong algorithm fail closed ... ok
+SEC-01 ADM-16 salon secret AES-GCM rejects tamper and wrong key without plaintext leakage ... ok
+SEC-09 activation failures are IP-hashed and the eleventh hourly attempt is blocked ... ok
+ok | 19 passed | 0 failed
+
+dotnet test desktop/Salon.slnx --no-restore
+Passed! - Failed: 0, Passed: 281, Skipped: 0, Total: 281, Duration: 1 m 16 s - Salon.Tests.dll (net10.0)
+
+& .\tools\scan_secrets.ps1
+# First run: 1 test-fixture credential-shaped literal; fixed without changing scanner rules.
+# Final run:
+SECRET SCAN: clean (463 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+Found 131 requirement IDs
+ADM-13: AUTO test in supabase\functions\heartbeat\mod_test.ts
+ADM-16: AUTO test in supabase\functions\shared\mod_test.ts
+SEC-02: AUTO test in supabase\functions\create-staff-login\mod_test.ts
+SEC-07: AUTO test in supabase\functions\create-staff-login\mod_test.ts
+STF-06: AUTO test in supabase\functions\create-staff-login\mod_test.ts
+FAIL: 85 requirement(s) not covered by any test
+TRACE_EXIT=1 (expected before final project gate: 46 AUTO / 85 later-slice uncovered)
+
+supabase/functions/create-staff-login/mod.ts: 182 lines
+supabase/functions/create-staff-login/mod_test.ts: 169 lines
+supabase/functions/create-staff-login/index.ts: 20 lines
+New module lines: 371
+Shared harness/http/license token/test runner: 11 additions / 8 deletions
+TOTAL code+test changed lines: 390 (382 additions + 8 deletions)
+```
+
+The one-time password exists only in the successful creation response and injected Auth call; it is never logged or repeated. `staff.auth_user_id` uses a null-only compare-and-set and Auth deletion compensates a lost link race. No UI, live deployment, real Supabase/GoTrue, templates, support-grant or migration 000 was verified. No SQL, MASTER_PROMPT, `global.json`, `Directory.Build.props` or tag changed; `opencode.json` remains uncommitted.
+
+Graphify rebuild: **2308 nodes / 5907 edges / 134 communities**. The only parser warning is the pre-existing generated `mobile/linux/runner/my_application.h`; graphify is navigation, not test evidence.
+
 

@@ -4,6 +4,7 @@ export type PublicErrorCode =
   | "unauthorized"
   | "forbidden"
   | "not_found"
+  | "conflict"
   | "rate_limited"
   | "internal_error";
 

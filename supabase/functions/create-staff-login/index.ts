@@ -1,0 +1,20 @@
+import { createStaffLogin, PostgRestStaffLoginAdmin, PostgRestStaffLoginCentral, temporaryPassword } from "./mod.ts";
+import { decryptSalonSecret } from "../shared/salon_secrets.ts";
+
+function required(name: string): string {
+  const value = Deno.env.get(name);
+  if (!value) throw new Error(`Missing environment variable: ${name}`);
+  return value;
+}
+function bytes(value: string): Uint8Array<ArrayBuffer> {
+  const padded = value.replaceAll("-", "+").replaceAll("_", "/") + "=".repeat((4 - value.length % 4) % 4);
+  return Uint8Array.from(atob(padded), (character) => character.charCodeAt(0));
+}
+const publicKeysByKid = Object.fromEntries(Object.entries(JSON.parse(required("LICENSE_PUBLIC_KEYS_JSON")) as Record<string, string>)
+  .map(([kid, key]) => [kid, bytes(key)]));
+const central = new PostgRestStaffLoginCentral(required("CENTRAL_SUPABASE_URL"), required("CENTRAL_SUPABASE_SERVICE_ROLE_KEY"));
+const secretsKey = required("SALON_SECRETS_KEY");
+Deno.serve((request) => createStaffLogin(request, {
+  central, secretsKey, publicKeysByKid, clock: () => new Date(), password: temporaryPassword, decrypt: decryptSalonSecret,
+  admin: (connection, serviceRoleKey) => new PostgRestStaffLoginAdmin(connection, serviceRoleKey),
+}));

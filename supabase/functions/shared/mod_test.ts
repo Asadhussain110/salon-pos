@@ -70,7 +70,7 @@ Deno.test("LIC-02 tamper wrong kid expired and wrong algorithm fail closed", asy
   await rejects(() => signLicenseToken({ ...payload, paid_until: "2026-01-01T00:00:00.1234567Z" }, pair.privateKey));
 });
 
-Deno.test("SEC-01 salon secret AES-GCM rejects tamper and wrong key without plaintext leakage", async () => {
+Deno.test("SEC-01 ADM-16 salon secret AES-GCM rejects tamper and wrong key without plaintext leakage", async () => {
   const key = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const otherKey = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const plaintext = "test-only salon credential";

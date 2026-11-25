@@ -18,5 +18,6 @@ $env:SALON_HARNESS_PSQL = $psql
 & deno test --allow-net=127.0.0.1:3000,127.0.0.1:3001 --allow-env=SALON_HARNESS_PSQL --allow-read --allow-run="$psql" `
     "$repoRoot\supabase\functions\shared\mod_test.ts" `
     "$repoRoot\supabase\functions\activate\mod_test.ts" `
-    "$repoRoot\supabase\functions\heartbeat\mod_test.ts"
+    "$repoRoot\supabase\functions\heartbeat\mod_test.ts" `
+    "$repoRoot\supabase\functions\create-staff-login\mod_test.ts"
 exit $LASTEXITCODE

@@ -24,6 +24,7 @@ function decode(value: string): Uint8Array<ArrayBuffer> {
   const binary = atob(padded);
   const result = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index++) result[index] = binary.charCodeAt(index);
+  if (encode(result) !== value) throw new Error("Invalid license token");
   return result;
 }
 function timestamp(value: string): number {
