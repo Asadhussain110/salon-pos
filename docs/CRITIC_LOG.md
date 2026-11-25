@@ -1629,4 +1629,14 @@ After every restoration `git status` showed only `opencode.json`; no mutation ma
 
 **What this re-check did not verify:** real GoTrue (mock-JWT harness per ADR-001), DPAPI session storage (slice 5), the production drift/status scheduler and UI banners (slice 5), immediate post-remap non-key-field convergence (documented slice-14 residual), till approval PATCH end to end (slice 7), and a full fresh-context 4.1 checklist walk beyond the items above.
 
+## Slice 3 close-out — tag slice-3-done (2026-11-25)
+
+**Tag:** `slice-3-done` created **exactly once, no `-f`**, at commit **`1d6ef29`** (`1d6ef29bc28353ebdf1fd98d0350924b3eb21227`, "docs: independent re-check of slice 3 remediation 3.7"). `git tag -l` before creation showed only slice-0/1/2 tags; after creation it shows all four. `git rev-parse slice-3-done` = `1d6ef29bc28353ebdf1fd98d0350924b3eb21227`.
+
+**Reason the tag points at `1d6ef29` (not the remediation code commit `9fe3763`):** the exit condition requires the independent re-check verdict to be part of the slice's record. `9fe3763` holds the remediation code; `1d6ef29` is its immediate child holding the independent re-check section above (PASS, 0 open CRITICAL, 0 open HIGH, every open MEDIUM owned with a reason: F29 slice 14, R3RR-5 slice 14, X3-4 residual slice 14, X3-7 slice 5). Tagging the re-check commit closes slice 3 with the full evidence chain — remediation + independent verification — inside the tag.
+
+**Final gate re-run at close-out (output pasted in TEST_EVIDENCE.md "Slice 3 close-out"):** harness healthy (PostgREST 3000/3001 HTTP 200); full suite **280/280**, 0 failed, 0 skipped; `check_sql_hashes` all OK; `scan_secrets` clean (444 files, 15 rules); `trace.py` 36 AUTO / 95 later-slice UNCOVERED, exit 1 (expected before the final project gate). `git status --short` showed only `M opencode.json` (left uncommitted per owner instruction).
+
+Master prompt 4.1 slice-exit criteria: all five met (evidence in TEST_EVIDENCE.md close-out section). Slice 3 is **done**; slice 4 not started. Open MEDIUMs carried forward: F29, R3RR-5, X3-4 residual → slice 14; X3-7 → slice 5.
+
 

@@ -2915,4 +2915,53 @@ dotnet build .\desktop\Salon.slnx --no-restore
 
 Final 3.7 mechanical code+test count: **337 additions + 20 deletions = 357 changed lines**, inside the ~400 cap. `global.json`, `Directory.Build.props`, SQL 01..04 and MASTER_PROMPT are unchanged. `opencode.json` remains modified/uncommitted. No tag was created or moved. Full suite includes all restored mutation code and the restored ledger assertion.
 
+## Slice 3 close-out — final gate before tag slice-3-done (2026-11-25)
+
+Independent re-check (CRITIC_LOG "Independent re-check, slice 3 remediation 3.7") verdict: PASS, 0 open CRITICAL, 0 open HIGH, 4 owned MEDIUMs (F29/R3RR-5/X3-4 slice 14; X3-7 slice 5). Tag created exactly once, no -f: see below. `git status --short` before the gate: ` M opencode.json` only.
+
+```
+tools\harness\setup_harness.ps1
+> central schema already loaded - skipping 01
+> salon schema already loaded - skipping 02 and seed
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+
+git tag -l   (before creating the tag)
+> slice-0-done
+> slice-1-done
+> slice-2-done
+
+dotnet test desktop\Salon.slnx --no-restore
+> Salon.Core -> desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+> Salon.Data -> desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+> Salon.Sync -> desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+> Salon.Services -> desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+> Salon.SyncFaultWorker -> desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+> Salon.Tests -> desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+> Passed!  - Failed:     0, Passed:   280, Skipped:     0, Total:   280, Duration: 1 m 34 s - Salon.Tests.dll (net10.0)
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (444 files scanned, 15 rules)
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+> Found 131 requirement IDs
+> (36 AUTO tests across ATT/BIL/FIN/LIC/REP/SEC/STF/SYN rows; full list in the 3.7 section above - unchanged)
+> FAIL: 95 requirement(s) not covered by any test
+> TRACE_EXIT=1 (expected before the final project gate: 36 AUTO / 95 later-slice uncovered)
+
+git tag slice-3-done 1d6ef29
+> (no output; tag created once, no -f)
+```
+
+Master prompt 4.1 exit gate for slice 3: (1) build/tests/lints green with output pasted above; (2) critic checklist answered in CRITIC_LOG with 0 open CRITICAL / 0 open HIGH; (3) every open MEDIUM logged with owner slice + reason (F29, R3RR-5, X3-4 residual -> slice 14; X3-7 -> slice 5); (4) every slice-3 REQ ID (SYN-01..SYN-10) has an AUTO test, each proven to fail under mutation in the 3.7 re-check; (5) PROGRESS.md, CRITIC_LOG.md, REQUIREMENTS.md updated; tag `slice-3-done` created at `1d6ef29`. Exit met; no slice-4 work started.
+
 
