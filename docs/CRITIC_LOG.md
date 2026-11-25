@@ -1682,4 +1682,37 @@ Master prompt 4.1 slice-exit criteria: all five met (evidence in TEST_EVIDENCE.m
 - NEXT ACTION: **slice 4 iteration 4.2: activate**.
 - Graphify rebuilt: **2178 nodes / 5631 edges / 121 communities** (only the pre-existing generated mobile C++ header warning).
 
+## Iteration 4.2 STEP 1 PLAN (high risk; about 400 changed code+test lines)
+
+1. Tests first in `supabase/functions/activate/mod_test.ts`: LIC-01/02 success response and token verification; generic unknown/used/expired/revoked-code failure; LIC-10 device-limit response; SEC-09 eleventh-failure 429 before redemption; no raw IP/code/fingerprint/secret in responses or logs.
+2. Add a real central Postgres/PostgREST :3000 integration test: seed a salon/license/code with `psql`, redeem through the concrete service-role adapter, inspect `devices`, verify the returned token, prove second use fails, and trip the real `error_logs` limit on the eleventh failure.
+3. Extend `DenoLicenseTokenTests.cs` and the committed public-only vector with a token produced by the activate handler; the unchanged Salon.Core NSec verifier must accept it and reject tampering.
+4. Implement `activate/mod.ts` as a pure `(Request, deps)` handler with injected DB, clock, signer and `ActivationErrorLogs`; validate bounded input, hash only the source IP, enforce the hourly limit before redeeming, and return fixed public errors without exception reflection.
+5. Implement the narrow PostgREST adapter in the same module: only `rpc/redeem_activation_code`, `salons`, `v_license_state`, `licenses`/`plans`, and `error_logs`; exact SQL error mapping distinguishes only device limit from the generic code failure.
+6. Response fields are `salon_url`, public `anon_key`, branding, features, signed token and `device_id`. Read `supabase_anon_key` from `salons` (the real schema's public-key column); never select or return `salon_secrets.service_role_key_encrypted` or `db_password_encrypted`.
+7. Token payload uses the real view dates/features, plan code, salon/device UUIDs, injected UTC clock, 14-day validity and existing LIC-02 signer. D13 creates only the central device; K10 remains token-as-credential.
+8. Add the thin `activate/index.ts` environment adapter for central service-role PostgREST and Ed25519 PKCS#8 signing; no secret values or request/error logging. No new dependency, SQL, .NET framework, or other handler change.
+9. VERIFY: focused RED/GREEN, real integration, single-use and rate-limit mutation checks with exact restoration, then Deno check/test, full .NET, scan/hash/trace once; record raw output and honest code+test line count.
+10. STEP 4 fresh-context critique after a green gate and before refinement; commit all 4.2 files before any external reviewer, exclude `opencode.json`, rebuild graphify, record NEXT ACTION 4.3 heartbeat, no tag, stop.
+
+## Iteration 4.2 STEP 2 GENERATE + STEP 3 VERIFY
+
+- Tests-first RED: `activate/mod_test.ts` failed type checking because `mod.ts` did not exist; the extended C# test failed on the missing handler vector. Real PostgREST generation then exposed and fixed the harness digest schema and PostgREST `+00:00` timestamp normalization. Final Deno check is clean and Deno is **9/9**; full .NET is **281/281**.
+- `activate(mod.ts,index.ts)` implements the injected pure handler and thin production environment adapter. It calls only `redeem_activation_code`, reads only real `salons`/`v_license_state`/`licenses`/`plans` fields, and uses `error_logs` for hashed-IP failures. The response uses the schema's public `salons.supabase_anon_key`; no service-role/DB secret is selected, returned or logged.
+- Real integration seeds and cleans its own central salon. It proves device creation, handler-token verification, uppercase fingerprint canonicalization, plan-limit refusal without burning the new code, revoked-device used-code rejection, expired/unknown rejection, one-hour exclusion of an old error row, and 429 on the eleventh current-window failure. All fixtures are local; no real Supabase/GoTrue.
+- The handler-produced public-key/token vector verifies in unchanged C# NSec. Rate-limit mutation `>= 10` → `> 10` made both SEC-09 activate tests fail (**0 passed / 2 failed**); exact restoration returned them to green. Secret scan **454 files/15 rules**, SQL/master hashes OK, trace **40 AUTO / 91 later-slice uncovered** (expected exit 1). Raw output is in TEST_EVIDENCE.md.
+
+## Iteration 4.2 STEP 4 CRITIQUE + STEP 5 REFINE (self-critic; external reviewer after commit per owner)
+
+| ID | Severity | Finding | Disposition |
+|----|----------|---------|-------------|
+| A42-1 | HIGH | `mod.ts` accepted uppercase hexadecimal but preserved case; PostgreSQL fingerprint equality/uniqueness is case-sensitive, allowing one device identity to bypass same-fingerprint matching. | FIXED: canonical lowercase before redemption. Real integration with uppercase input failed at the lowercase `devices.machine_fingerprint` assertion before the fix and passes after it. |
+| A42-2 | MEDIUM | Integration code expiry used fixed 2026-11-26 timestamps, making the suite date-dependent. | FIXED: valid codes use DB `now()+72 hours`; expired code uses `now()-1 hour`. |
+| A42-3 | MEDIUM | Real `error_logs` coverage did not prove that rows older than one hour are excluded, and a fixed handler clock could disagree with DB time. | FIXED: seed a two-hour-old row, assert concrete adapter count excludes it, use the real clock in integration, and assert exactly ten current-window rows. |
+| A42-4 | LOW | C# vector comment still said there was only one vector. | FIXED: comment now identifies both issuer and activate-handler public vectors. |
+| A42-5 | LOW | PowerShell JSON formatting left nonstandard fixture whitespace. | FIXED: `deno fmt` on the fixture only; both Deno and C# verify the exact committed tokens. |
+
+No open A42 finding remains; pre-existing defect counts are unchanged. No fresh-context/external review is claimed because the owner explicitly requires COMMIT BEFORE ANY REVIEWER. Final code+test count: **277 changed lines** (269 new Deno lines + 6 C# additions + 2 C# deletions), inside the ~400 cap. No SQL, master prompt, .NET framework or tag changed; `opencode.json` remains uncommitted. NOT verified: live deployed environment startup, real Supabase/GoTrue, desktop UI, heartbeat/other handlers/migration 000.
+Graphify rebuilt: **2213 nodes / 5712 edges / 123 communities** (only the pre-existing generated mobile C++ header warning).
+
 

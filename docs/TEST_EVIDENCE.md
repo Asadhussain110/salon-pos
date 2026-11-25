@@ -3058,4 +3058,121 @@ Mechanical code+test count: **324 added / 0 removed = 324 changed lines** (88 to
 
 Graphify rebuild: **2178 nodes / 5631 edges / 121 communities**. The only parser warning is the pre-existing generated `mobile/linux/runner/my_application.h`; graphify is navigation, not test evidence.
 
+## Slice 4, iteration 4.2 - activate (2026-11-25)
+
+### STEP 0 blocking gate
+
+```text
+git status --short
+ M opencode.json
+
+tools\harness\setup_harness.ps1
+central schema already loaded - skipping 01
+salon schema already loaded - skipping 02 and seed
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+
+deno check [all four 4.1 modules + shared/mod_test.ts]
+(exit 0)
+deno test .\supabase\functions\shared\mod_test.ts
+ok | 4 passed | 0 failed
+
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed: 0, Passed: 281, Skipped: 0, Total: 281, Duration: 1 m 40 s - Salon.Tests.dll (net10.0)
+```
+
+Only the local central/salon harness was used; this is not real GoTrue or production parity.
+
+### Tests-first RED, real integration and required mutation
+
+```text
+deno test --allow-run --allow-net=127.0.0.1:3000 --allow-env .\supabase\functions\activate\mod_test.ts  (before implementation)
+TS2307 [ERROR]: Cannot find module .../supabase/functions/activate/mod.ts
+Exit code: 1
+
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~DenoLicenseTokenTests"  (before handler vector)
+System.Collections.Generic.KeyNotFoundException at DenoLicenseTokenTests.cs:line 16
+Failed! - Failed: 1, Passed: 0, Total: 1
+
+# Real integration RED for A42-1 uppercase fingerprint canonicalization
+deno test ... --filter "real PostgREST" .\supabase\functions\activate\mod_test.ts
+LIC-01 LIC-02 SEC-09 real PostgREST ... FAILED at mod_test.ts:126 (lowercase device fingerprint assertion)
+FAILED | 0 passed | 1 failed | 4 filtered out
+# Restored GREEN after `.toLowerCase()` in the handler:
+ok | 1 passed | 0 failed | 4 filtered out
+
+# SEC-09 mutation: shared helper changed from failures >= 10 to failures > 10.
+deno test ... --filter "SEC-09" .\supabase\functions\activate\mod_test.ts
+SEC-09 eleventh failed activation is 429 before the code table is touched ... FAILED
+LIC-01 LIC-02 SEC-09 real PostgREST ... FAILED
+FAILED | 0 passed | 2 failed | 2 filtered out
+# Exact >= 10 guard restored; same command:
+ok | 2 passed | 0 failed | 2 filtered out
+```
+
+The real integration checks the central `devices` row, verifies the handler token, leaves a plan-limited new code unused, keeps a revoked device revoked after used-code rejection, rejects expired/unknown codes, excludes a two-hour-old error row, and returns 429 on the eleventh current-window failure. The separate committed handler-produced token verifies through unchanged Salon.Core NSec.
+
+### Final post-REFINE STEP 3 gates
+
+```text
+deno check [shared modules/tests + activate/mod.ts + activate/index.ts + activate/mod_test.ts]
+Check supabase/functions/shared/license_token.ts
+Check supabase/functions/shared/salon_secrets.ts
+Check supabase/functions/shared/activation_rate_limit.ts
+Check supabase/functions/shared/http.ts
+Check supabase/functions/shared/mod_test.ts
+Check supabase/functions/activate/mod.ts
+Check supabase/functions/activate/index.ts
+Check supabase/functions/activate/mod_test.ts
+(exit 0)
+
+deno test --allow-run --allow-net=127.0.0.1:3000 --allow-env .\supabase\functions\shared\mod_test.ts .\supabase\functions\activate\mod_test.ts
+LIC-01 LIC-02 activate returns config and a handler-signed token without secrets ... ok
+LIC-01 LIC-10 failures are generic except device limit and never log activation inputs ... ok
+SEC-09 eleventh failed activation is 429 before the code table is touched ... ok
+SEC-01 activation transport and configuration failures return fixed safe errors ... ok
+LIC-01 LIC-02 SEC-09 real PostgREST redeems once verifies token and limits failures ... ok
+LIC-02 Deno Ed25519 round trip preserves the signed UTC payload ... ok
+LIC-02 tamper wrong kid expired and wrong algorithm fail closed ... ok
+SEC-01 salon secret AES-GCM rejects tamper and wrong key without plaintext leakage ... ok
+SEC-09 activation failures are IP-hashed and the eleventh hourly attempt is blocked ... ok
+ok | 9 passed | 0 failed
+
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed: 0, Passed: 281, Skipped: 0, Total: 281, Duration: 1 m 14 s - Salon.Tests.dll (net10.0)
+
+& .\tools\scan_secrets.ps1
+SECRET SCAN: clean (454 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+Found 131 requirement IDs
+LIC-01: AUTO test in supabase\functions\activate\mod_test.ts
+LIC-02: AUTO test in desktop\Salon.Tests\DenoLicenseTokenTests.cs
+LIC-10: AUTO test in supabase\functions\activate\mod_test.ts
+SEC-01: AUTO test in supabase\functions\activate\mod_test.ts
+SEC-09: AUTO test in supabase\functions\activate\mod_test.ts
+FAIL: 91 requirement(s) not covered by any test
+TRACE_EXIT=1 (expected before final project gate: 40 AUTO / 91 later-slice uncovered)
+
+supabase/functions/activate/mod.ts: 112 lines
+supabase/functions/activate/index.ts: 18 lines
+supabase/functions/activate/mod_test.ts: 139 lines
+New Deno code+test lines: 269
+C# diff: 6 added / 2 deleted
+TOTAL code+test changed lines: 277
+```
+
+`git diff --check` passed. No service-role key, DB password, raw IP, activation code or fingerprint is written to application logs/error responses. `salons.supabase_anon_key` is the real schema's PUBLIC anon-key field; encrypted `salon_secrets` service credentials are neither needed nor read. No real Supabase/GoTrue, deployed environment startup or UI was verified. No SQL, MASTER_PROMPT, `global.json`, `Directory.Build.props` or tag changed.
+
+Graphify rebuild: **2213 nodes / 5712 edges / 123 communities**. The only parser warning is the pre-existing generated `mobile/linux/runner/my_application.h`; graphify is navigation, not test evidence.
+
 
