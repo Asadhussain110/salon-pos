@@ -1,6 +1,7 @@
 import { activate, ActivationError, PostgRestActivationDb, type ActivationConfig, type ActivationDatabase } from "./mod.ts";
 import { type ActivationErrorLogs, hashActivationIp } from "../shared/activation_rate_limit.ts";
 import { type LicensePayload, signLicenseToken, verifyLicenseToken } from "../shared/license_token.ts";
+import { psql, serviceJwt } from "../shared/harness_test.ts";
 
 function assert(value: unknown, message = "assertion failed"): asserts value { if (!value) throw new Error(message); }
 const now = () => new Date("2026-11-25T00:00:00Z");
@@ -88,24 +89,6 @@ Deno.test("SEC-01 activation transport and configuration failures return fixed s
   const response = await activate(request(), { ...deps, db: missing.db, logs: missing.logs });
   assert(response.status === 500 && await response.text() === '{"error":"internal_error"}');
 });
-
-const b64 = (data: Uint8Array | string) => btoa(typeof data === "string" ? data : String.fromCharCode(...data))
-  .replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
-async function serviceJwt() {
-  const header = b64(JSON.stringify({ alg: "HS256", typ: "JWT" }));
-  const payload = b64(JSON.stringify({ role: "service_role", exp: Math.floor(Date.now() / 1000) + 3600 }));
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode("test-jwt-secret-change-in-production"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${header}.${payload}`)));
-  return `${header}.${payload}.${b64(signature)}`;
-}
-async function psql(sql: string) {
-  const result = await new Deno.Command("C:\\Program Files\\PostgreSQL\\18\\bin\\psql.exe", {
-    args: ["-U", "postgres", "-h", "127.0.0.1", "-p", "5432", "-w", "-d", "central", "-v", "ON_ERROR_STOP=1", "-At", "-c", sql],
-    stdout: "piped", stderr: "piped",
-  }).output();
-  assert(result.success, new TextDecoder().decode(result.stderr));
-  return new TextDecoder().decode(result.stdout).trim();
-}
 
 Deno.test("LIC-01 LIC-02 SEC-09 real PostgREST redeems once verifies token and limits failures", async () => {
   const salon = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", ip = "203.0.113.77";

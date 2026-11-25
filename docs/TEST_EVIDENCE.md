@@ -3175,4 +3175,138 @@ TOTAL code+test changed lines: 277
 
 Graphify rebuild: **2213 nodes / 5712 edges / 123 communities**. The only parser warning is the pre-existing generated `mobile/linux/runner/my_application.h`; graphify is navigation, not test evidence.
 
+## Slice 4, iteration 4.3 - heartbeat (2026-11-25)
+
+### STEP 0 blocking gate
+
+```text
+git status --short
+ M opencode.json
+
+tools\harness\setup_harness.ps1
+central schema already loaded - skipping 01
+salon schema already loaded - skipping 02 and seed
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+
+deno check supabase/functions/shared/mod_test.ts supabase/functions/activate/mod_test.ts supabase/functions/activate/index.ts
+Check supabase/functions/shared/mod_test.ts
+Check supabase/functions/activate/mod_test.ts
+Check supabase/functions/activate/index.ts
+
+deno test --allow-net --allow-env --allow-read --allow-run="C:\Program Files\PostgreSQL\18\bin\psql.exe" supabase/functions
+ok | 9 passed | 0 failed
+
+dotnet test desktop/Salon.slnx --no-restore
+Passed! - Failed: 0, Passed: 281, Skipped: 0, Total: 281, Duration: 1 m 14 s - Salon.Tests.dll (net10.0)
+```
+
+Only the local central/salon harness was used; this is not real GoTrue or production parity.
+
+### Tests-first RED, critique RED and required mutation
+
+```text
+deno test [scoped local flags] supabase/functions/heartbeat/mod_test.ts  (before implementation)
+TS2307 [ERROR]: Cannot find module .../supabase/functions/heartbeat/mod.ts
+Exit code: 1
+
+dotnet test desktop/Salon.slnx --no-restore --filter "FullyQualifiedName~DenoLicenseTokenTests"  (before heartbeat vector)
+System.Collections.Generic.KeyNotFoundException at DenoLicenseTokenTests.cs:line 16
+Failed! - Failed: 1, Passed: 0, Total: 1
+
+# A43-1/A43-2 adversarial tests before refinement
+LIC-10 revoked or unknown device ... FAILED: revoked device caused a configuration read
+SEC-06 heartbeat validates counts ... FAILED (future backup timestamp was accepted)
+FAILED | 3 passed | 2 failed
+
+# A43-6 real harness-preflight timing failure; listeners were then both confirmed HTTP 200.
+harness not running on PostgREST port 3001; run tools/harness/setup_harness.ps1 first
+# After harness setup, the three-second cleanup preflight also failed once under parallel full-suite load.
+# Both preflights now use setup_harness's ten-second timeout; no test or permission was weakened.
+
+# Expiry-boundary mutation: verifyLicenseToken allowance 60 -> 61 days.
+deno test [scoped local flags] --filter "61-day" supabase/functions/heartbeat/mod_test.ts
+LIC-02 LIC-06 heartbeat refreshes valid and 59-day tokens and fails every 61-day or forged token identically ... FAILED
+FAILED | 0 passed | 1 failed | 4 filtered out
+# Exact 60-day allowance restored.
+```
+
+The real integration seeds and cleans its own central salon/device/license/announcements/releases/grant. It proves valid and 59-day refresh, 61-day refusal, revoked refusal, suspended-salon token/state, numeric device drift and count-only `salon_health`, active announcements, rollout inclusion/exclusion, stored release signature passthrough and support-grant status. The refreshed real response verifies in Deno; a public heartbeat-handler vector verifies in unchanged Salon.Core NSec. No integration `error_logs` row is created.
+
+### Final post-REFINE STEP 3 gates
+
+```text
+deno check [all shared/activate/heartbeat modules, indexes and tests]
+Check supabase/functions/shared/license_token.ts
+Check supabase/functions/shared/salon_secrets.ts
+Check supabase/functions/shared/activation_rate_limit.ts
+Check supabase/functions/shared/http.ts
+Check supabase/functions/shared/harness_test.ts
+Check supabase/functions/shared/mod_test.ts
+Check supabase/functions/activate/mod.ts
+Check supabase/functions/activate/index.ts
+Check supabase/functions/activate/mod_test.ts
+Check supabase/functions/heartbeat/mod.ts
+Check supabase/functions/heartbeat/index.ts
+Check supabase/functions/heartbeat/mod_test.ts
+(exit 0)
+
+& .\tools\test_functions.ps1
+LIC-02 LIC-06 heartbeat refreshes valid and 59-day tokens and fails every 61-day or forged token identically ... ok
+LIC-10 revoked or unknown device is refused before health writes and suspended salon locks now ... ok
+SEC-06 heartbeat validates counts and stores numeric drift and backup status only ... ok
+LIC-09 rollout buckets filter newest releases and stored signature fields pass through ... ok
+LIC-02 LIC-06 LIC-09 LIC-10 ADM-13 SEC-06 real PostgREST heartbeat health rollout suspension and expiry ... ok
+LIC-01 LIC-02 activate returns config and a handler-signed token without secrets ... ok
+LIC-01 LIC-10 failures are generic except device limit and never log activation inputs ... ok
+SEC-09 eleventh failed activation is 429 before the code table is touched ... ok
+SEC-01 activation transport and configuration failures return fixed safe errors ... ok
+LIC-01 LIC-02 SEC-09 real PostgREST redeems once verifies token and limits failures ... ok
+LIC-02 Deno Ed25519 round trip preserves the signed UTC payload ... ok
+LIC-02 tamper wrong kid expired and wrong algorithm fail closed ... ok
+SEC-01 salon secret AES-GCM rejects tamper and wrong key without plaintext leakage ... ok
+SEC-09 activation failures are IP-hashed and the eleventh hourly attempt is blocked ... ok
+ok | 14 passed | 0 failed
+
+dotnet test desktop/Salon.slnx --no-restore
+Passed! - Failed: 0, Passed: 281, Skipped: 0, Total: 281, Duration: 1 m 36 s - Salon.Tests.dll (net10.0)
+
+& .\tools\scan_secrets.ps1
+SECRET SCAN: clean (459 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+Found 131 requirement IDs
+ADM-13: AUTO test in supabase\functions\heartbeat\mod_test.ts
+LIC-02: AUTO test in desktop\Salon.Tests\DenoLicenseTokenTests.cs
+LIC-06: AUTO test in desktop\Salon.Tests\LicenseStateMachineTests.cs
+LIC-09: AUTO test in supabase\functions\heartbeat\mod_test.ts
+LIC-10: AUTO test in supabase\functions\activate\mod_test.ts
+SEC-06: AUTO test in desktop\Salon.Tests\DeadLetterTests.cs
+FAIL: 89 requirement(s) not covered by any test
+TRACE_EXIT=1 (expected before final project gate: 42 AUTO / 89 later-slice uncovered)
+
+supabase/functions/heartbeat/mod.ts: 140 lines
+supabase/functions/heartbeat/mod_test.ts: 148 lines
+supabase/functions/heartbeat/index.ts: 20 lines
+supabase/functions/shared/harness_test.ts: 28 lines
+tools/test_functions.ps1: 22 lines
+New Deno/PowerShell lines: 358
+activate test diff: 1 added / 18 deleted
+C# diff: 6 added / 2 deleted
+TOTAL code+test changed lines: 385 (365 additions + 20 deletions)
+```
+
+The documented command resolves `SALON_HARNESS_PSQL` or PostgreSQL 18/`Get-Command psql`, preflights both ports, and grants run permission only to the resolved binary. Bare `deno test` is not documented or supported. No raw token, IP, fingerprint, activation code, personal/business content or secret is logged. Release sha256/signature values are passed through, never generated. No real Supabase/GoTrue, deployed environment startup or UI was verified. No SQL, MASTER_PROMPT, `global.json`, `Directory.Build.props` or tag changed.
+
+Graphify rebuild: **2255 nodes / 5803 edges / 128 communities**. The only parser warning is the pre-existing generated `mobile/linux/runner/my_application.h`; graphify is navigation, not test evidence.
+
 

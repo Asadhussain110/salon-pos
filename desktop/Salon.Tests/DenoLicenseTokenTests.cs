@@ -3,7 +3,7 @@ using Salon.Core;
 
 namespace Salon.Tests;
 
-// LIC-02: the Deno issuer/activate handler and existing NSec verifier share committed public test vectors.
+// LIC-02: Deno issuer, activate/heartbeat handlers and the existing NSec verifier share committed public test vectors.
 public class DenoLicenseTokenTests
 {
     [Fact]
@@ -16,7 +16,8 @@ public class DenoLicenseTokenTests
         var keys = new Dictionary<string, byte[]>
         {
             [root.GetProperty("kid").GetString()!] = Base64Url(root.GetProperty("public_key").GetString()!),
-            [root.GetProperty("handler_kid").GetString()!] = Base64Url(root.GetProperty("handler_public_key").GetString()!)
+            [root.GetProperty("handler_kid").GetString()!] = Base64Url(root.GetProperty("handler_public_key").GetString()!),
+            [root.GetProperty("heartbeat_kid").GetString()!] = Base64Url(root.GetProperty("heartbeat_public_key").GetString()!)
         };
         var payload = LicenseStateMachine.VerifyToken(token, keys);
         Assert.Equal("Test Salon", payload.DisplayName);
@@ -24,6 +25,9 @@ public class DenoLicenseTokenTests
         var handlerPayload = LicenseStateMachine.VerifyToken(root.GetProperty("handler_token").GetString()!, keys);
         Assert.Equal("Handler Salon", handlerPayload.DisplayName);
         Assert.Equal(handlerPayload.IssuedAt.AddDays(14), handlerPayload.ValidUntil);
+        var heartbeatPayload = LicenseStateMachine.VerifyToken(root.GetProperty("heartbeat_token").GetString()!, keys);
+        Assert.Equal("Heartbeat Salon", heartbeatPayload.DisplayName);
+        Assert.Equal(heartbeatPayload.IssuedAt.AddDays(14), heartbeatPayload.ValidUntil);
 
         var parts = token.Split('.');
         var fields = JsonSerializer.Deserialize<Dictionary<string, object?>>(Base64Url(parts[0]))!;
