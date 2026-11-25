@@ -1639,4 +1639,47 @@ After every restoration `git status` showed only `opencode.json`; no mutation ma
 
 Master prompt 4.1 slice-exit criteria: all five met (evidence in TEST_EVIDENCE.md close-out section). Slice 3 is **done**; slice 4 not started. Open MEDIUMs carried forward: F29, R3RR-5, X3-4 residual → slice 14; X3-7 → slice 5.
 
+---
+
+# Slice 4 plan and iteration 4.1 (2026-11-25)
+
+## Slice 4 implementation plan (high risk; each implementation iteration ~400 changed code+test lines)
+
+1. **4.1 shared/**: Web Crypto Ed25519 compact sign/verify, LIC-02 payload/date validation, AES-256-GCM `salon_secrets` codec keyed by `SALON_SECRETS_KEY`, SEC-09 `error_logs` activation-failure/rate-limit helpers, secret-free JSON/error responses, and a committed public-key/token vector verified by the existing C# `LicenseStateMachine`.
+2. **4.2 activate**: call only `public.redeem_activation_code(text,text,text,text)`; then read `salons`, `licenses`/`plans` (or `v_license_state`) to return URL, public anon key, branding/features, signed token and `devices.id`; log hashed-IP failures in `error_logs`, enforce the 10/hour helper, preserve SQL single-use/expiry/device-limit behavior.
+3. **4.3 heartbeat**: D14 request/response; signed-token verification with a bounded expired-token allowance, revoked `devices` rejection, refreshed token/server time, `salons` branding, `v_license_state`, active `announcements`, matching `app_releases`, and `support_grants` status; update only counts/health fields in `devices` and `salon_health`.
+4. **4.4 templates + create-staff-login**: authenticated device-token access to active `service_templates` and `package_templates` (D15); salon service-role key stays server-side from encrypted `salon_secrets`; owner/manager matrix and `staff.auth_user_id` guard rules govern login creation (STF-06).
+5. **4.5 support-grant + migration 000**: owner-only 24-hour `support_grants` insert with audit-safe logging (ADM-13); additive idempotent `public.schema_migrations(version,applied_at)` migration for central and salon under `/sql/migrations`, applied only to the local harness.
+6. **4.6 end-to-end + independent review**: exercise all five handlers against local central PostgREST/Postgres, negative auth/permission/tamper cases, no business content, then the separate DeepSeek review. No real Supabase.
+7. **Local test model:** Deno tests cover pure crypto/validation/rate-limit logic; handlers receive a narrow PostgREST/client port with recorded/local stubs, while 4.6 uses the actual two-database harness. Mock JWT/PostgREST is not real GoTrue and will never be described as production parity.
+8. Real SQL identifiers checked for the plan: `redeem_activation_code`, `v_license_state`, `salons`, `salon_secrets`, `licenses`, `plans`, `devices`, `activation_codes`, `error_logs`, `salon_health`, `app_releases`, `service_templates`, `package_templates`, `announcements`, `support_grants`, `has_support_grant`. K10 remains token-as-credential; K12 is migration 000.
+9. Dependencies: use Deno 2.9.8 built-in Web Crypto for Ed25519 and AES-GCM; no npm/JSR crypto package or private key/service-role key is committed. DEPENDENCIES.md records that choice.
+10. Scope discipline: this session implements **only 4.1**. Owner explicitly skips STEP 4 critic for this iteration; independent review remains at slice end. No tag, no `global.json`/`Directory.Build.props` change, and `opencode.json` remains uncommitted.
+
+## Iteration 4.1 STEP 1 PLAN (about 400 changed code+test lines; docs/evidence/fixtures excluded)
+
+1. Tests first in `supabase/functions/shared/mod_test.ts`: LIC-02 sign/verify round trip, exact payload fields and UTC ISO dates, tamper/wrong-kid/wrong-algorithm/expiry fail-closed; SEC-01 response/redaction and AES wrong-key/tamper tests; SEC-09 ten-failure boundary and hashed-IP/no-raw-IP messages.
+2. Add `desktop/Salon.Tests/DenoLicenseTokenTests.cs` first: LIC-02 loads the committed Deno-generated public-key/token vector through the existing `LicenseStateMachine.VerifyToken`, then rejects payload tamper and a wrong-kid vector without changing Core.
+3. Implement `supabase/functions/shared/license_token.ts`: compact `base64url(JSON).base64url(64-byte Ed25519 signature)`, raw public keys by `kid`, strict required fields/types, `valid_until = issued_at + 14d`, subscription chronology, UTC ISO parsing with at most microsecond precision, default expiry rejection and an explicit bounded-expiry option for D14 later.
+4. Implement `supabase/functions/shared/salon_secrets.ts`: 32-byte base64/base64url `SALON_SECRETS_KEY`, AES-256-GCM 96-bit random IV and authenticated `v1` envelope; decryption rejects malformed/tampered/wrong-key input without returning key material.
+5. Implement `supabase/functions/shared/activation_rate_limit.ts`: SHA-256 IP hash, fixed non-PII `error_logs.message` format, pure/store-backed hourly count and record helpers; block when 10 failures already exist so no eleventh attempt is allowed.
+6. Implement `supabase/functions/shared/http.ts`: JSON success and stable public error responses with no arbitrary exception/secret reflection; no logging helper accepts credentials or plaintext secrets.
+7. Generate the cross-language fixture only after implementation: public raw key + signed token + kid, no private key. Mark it test-only. The C# test project copies that fixture to output.
+8. D1/D2 contracts: no money is added in 4.1; all timestamps are UTC ISO strings and exactly 14-day token validity matches Core. No SQL or master-prompt edit; no new database identifier beyond verified `error_logs` columns `message`, `created_at`, optional `salon_id`/`device_id`/`level`/`app_version`.
+9. VERIFY: focused Deno RED/GREEN, `deno check` + `deno test`, one deliberate signature-verification mutation (tests must fail, then restore), secret scan, SQL hash gate and trace. Finally run the full .NET suite once, paste real outputs, and mechanically count code+test changes.
+10. RECORD: update REQUIREMENTS/PROGRESS/CRITIC_LOG/evidence, rebuild graphify, commit all 4.1 files before any reviewer while excluding `opencode.json`, set NEXT ACTION to `slice 4 iteration 4.2: activate`, and stop. No tag and no STEP 4 critic this iteration.
+
+## Iteration 4.1 STEP 2 GENERATE + STEP 3 VERIFY + STEP 5 REFINE
+
+- Tests-first RED was real: Deno reported all four missing modules and type-check exit 1; the focused C# test failed with MSB3030 because the committed Deno vector did not yet exist. No implementation or fixture existed before those runs.
+- Generated `license_token.ts`, `salon_secrets.ts`, `activation_rate_limit.ts`, `http.ts` and the public-only Deno vector. The existing C# verifier was not changed. Deno signs a payload that C# NSec verifies; tamper/wrong kid fail in C#, while Deno tests also prove expired and wrong-algorithm fail closed.
+- AES-256-GCM uses a 32-byte key, 96-bit random IV and versioned authenticated envelope. Wrong key/ciphertext tamper reject. Activation failures contain only SHA-256 IP hashes in the exact `error_logs.message` contract; nine existing hourly failures permit an attempt, ten block the eleventh. Public error responses accept only fixed codes and use `no-store`.
+- Final gates: Deno check clean, Deno **4/4**, focused C# **1/1**, full .NET **281/281**, secret scan clean **451 files/15 rules**, SQL/master hashes OK, trace **38 AUTO / 93 later-slice uncovered** (expected exit 1). Raw output is in TEST_EVIDENCE.md.
+- Mutation: inverted the Ed25519 verification boolean once; both LIC-02 Deno tests failed (**2 passed / 2 failed**) including acceptance of a tampered token, then the exact guard was restored and the final gates passed.
+- STEP 4 CRITIQUE was skipped by explicit owner instruction. No independent/fresh-context critic is claimed; the independent DeepSeek review remains scheduled after 4.6. No new CRITICAL/HIGH/MEDIUM/LOW finding was opened in this implementation pass; pre-existing owned items are unchanged.
+- Actual code+test count: **324 additions / 0 deletions = 324 changed lines**, within the ~400 cap. Docs/evidence/public fixture excluded. No private key or service-role key exists in the repo; all Deno test keys are runtime-generated and the committed vector is public-only.
+- Not verified: concrete PostgREST `error_logs` adapter and activate handler (4.2), heartbeat expired-token/revocation flow (4.3), all other handlers, migration 000, real Supabase/GoTrue and UI. No SQL, `global.json`, `Directory.Build.props` or tag change; `opencode.json` remains uncommitted.
+- NEXT ACTION: **slice 4 iteration 4.2: activate**.
+- Graphify rebuilt: **2178 nodes / 5631 edges / 121 communities** (only the pre-existing generated mobile C++ header warning).
+
 

@@ -25,4 +25,8 @@
     <ProjectReference Include="..\Salon.SyncFaultWorker\Salon.SyncFaultWorker.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\..\supabase\functions\shared\test_vectors\deno_license_token.json" Link="TestVectors\deno_license_token.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

@@ -74,7 +74,7 @@
 | REP-10 | Reports are online-only; offline shows a clear "needs internet" state, never stale numbers. |  |  | pending |
 | REP-11 | Reports hidden (not just disabled) for non-owners; RLS returns zero rows anyway. |  |  | pending |
 | LIC-01 | Activation: vendor creates a one-time code (72 h) → app sends code + device name + machine fingerprint hash to `activate` → receives salon URL, anon key, branding, features, signed license token, device id. |  |  | pending |
-| LIC-02 | Token: Ed25519-signed, contains salon, device, plan, features, `display_name`, `paid_until`, `read_only_after`, `lock_after`, `suspended`, `issued_at`, `valid_until`, `kid`. Public key embedded in the apps; private key only as an Edge Function secret. | 1 | LicenseStateMachineTests (NSec) | Cryptographic verification + field validation complete; issuer EF slice 4 |
+| LIC-02 | Token: Ed25519-signed, contains salon, device, plan, features, `display_name`, `paid_until`, `read_only_after`, `lock_after`, `suspended`, `issued_at`, `valid_until`, `kid`. Public key embedded in the apps; private key only as an Edge Function secret. | 1, 4 | LicenseStateMachineTests; DenoLicenseTokenTests; shared/mod_test.ts | Deno issuer + C# verifier AUTO incl. cross-language vector and fail-closed cases; activate/heartbeat wiring 4.2/4.3 |
 | LIC-03 | States: active → due_soon (7 days before) → grace (banner, `grace_days`) → read_only (reports/view only, no new bills) → locked. Computed locally from the token's absolute dates, so offline works. `suspended` = locked now. | 1 | LicenseStateMachineTests | Pure state machine complete; UI/banners slice 5 |
 | LIC-04 | The server enforces too (`can_write()` / `can_read()` inside RLS and `app_state` self-locking by date); a cracked client still cannot sync writes. |  |  | pending |
 | LIC-05 | Never lock mid-checkout: an open bill may be finished and queued; the state change takes effect at the next idle moment. | 1 | LicenseStateMachineTests | Checkout-only deferral + new-write lock complete; idle orchestration slice 5 |
@@ -120,7 +120,7 @@
 | ADM-16 | Salon secrets: encrypted storage, rotate, "test connection". |  |  | pending |
 | ADM-17 | Terminate/exit flow and runbook: lock apps, owner exports own data, project ownership transfer steps. |  |  | pending |
 | ADM-18 | The portal never displays salon cash, sales, customers, inventory or services (static test, 1.4). |  |  | pending |
-| SEC-01 | No secret in any client, repo, log or build artefact (`tools/scan_secrets.sh`, gitleaks-style, also scans compiled output). |  |  | pending |
+| SEC-01 | No secret in any client, repo, log or build artefact (`tools/scan_secrets.sh`, gitleaks-style, also scans compiled output). | 4 | shared/mod_test.ts; scan_secrets.ps1 | Scoped AUTO: AES/response non-leak tests + clean scan; whole-project gate remains continuous |
 | SEC-02 | Cross-salon isolation holds because projects are separate; additionally automated tests prove each role's allow/deny matrix (1.5) against real RLS. |  |  | pending |
 | SEC-03 | Local DB encrypted (SQLCipher); key protected by Windows DPAPI; tokens/refresh tokens protected with DPAPI. | 2 | LocalDatabaseTests, EntityRoundTripTests, RemainingEntityTests | SQLCipher + DPAPI key + all 29 entity round-trips + missing-key restore/first-run generation rules (F40); token storage later |
 | SEC-04 | Login throttling: PIN 5 wrong tries → 5 min lock (server rule and local rule); Supabase Auth rate limits relied on and tested. |  |  | pending |
@@ -128,7 +128,7 @@
 | SEC-06 | CNIC masked in UI; PIN hashes never logged; no personal data in telemetry/logs. | 2 | NormalizationTests, RemainingEntityTests | Core masking + exact staff_private queue payload + safe ToString/log interpolation verified (F44); UI/telemetry consumers later |
 | SEC-07 | Audit trail: SQL `audit_log` for sensitive tables; sensitive UI actions (void, manual attendance, opening adjustment, write-off, PIN reset, elevation) are always attributable to a named actor. |  |  | pending |
 | SEC-08 | Update packages verified by `sha256` + Ed25519 signature before install. |  |  | pending |
-| SEC-09 | Activation brute-force limit: ≤ 10 failed attempts/hour per IP hash (counted via `error_logs`), codes are single-use and expire. |  |  | pending |
+| SEC-09 | Activation brute-force limit: ≤ 10 failed attempts/hour per IP hash (counted via `error_logs`), codes are single-use and expire. | 4 | shared/mod_test.ts | Shared hash/count/limit helper AUTO; activate + real error_logs integration 4.2/4.6 |
 | SEC-10 | 2FA (TOTP) for the vendor; optional for salon owner on mobile/desktop. |  |  | pending |
 | UXX-01 | PKR display with thousands grouping in the customary Pakistani lakh/crore style (12,34,567), 0 decimals when whole, 2 when not; one `MoneyFormatter`; never floating point. |  |  | pending |
 | UXX-02 | Dates/times shown in Asia/Karachi 12-hour clock with date; stored UTC. |  |  | pending |

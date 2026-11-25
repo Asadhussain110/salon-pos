@@ -2964,4 +2964,98 @@ git tag slice-3-done 1d6ef29
 
 Master prompt 4.1 exit gate for slice 3: (1) build/tests/lints green with output pasted above; (2) critic checklist answered in CRITIC_LOG with 0 open CRITICAL / 0 open HIGH; (3) every open MEDIUM logged with owner slice + reason (F29, R3RR-5, X3-4 residual -> slice 14; X3-7 -> slice 5); (4) every slice-3 REQ ID (SYN-01..SYN-10) has an AUTO test, each proven to fail under mutation in the 3.7 re-check; (5) PROGRESS.md, CRITIC_LOG.md, REQUIREMENTS.md updated; tag `slice-3-done` created at `1d6ef29`. Exit met; no slice-4 work started.
 
+## Slice 4, iteration 4.1 - STEP 0 blocking gate (2026-11-25)
+
+`git status --short` showed only `M opencode.json`; `git log --oneline -5` began `1aa18fb`, `1d6ef29`, `9fe3763`, `d44cf0c`, `2707351`; `git rev-parse slice-3-done` returned `1d6ef29bc28353ebdf1fd98d0350924b3eb21227` as required.
+
+```text
+deno --version
+deno 2.9.8 (stable, release, x86_64-pc-windows-msvc)
+v8 15.0.245.2-rusty
+typescript 6.0.3
+
+tools\harness\setup_harness.ps1
+central schema already loaded - skipping 01
+salon schema already loaded - skipping 02 and seed
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed:     0, Passed:   280, Skipped:     0, Total:   280, Duration: 2 m 8 s - Salon.Tests.dll (net10.0)
+```
+
+Both native Postgres clusters were loaded by the idempotent harness (central 5432, salon 5433), and both PostgREST instances returned HTTP 200. The baseline suite is green at 280/280. No real Supabase/GoTrue or production credential was used.
+
+### STEP 2 tests-first RED, focused GREEN and mutation
+
+```text
+deno test .\supabase\functions\shared\mod_test.ts  (before implementation)
+TS2307: Cannot find module license_token.ts / salon_secrets.ts / activation_rate_limit.ts / http.ts
+error: Type checking failed. Exit code: 1
+
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~DenoLicenseTokenTests"  (before fixture)
+error MSB3030: Could not copy ...\supabase\functions\shared\test_vectors\deno_license_token.json because it was not found.
+Exit code: 1
+
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~DenoLicenseTokenTests"  (after Deno vector)
+Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 375 ms - Salon.Tests.dll (net10.0)
+
+# Mutation: inverted the Ed25519 crypto.subtle.verify boolean once.
+deno test .\supabase\functions\shared\mod_test.ts
+LIC-02 Deno Ed25519 round trip preserves the signed UTC payload ... FAILED
+LIC-02 tamper wrong kid expired and wrong algorithm fail closed ... FAILED
+FAILED | 2 passed | 2 failed
+error: Test failed. Exit code: 1
+# Restored the exact `if (!await crypto.subtle.verify(...))` guard immediately.
+```
+
+The initial C# RED is the missing committed fixture, and the Deno RED is all four missing implementation modules. After generation, the committed fixture contains only a test-only public key/token (no private key). The Deno-signed token verifies through the unchanged C# NSec `LicenseStateMachine`; payload tamper and wrong kid throw `InvalidLicenseTokenException`.
+
+### Final STEP 3 gates
+
+```text
+deno check .\supabase\functions\shared\license_token.ts .\supabase\functions\shared\salon_secrets.ts .\supabase\functions\shared\activation_rate_limit.ts .\supabase\functions\shared\http.ts .\supabase\functions\shared\mod_test.ts
+Check supabase/functions/shared/license_token.ts
+Check supabase/functions/shared/salon_secrets.ts
+Check supabase/functions/shared/activation_rate_limit.ts
+Check supabase/functions/shared/http.ts
+Check supabase/functions/shared/mod_test.ts
+(exit 0)
+
+deno test .\supabase\functions\shared\mod_test.ts
+running 4 tests from ./supabase/functions/shared/mod_test.ts
+LIC-02 Deno Ed25519 round trip preserves the signed UTC payload ... ok
+LIC-02 tamper wrong kid expired and wrong algorithm fail closed ... ok
+SEC-01 salon secret AES-GCM rejects tamper and wrong key without plaintext leakage ... ok
+SEC-09 activation failures are IP-hashed and the eleventh hourly attempt is blocked ... ok
+ok | 4 passed | 0 failed
+
+& .\tools\scan_secrets.ps1
+SECRET SCAN: clean (451 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+Found 131 requirement IDs
+LIC-02: AUTO test in desktop\Salon.Tests\DenoLicenseTokenTests.cs
+SEC-01: AUTO test in supabase\functions\shared\mod_test.ts
+SEC-09: AUTO test in supabase\functions\shared\mod_test.ts
+FAIL: 93 requirement(s) not covered by any test
+TRACE_EXIT=1 (expected before final project gate: 38 AUTO / 93 later-slice uncovered)
+
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed:     0, Passed:   281, Skipped:     0, Total:   281, Duration: 2 m 25 s - Salon.Tests.dll (net10.0)
+```
+
+Mechanical code+test count: **324 added / 0 removed = 324 changed lines** (88 token + 35 AES + 26 rate limit + 18 HTTP + 115 Deno tests + 38 C# tests + 4 test-project lines). Docs, evidence and the public fixture are excluded as instructed. `global.json`, `Directory.Build.props`, SQL 01..04 and MASTER_PROMPT are unchanged. No handler, real PostgREST activation integration, real Supabase/GoTrue, production credential or UI was tested in 4.1; those remain in their planned iterations.
+
+Graphify rebuild: **2178 nodes / 5631 edges / 121 communities**. The only parser warning is the pre-existing generated `mobile/linux/runner/my_application.h`; graphify is navigation, not test evidence.
+
 

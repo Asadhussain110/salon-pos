@@ -48,7 +48,7 @@
 | Package | Version | License | Why | Alternative Rejected |
 |---------|---------|---------|-----|---------------------|
 | @supabase/supabase-js | Latest | MIT | Supabase client | Native fetch (reinventing) |
-| jsr:@std/crypto | Latest | MIT | Ed25519, crypto | Web Crypto API (limited) |
+| Deno Web Crypto API (Deno runtime) | 2.9.8 | MIT (Deno runtime); Web Crypto standard | Ed25519 license tokens and AES-256-GCM salon-secret envelopes without shipping a third-party crypto package (runtime tests verified) | jsr:@std/crypto (unnecessary dependency; current runtime provides both primitives) |
 
 ## Notes
 - All dependencies are free/open-source
