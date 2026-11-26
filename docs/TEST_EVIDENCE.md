@@ -3414,3 +3414,67 @@ The one-time password exists only in the successful creation response and inject
 Graphify rebuild: **2308 nodes / 5907 edges / 134 communities**. The only parser warning is the pre-existing generated `mobile/linux/runner/my_application.h`; graphify is navigation, not test evidence.
 
 
+
+## Slice 4 iteration 4.4b: templates (2026-11-27)
+
+```
+# STEP 0 baseline (harness up; both PostgREST preflights HTTP 200)
+& .\tools\test_functions.ps1
+ok | 19 passed | 0 failed (6s)
+
+dotnet test desktop/Salon.slnx --no-restore
+Passed! - Failed: 0, Passed: 281, Skipped: 0, Total: 281, Duration: 1 m 48 s - Salon.Tests.dll (net10.0)
+
+# Tests-first RED (before any implementation existed)
+deno check supabase/functions/templates/mod_test.ts
+TS2307 [ERROR]: Cannot find module 'file:///C:/Users/Asad/Salon%20POS/supabase/functions/templates/mod.ts'.
+error: Type checking failed. (exit 1)
+
+# Required mutation: owner/manager role guard changed to also allow "helper"
+deno test ... supabase/functions/templates/mod_test.ts
+ADM-11 SEC-02 SEC-07 denied callers refuse identically and the vendor list is never read ... FAILED
+ADM-11 D15 SEC-02 real harness returns only active vendor rows and no salon business data ... FAILED
+FAILED | 2 passed | 2 failed (710ms)
+# exact ["owner", "manager"] guard restored
+
+# Final gates
+deno check <all 13 function modules incl. templates> -> clean (exit 0)
+& .\tools\test_functions.ps1
+running 4 tests from ./supabase/functions/templates/mod_test.ts
+ADM-11 D15 SEC-01 owner and manager receive the vendor master with the admin import contract ... ok (23ms)
+ADM-11 SEC-02 SEC-07 denied callers refuse identically and the vendor list is never read ... ok (10ms)
+ADM-11 SEC-01 bounded input rejects wrong method malformed values and extra fields ... ok (1ms)
+ADM-11 D15 SEC-02 real harness returns only active vendor rows and no salon business data ... ok (580ms)
+ok | 23 passed | 0 failed (4s)
+
+dotnet test desktop/Salon.slnx --no-restore
+Passed! - Failed: 0, Passed: 281, Skipped: 0, Total: 281, Duration: 1 m 12 s - Salon.Tests.dll (net10.0)
+
+& .\tools\scan_secrets.ps1
+SECRET SCAN: clean (467 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+Found 131 requirement IDs
+ADM-11: AUTO test in supabase\functions\templates\mod_test.ts
+FAIL: 84 requirement(s) not covered by any test
+TRACE_EXIT=1 (expected before final project gate: 47 AUTO / 84 later-slice uncovered)
+
+git diff --numstat (code+tests only, docs/evidence/ADR excluded)
+22  0  supabase/functions/templates/index.ts
+97  0  supabase/functions/templates/mod.ts
+145 0  supabase/functions/templates/mod_test.ts
+2   1  tools/test_functions.ps1
+TOTAL code+test changed lines: 266 (265 additions + 1 deletion)
+```
+
+Proven this iteration: owner/manager read-only access to the real central vendor master (active `service_templates`/`package_templates` rows only, category and package-item projections, invariant-string prices), the D15 `import_rule` contract fields in every response, the full denial matrix (helper caller, forged/unverifiable salon JWT, wrong salon, expired token, unknown/revoked device, suspended/read-only token) with fixed generic errors and zero vendor reads before authorization, no salon business data in any response (real seeded customer/owner/staff values grepped absent), and no tokens/JWTs/service keys in responses or errors.
+
+NOT verified: real Supabase/GoTrue (documented auth shim; MANUAL_TESTS.md now states "real GoTrue not verified"), portal push path/`template_pushes`, the slice-5/6 client import UI, live deployment, support-grant/migration 000 (4.5). No SQL, MASTER_PROMPT, `global.json`, `Directory.Build.props` or tag changed; `opencode.json` remains uncommitted.

@@ -112,7 +112,7 @@
 | ADM-08 | Activation codes (show plain code once) and devices (list, revoke/unrevoke, version, drift, pending). |  |  | pending |
 | ADM-09 | Health and errors; alerts: DB > 400 MB, backup older than 2 days, device unseen 3 days, old version, drift > 2 min; error log purge at 60 days. |  |  | pending |
 | ADM-10 | Releases: publish per platform/channel, `min_required`, rollout %, `sha256` + Ed25519 `signature`, withdraw. |  |  | pending |
-| ADM-11 | Templates: service categories/services/packages master lists, push to a salon (add-missing by default), `template_pushes` log. The vendor adds lists; the vendor cannot see the salon's own services. |  |  | pending |
+| ADM-11 | Templates: service categories/services/packages master lists, push to a salon (add-missing by default), `template_pushes` log. The vendor adds lists; the vendor cannot see the salon's own services. | 4 | templates/mod_test.ts | Scoped AUTO: owner/manager read-only vendor master (`service_templates`/`package_templates`, category/package-item projections) with admin import contract and no salon business data; portal push/`template_pushes` and client import later |
 | ADM-12 | Announcements to all or one salon with start/end. |  |  | pending |
 | ADM-13 | Support grants: the owner clicks "Allow support" in the app (`support-grant`) for 24 h; the portal diagnostics whitelist (1.4 g) works only inside a grant; all logged. | 4, 5, 12 | heartbeat/mod_test.ts | Scoped AUTO: heartbeat reports real has_support_grant status; owner grant function and diagnostics enforcement/logging remain 4.5/slice 12 |
 | ADM-14 | Admin users, admin audit log viewer. |  |  | pending |

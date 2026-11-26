@@ -41,6 +41,7 @@
 - [ ] min_required: forces update at next idle
 
 ## Real Supabase Cloud
+**Not verified (all slice-4 Deno gates run on the documented auth shim + two local Postgres/PostgREST harnesses): real GoTrue not verified.**
 - [ ] Central project: auth, database, Edge Functions, storage
 - [ ] Salon project: separate project, RLS works, real GoTrue
 - [ ] Edge Functions: activate, heartbeat, templates, create-staff-login, support-grant deployed

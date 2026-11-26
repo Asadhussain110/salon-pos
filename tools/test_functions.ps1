@@ -19,5 +19,6 @@ $env:SALON_HARNESS_PSQL = $psql
     "$repoRoot\supabase\functions\shared\mod_test.ts" `
     "$repoRoot\supabase\functions\activate\mod_test.ts" `
     "$repoRoot\supabase\functions\heartbeat\mod_test.ts" `
-    "$repoRoot\supabase\functions\create-staff-login\mod_test.ts"
+    "$repoRoot\supabase\functions\create-staff-login\mod_test.ts" `
+    "$repoRoot\supabase\functions\templates\mod_test.ts"
 exit $LASTEXITCODE
