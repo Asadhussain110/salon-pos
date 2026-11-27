@@ -4025,3 +4025,140 @@ NOT verified: real Supabase/GoTrue/deployment and desktop/portal UI. This was a 
 fix only; no product handler or SQL changed, no `/sql/01..04`, master prompt or framework file was
 edited, and no tag was created or moved. `opencode.json` remains uncommitted.
 
+
+---
+
+# Slice 4, Independent Review (DeepSeek, own session) - 2026-11-28
+
+Scoped review of `3e78a33` (clock injection + cleanup) and `32d35dc` (harness BOM/health/cleanup).
+Findings and dispositions: CRITIC_LOG.md "Slice 4, Independent Review". R4-V1..R4-V6 known.
+
+## Session hygiene
+```
+Get-CimInstance ... opencode.exe before:
+16636 standalone (reviewer) -> 36024 serve -> 29836 pty
+30292 standalone -> 10756 serve -> 11324 pty     [stopped]
+30592 standalone -> 3364  serve                  [stopped]
+after:
+16636, 36024, 29836 only. No deno/psql test process running.
+```
+
+## setup_harness.ps1 twice in a row (both exit 0)
+```
+run 1: EXIT=0 ELAPSED=7s   (central/salon schema already loaded; :3000/:3001 HTTP 200)
+run 2: EXIT=0 ELAPSED=6s   (same output; shim notices only)
+```
+
+## Deno suite BEFORE probes - 3 consecutive runs
+```
+run 1: ok | 33 passed | 0 failed (13s)  EXIT=0  wall 17s
+run 2: ok | 33 passed | 0 failed (12s)  EXIT=0  wall 13s
+run 3: ok | 33 passed | 0 failed (12s)  EXIT=0  wall 13s
+Salon SQL build twice unchanged: B9FBB1C51A6F07552EEFA6E4148A3155BAE5E56244370F703EECF2FD6B0C140C
+```
+
+## Probe 1 - frozen-clock drift oracle is live (test file perturbed, then restored)
+```
+local_clock: at(2 / 86400) -> at(3 / 86400)
+heartbeat real test => FAILED (1s)
+error: Error: expected device health "4:-2", got "4:-3"
+    at assert (.../shared/harness_test.ts:2:21)
+    at .../heartbeat/mod_test.ts:138:5
+FAILED | 4 passed | 1 failed (1s)
+EXIT=1
+restored: git checkout -- supabase/functions/heartbeat/mod_test.ts
+```
+(That failing run also exercised the finally cleanup: no fixture salons remained at the next check.)
+
+## Probe 2 - no real-clock dependency in the tested path
+```
+Select-String Date.now()|new Date() in heartbeat/mod.ts, support-grant/mod.ts,
+shared/license_token.ts, create-staff-login/mod.ts:
+  license_token.ts:66:  now = new Date(),   (default parameter; heartbeat passes deps.clock(), 60)
+heartbeat deps.clock: mod.ts:58, mod.ts:63
+support-grant deps.clock: mod.ts:35, mod.ts:37
+```
+
+## Probe 3 - cleanup ownership sentinels (pre-inserted, unowned rows)
+```
+after insert: err|1  rel|1  ann|1
+after heartbeat module (5 passed, EXIT=0):  err|1  rel|0  ann|1
+after e2e module       (6 passed, EXIT=0):  err|0  rel|0  ann|1
+=> error_logs LIKE and app_releases version cleanup delete unowned rows (R4R-1);
+   announcement title cleanup is exact; sentinel announcement removed manually afterwards.
+LIKE underscore check: select 'createXstaffYlogin outcome=x' like 'create_staff_login outcome=%';
+  => t
+```
+
+## Probe 4 - BOM fail-fast in setup_harness.ps1
+```
+tools/harness/zzz_probe_bom.sql starts EF BB BF
+EXIT=1
+throw: "UTF-8 BOM at start of ...\tools\harness\zzz_probe_bom.sql. Re-save without BOM ..."
+(no psql output: it fails before any DB work; probe file removed)
+```
+
+## Probe 5 - BOM mechanism reproduced, strip verified (psql 18)
+```
+BOM file + PGCLIENTENCODING=WIN1252:
+  psql:...bom-probe.sql:2: ERROR:  syntax error at or near "i>>?"
+  LINE 1: i>>?-- probe
+  EXIT=3
+same file with the 3 BOM bytes stripped:
+   ?column?
+  ----------
+          1
+  (1 row)
+  EXIT=0
+```
+
+## Probe 6 - module order
+```
+deno test e2e/mod_test.ts create-staff-login/mod_test.ts
+running 5 tests from create-staff-login/mod_test.ts
+running 6 tests from e2e/mod_test.ts
+ok | 11 passed | 0 failed (12s)
+Deno ignored CLI order; order independence argued statically (no assertion depends on the
+rows the broad cleanup deletes).
+```
+
+## Deno suite AFTER probes - 3 consecutive runs
+```
+run 1: ok | 33 passed | 0 failed (17s)  EXIT=0  wall 20s
+run 2: ok | 33 passed | 0 failed (15s)  EXIT=0  wall 17s
+run 3: ok | 33 passed | 0 failed (15s)  EXIT=0  wall 16s
+Flakiness: 0 failures in 6/6 suite runs (plus focused heartbeat 5/5, e2e 6/6, mixed 11/11).
+```
+
+## Central DB after the suite
+```
+admin_audit_log=5044  salons=0  announcements=0  app_releases=0  error_logs=0  devices=0
+licenses=0  salon_health=0  support_grants=0  support_access_log=0  activation_codes=0
+salon_secrets=0  license_payments=0  plans=3  schema_migrations=2
+fixture markers:
+salons_fixture=0  ann_heartbeat=0  rel_fixture=0  err_outcome=0  err_activate=0
+
+admin_audit_log growth: 4422 -> 4671 over 3 runs; 4795 -> 5044 over the next 3 = +83/run.
+Cause: audit triggers on salons/licenses/devices/support_grants/app_releases
+(sql/01_admin_control.sql:463-470). 875 audit rows already reference the heartbeat fixture ids.
+=> all functional tables are clean; the append-only audit log is not (R4R-2). The 4.7
+   "snapshots identical" claim is only true with admin_audit_log excluded - wording corrected.
+```
+
+## Salon DB after the suite
+```
+auth.users=6 (the 6 seed addresses), staff_total=6, staff_fixture=0, staff_private_fixture=0,
+audit_fixture=0
+```
+
+## Gates
+```
+trace.py:  50 AUTO / 81 UNCOVERED / 131 IDs, EXIT=1 (expected before the final project gate)
+scan_secrets.ps1: SECRET SCAN: clean (475 files scanned, 15 rules), EXIT=0
+check_sql_hashes.ps1: OK sql/01, sql/02, sql/03, sql/04, docs/MASTER_PROMPT.md; EXIT=0
+```
+
+## Not verified in this review
+.NET suite (these diffs do not touch it; last recorded 281/281), real Supabase/GoTrue/deployment,
+desktop/portal UI. No tag; `opencode.json` remains uncommitted.
+

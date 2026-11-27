@@ -1984,3 +1984,76 @@ NEXT ACTION: **slice 4 independent review (DeepSeek, own session), then the 4.1 
 Open defects after stabilisation 2: **0 CRITICAL / 0 HIGH / 4 MEDIUM / 16 LOW**, unchanged pre-existing owners (F29/R3RR-5/X3-4 → slice 14; X3-7 → slice 5). Raw output is in TEST_EVIDENCE.md. Real Supabase/GoTrue/deployment and desktop/portal UI remain unverified. No tag; `opencode.json` remains uncommitted.
 NEXT ACTION: **slice 4 independent review (DeepSeek, own session)**.
 
+
+---
+
+# Slice 4, Independent Review (DeepSeek, own session) - 2026-11-28
+
+Scope (owner-directed): review commits `3e78a33` (stabilisation 2) and `32d35dc` (harness 4.7)
+ONLY for correctness of the clock-injection and cleanup changes. This is not a full slice re-review.
+
+## Known findings (not re-run, not re-litigated)
+R4-V1..R4-V6 come from the previous DeepSeek hardening review and were reported as
+0 CRITICAL / 0 HIGH. Their details are not committed in this repo/session, so they are recorded
+here by ID as ALREADY KNOWN and accepted; this review neither repeats nor reopens them. They remain
+the source of record for that hardening pass.
+
+## Environment discipline
+- All other agent sessions were closed before any suite run (opencode trees 30292/10756/11324 and
+  30592/3364 stopped; only the reviewer tree 16636/36024/29836 left). No deno/psql test process was
+  running at start. Suite runs were strictly sequential.
+- No product code, SQL, master prompt, framework file or tag changed. Probes restored their files;
+  final `git status --short` = ` M opencode.json` only.
+
+## Verdicts
+| Area | Commit | Verdict |
+|------|--------|---------|
+| Clock injection (heartbeat + support-grant real tests) | 3e78a33 | CORRECT - deterministic, oracle live, no real-clock dependency left in the tested path |
+| Fixture cleanup / determinism | 3e78a33 + 32d35dc | CORRECT for intent - exact scoping for announcements; two LOW ownership/claim gaps (R4R-1, R4R-2) |
+| BOM fail-fast + defensive strip | 32d35dc | CORRECT - fail-fast proven; the documented psql failure and the strip both reproduced |
+| psql health retry + memoisation | 32d35dc | CORRECT - no false pass; real psql failures still carry exit code and stderr |
+
+## Findings
+| ID | Severity | File:Line | Finding | Evidence | Disposition |
+|----|----------|-----------|---------|----------|-------------|
+| R4R-1 | LOW | e2e/mod_test.ts:26; create-staff-login/mod_test.ts:128; heartbeat/mod_test.ts:122 | Cleanup deletes rows it does not own: `message like 'create_staff_login outcome=%'` (the `_` are LIKE wildcards, so the predicate is wider than the literal), and `app_releases where version in (...)` regardless of platform/channel/sha. | Pre-inserted unowned sentinel `error_logs` row 1->0 after the e2e module; unowned `92.0.0/stable` row with a different sha 1->0 after the heartbeat module; a `Heartbeat Probe` announcement survived (title scoping is exact). | ACCEPTED LOW; harness-only and sequential, so no current failure. Fix later: scope by fixture id/device or a run token; quote `_` or use starts_with; delete releases by full key or sha. Does not block 4.1. |
+| R4R-2 | LOW | sql/01_admin_control.sql:463-470 triggers; cleanup of all real-function tests | Central DB is NOT row-identical after a suite: `admin_audit_log` is append-only and gains exactly +83 rows per run from fixture insert/delete triggers. | 4422->4671 over 3 runs, then 4795->5044 over the next 3 = +83/run; 875 rows already reference the heartbeat salon/device ids; every other table returned to baseline and every fixture marker is 0. | ACCEPTED LOW (evidence wording + harness bloat). The 4.7 "snapshots identical" claim holds only with `admin_audit_log` excluded; PROGRESS/TEST_EVIDENCE wording corrected in this review. Optionally purge fixture audit rows (no test asserts them). Does not block 4.1. |
+| R4R-3 | LOW | tools/harness/setup_harness.ps1:43 | The BOM-strip temp copy uses a fixed basename in `%TEMP%` and is never deleted; same-named .sql files or concurrent setup runs could read the wrong/partial copy. | Code inspection; current names are unique and setup is one-shot, so not observed. | ACCEPTED LOW. Use a GUID temp name and delete it in `finally` if the strip path is ever needed. Does not block 4.1. |
+
+## Probes actually executed (raw output in TEST_EVIDENCE.md)
+1. Drift-oracle mutation: injected local clock +2s -> +3s, heartbeat module -> FAIL at line 138
+   `expected device health "4:-2", got "4:-3"`; file restored from HEAD. Proves the frozen-clock
+   assertion is live and its diagnostic reports actual values. The same failing run also proves the
+   `finally` cleanup runs on failure (no fixture salon rows remained).
+2. Static clock audit: `Date.now()`/`new Date()` in the tested path only at `license_token.ts:66`
+   (default parameter, always overridden). Heartbeat consumes `deps.clock` at mod.ts:58,63 and
+   support-grant at mod.ts:35,37; token/grant/verify dates all derive from the injected instant.
+3. Cleanup ownership sentinels (see R4R-1).
+4. BOM fail-fast: BOM-prefixed probe .sql in `tools/harness` -> setup_harness exit 1 with the clear
+   message before any DB work; probe removed.
+5. BOM mechanism: psql 18 with `PGCLIENTENCODING=WIN1252` fails on the BOM (exit 3, syntax error at
+   the BOM character) and succeeds on the stripped copy (exit 0) - the documented failure and fix.
+6. Module-order probe: Deno ignored CLI order (ran create-staff-login before e2e), so order
+   independence is argued statically: no assertion depends on rows the broad cleanup deletes.
+
+## Verification summary
+- `setup_harness.ps1`: PASS twice in a row, exit 0, 7 s and 6 s (idempotent; does not reset data).
+- Deno suite BEFORE probes: 33/33, 33/33, 33/33 (Deno 13/12/12 s; 17/13/13 s wall incl. SQL build).
+- Deno suite AFTER probes: 33/33, 33/33, 33/33 (Deno 17/15/15 s; 20/17/16 s wall).
+- Flakiness: 0 failures in 6/6 suite runs and 3 focused module runs (heartbeat 5/5, e2e 6/6, mixed 11/11).
+- Central DB after suite: salons, devices, licenses, salon_health, salon_secrets, activation_codes,
+  license_payments, support_grants, support_access_log, announcements, app_releases, error_logs = 0;
+  fixture markers = 0; plans=3 and schema_migrations=2 are the seed baseline. admin_audit_log grows (R4R-2).
+- Salon DB after suite: only the 6 seed staff/auth users; no fixture staff, CNICs or audit rows.
+- Gates: trace 50 AUTO / 81 uncovered, exit 1 (expected before the final project gate); scan_secrets
+  clean (475 files, 15 rules); check_sql_hashes all OK.
+- NOT verified here: .NET suite (unaffected by these diffs; last recorded 281/281), real
+  Supabase/GoTrue/deployment, desktop/portal UI.
+
+## Exit-gate position
+This scoped review finds 0 CRITICAL and 0 HIGH in 3e78a33 and 32d35dc. Both commits are approved
+for the master-prompt 4.1 exit gate on clock-injection and cleanup grounds. R4R-1..R4R-3 are LOW
+and logged; R4-V1..R4-V6 remain known from the prior hardening review. No tag created or moved.
+NEXT ACTION: slice 4 exit gate (master prompt 4.1); R4R-1/R4R-2 are optional LOW harness-hygiene
+items that may be fixed before or after the gate.
+
