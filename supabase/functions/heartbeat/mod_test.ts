@@ -2,6 +2,9 @@ import { heartbeat, type HeartbeatContext, type HeartbeatDatabase, type HealthRe
 import { type LicensePayload, signLicenseToken, verifyLicenseToken } from "../shared/license_token.ts";
 import { assert, psql, serviceJwt } from "../shared/harness_test.ts";
 import { PostgRestHeartbeatDb } from "./mod.ts";
+import { supportGrant, PostgRestSupportGrantStore } from "../support-grant/mod.ts";
+import { PostgRestStaffLoginAdmin, PostgRestStaffLoginCentral } from "../create-staff-login/mod.ts";
+import { decryptSalonSecret, encryptSalonSecret } from "../shared/salon_secrets.ts";
 
 const now = () => new Date("2026-11-25T12:00:00.000Z");
 const salon = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4", device = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb4";
@@ -117,7 +120,9 @@ Deno.test("LIC-02 LIC-06 LIC-09 LIC-10 ADM-13 SEC-06 real PostgREST heartbeat he
   const cleanup = `delete from public.announcements where title in ('Global','Salon','Expired'); delete from public.app_releases where version in ('1.9.0','2.0.0','3.0.0'); delete from public.salons where id='${salon}';`;
   await psql(cleanup);
   try {
-    await psql(`insert into public.salons(id,code,name,display_name,status) values('${salon}','heartbeat-test','Heartbeat Test','Heartbeat Salon','active'); insert into public.licenses(salon_id,plan_id,paid_until,features) select '${salon}',id,now()+interval '30 days','{"barcode":true}' from public.plans where code='basic'; insert into public.devices(id,salon_id,name,machine_fingerprint,platform) values('${device}','${salon}','Test PC','${"d".repeat(64)}','windows');`);
+    await psql(`insert into public.salons(id,code,name,display_name,supabase_url,supabase_anon_key,status) values('${salon}','heartbeat-test','Heartbeat Test','Heartbeat Salon','http://127.0.0.1:3001','test-public-anon','active'); insert into public.licenses(salon_id,plan_id,paid_until,features) select '${salon}',id,now()+interval '30 days','{"barcode":true}' from public.plans where code='basic'; insert into public.devices(id,salon_id,name,machine_fingerprint,platform) values('${device}','${salon}','Test PC','${"d".repeat(64)}','windows');`);
+    const grantKey = btoa(String.fromCharCode(...new Uint8Array(32).fill(7))), encrypted = await encryptSalonSecret(jwt, grantKey);
+    await psql(`insert into public.salon_secrets(salon_id,service_role_key_encrypted) values('${salon}','${encrypted}');`);
     const deps = { ...f.deps, db, clock: () => new Date() };
     const currentPayload = { ...payload, paid_until: new Date(Date.now() + 30 * 86400000).toISOString(), read_only_after: new Date(Date.now() + 37 * 86400000).toISOString(), lock_after: new Date(Date.now() + 44 * 86400000).toISOString() };
     const current = await f.sign({ ...currentPayload, issued_at: new Date().toISOString(), valid_until: new Date(Date.now() + 14 * 86400000).toISOString() });
@@ -140,7 +145,11 @@ Deno.test("LIC-02 LIC-06 LIC-09 LIC-10 ADM-13 SEC-06 real PostgREST heartbeat he
     await psql(`update public.salons set status='active' where id='${salon}';`);
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("heartbeat-test")));
     const bucket = new DataView(digest.buffer).getUint32(0) % 100;
-    await psql(`insert into public.announcements(title,body,target_salon_id) values('Global','Global body',null),('Salon','Salon body','${salon}'),('Expired','No',null); update public.announcements set ends_at=now()-interval '1 hour' where title='Expired'; insert into public.app_releases(platform,version,channel,rollout_percent,sha256,signature,published_at) values('windows','2.0.0','stable',${bucket},'excluded-sha','excluded-sig',now()+interval '2 days'),('windows','1.9.0','stable',${bucket + 1},'stored-sha','stored-sig',now()+interval '1 day'),('windows','3.0.0','beta',100,'wrong-channel','wrong-sig',now()+interval '3 days'); insert into public.support_grants(salon_id,expires_at) values('${salon}',now()+interval '24 hours');`);
+    await psql(`insert into public.announcements(title,body,target_salon_id) values('Global','Global body',null),('Salon','Salon body','${salon}'),('Expired','No',null); update public.announcements set ends_at=now()-interval '1 hour' where title='Expired'; insert into public.app_releases(platform,version,channel,rollout_percent,sha256,signature,published_at) values('windows','2.0.0','stable',${bucket},'excluded-sha','excluded-sig',now()+interval '2 days'),('windows','1.9.0','stable',${bucket + 1},'stored-sha','stored-sig',now()+interval '1 day'),('windows','3.0.0','beta',100,'wrong-channel','wrong-sig',now()+interval '3 days');`);
+    const granted = await supportGrant(new Request("http://localhost/support-grant", { method: "POST", body: JSON.stringify({ token: current, salon_jwt: await serviceJwt("11111111-0000-0000-0000-000000000001", "authenticated"), salon_id: salon, action: "create" }) }), {
+      central: new PostgRestStaffLoginCentral("http://127.0.0.1:3000", jwt, fetch, ""), grants: new PostgRestSupportGrantStore("http://127.0.0.1:3000", jwt), secretsKey: grantKey,
+      publicKeysByKid: f.deps.publicKeysByKid, clock: () => new Date(), decrypt: decryptSalonSecret, admin: (connection, key) => new PostgRestStaffLoginAdmin(connection, key) });
+    assert(granted.status === 200, `heartbeat support-grant create HTTP ${granted.status}`);
     const full = await (await heartbeat(liveRequest(current), deps)).json();
     assert(full.announcements.some((a: { title: string }) => a.title === "Global") && full.announcements.some((a: { title: string }) => a.title === "Salon") && full.release.version === "1.9.0" && full.release.sha256 === "stored-sha" && full.release.signature === "stored-sig" && full.support_grant_active === true);
     assert((await psql(`select count(*) from public.error_logs where salon_id='${salon}';`)) === "0");

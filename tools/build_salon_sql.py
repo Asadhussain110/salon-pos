@@ -35,14 +35,12 @@ def main():
     # Read migrations in order
     migration_files = sorted(migrations_dir.glob("*.sql"))
     for mf in migration_files:
-        if mf.name == "000_schema_migrations.sql":
-            continue  # Skip - applied separately to both DBs
         parts.append(f"\n-- === MIGRATION: {mf.name} ===\n")
         parts.append(mf.read_text(encoding="utf-8"))
     
     output.write_text("\n".join(parts), encoding="utf-8")
     print(f"Built: {output}")
-    print(f"Migrations included: {[m.name for m in migration_files if m.name != '000_schema_migrations.sql']}")
+    print(f"Migrations included: {[m.name for m in migration_files]}")
     return 0
 
 if __name__ == "__main__":

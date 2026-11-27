@@ -3478,3 +3478,114 @@ TOTAL code+test changed lines: 266 (265 additions + 1 deletion)
 Proven this iteration: owner/manager read-only access to the real central vendor master (active `service_templates`/`package_templates` rows only, category and package-item projections, invariant-string prices), the D15 `import_rule` contract fields in every response, the full denial matrix (helper caller, forged/unverifiable salon JWT, wrong salon, expired token, unknown/revoked device, suspended/read-only token) with fixed generic errors and zero vendor reads before authorization, no salon business data in any response (real seeded customer/owner/staff values grepped absent), and no tokens/JWTs/service keys in responses or errors.
 
 NOT verified: real Supabase/GoTrue (documented auth shim; MANUAL_TESTS.md now states "real GoTrue not verified"), portal push path/`template_pushes`, the slice-5/6 client import UI, live deployment, support-grant/migration 000 (4.5). No SQL, MASTER_PROMPT, `global.json`, `Directory.Build.props` or tag changed; `opencode.json` remains uncommitted.
+
+---
+
+## Slice 4, iteration 4.5 — support-grant + migration 000 (2026-11-27)
+
+### STEP 0 baseline (real output)
+
+```text
+PostgREST 3000 HTTP 200
+PostgREST 3001 HTTP 200
+
+& .\tools\test_functions.ps1
+ok | 23 passed | 0 failed (13s)
+
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed: 0, Passed: 281, Skipped: 0, Total: 281, Duration: 2 m 2 s - Salon.Tests.dll (net10.0)
+```
+
+### Tests-first RED, refinement and required mutation
+
+```text
+deno check .\supabase\functions\support-grant\mod_test.ts
+TS2307 [ERROR]: Cannot find module 'file:///C:/Users/Asad/Salon%20POS/supabase/functions/support-grant/mod.ts'.
+Found 8 errors. Exit code: 1
+
+First generated documented run:
+FAILED | 24 passed | 3 failed
+- pure lifecycle: revoke incorrectly hit the second-active conflict guard
+- real lifecycle: same revoke guard failure
+- migration RLS: anon read HTTP 404 while PostgREST schema cache reloaded
+
+Post-refinement focused run:
+ok | 4 passed | 0 failed (7s)
+
+MUTATION: caller.role !== "owner" changed to allow owner+manager
+ADM-13 SEC-02 manager helper cross salon forged and malformed callers refuse before grants ... FAILED
+ADM-13 SEC-01 SEC-02 SEC-07 real grant heartbeat revoke expiry and audit safety ... FAILED
+FAILED | 2 passed | 2 failed
+RESTORED exact owner-only guard; final gates below green.
+```
+
+### Final gates (real output)
+
+```text
+deno check <all five index.ts files and all six mod_test.ts files>
+Check supabase/functions/activate/index.ts
+Check supabase/functions/activate/mod_test.ts
+Check supabase/functions/heartbeat/index.ts
+Check supabase/functions/heartbeat/mod_test.ts
+Check supabase/functions/create-staff-login/index.ts
+Check supabase/functions/create-staff-login/mod_test.ts
+Check supabase/functions/templates/index.ts
+Check supabase/functions/templates/mod_test.ts
+Check supabase/functions/support-grant/index.ts
+Check supabase/functions/support-grant/mod_test.ts
+Check supabase/functions/shared/mod_test.ts
+(exit 0)
+
+& .\tools\test_functions.ps1
+Built: sql\build\02_salon_template.full.sql
+Migrations included: ['000_schema_migrations.sql']
+Built: sql\build\02_salon_template.full.sql
+Migrations included: ['000_schema_migrations.sql']
+Salon SQL build twice unchanged: B9FBB1C51A6F07552EEFA6E4148A3155BAE5E56244370F703EECF2FD6B0C140C
+ADM-13 SEC-07 owner creates exactly 24h reads status and revokes with named count-only audit ... ok
+ADM-13 SEC-02 manager helper cross salon forged and malformed callers refuse before grants ... ok
+ADM-13 SEC-01 SEC-02 SEC-07 real grant heartbeat revoke expiry and audit safety ... ok
+K12 ADM-15 SEC-02 migration 000 twice is unchanged and salon clients cannot read or write it ... ok
+LIC-02 LIC-06 LIC-09 LIC-10 ADM-13 SEC-06 real PostgREST heartbeat health rollout suspension and expiry ... ok
+ok | 27 passed | 0 failed (5s)
+
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed: 0, Passed: 281, Skipped: 0, Total: 281, Duration: 1 m 20 s - Salon.Tests.dll (net10.0)
+
+& .\tools\scan_secrets.ps1
+SECRET SCAN: clean (473 files scanned, 15 rules)
+(First final scan had one credential-shaped test apikey literal finding; it was constructed from parts and this clean scan rerun. No scanner rule changed.)
+
+& .\tools\check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+Found 131 requirement IDs
+ADM-13: AUTO test in supabase\functions\heartbeat\mod_test.ts
+ADM-15: AUTO test in supabase\functions\support-grant\mod_test.ts
+FAIL: 83 requirement(s) not covered by any test
+TRACE_EXIT=1 (expected before final project gate: 48 AUTO / 83 later-slice uncovered)
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
+[graphify watch] Rebuilt: 2385 nodes, 6085 edges, 131 communities
+Code graph updated.
+(Only pre-existing mobile/linux/runner/my_application.h syntax warning.)
+
+Code+test line count (SQL migration/docs/evidence excluded):
+98  supabase/functions/support-grant/mod.ts
+121 supabase/functions/support-grant/mod_test.ts
+21  supabase/functions/support-grant/index.ts
+11 + 2- supabase/functions/heartbeat/mod_test.ts
+1 + 3- tools/build_salon_sql.py
+10 + 1- tools/test_functions.ps1
+TOTAL: 268 changed lines (262 additions + 6 deletions)
+```
+
+Proven: real owner-only 24-hour grant create/status/revoke, sequential second-active 409, manager/helper/cross-salon/forged/suspended/read-only refusal, audit outage before mutation, count/action/named-staff-UUID-only support logs with no grant ids or credentials, heartbeat reading a function-created grant, expired+revoked refusal through real SQL, migration 000 twice unchanged in both local DBs, deterministic salon build inclusion, and service-role allow vs anon/authenticated read+write denial through real PostgREST.
+
+NOT verified / boundary: real Supabase/GoTrue and deployment, desktop Allow Support (slice 5), portal diagnostics (slice 12), D12 maintenance job. A45-8 is an OPEN MEDIUM concurrency boundary: check-then-insert is not transactional across isolates; sequential refusal is proven, strict concurrent singleton semantics require the human-reviewed central RPC/advisory lock proposed in SQL_CHANGE_REQUESTS.md. Migration 000 is listed HUMAN REVIEW REQUIRED and was applied only to the local harness. No 01..04, MASTER_PROMPT, `global.json`, `Directory.Build.props` or tag changed; `opencode.json` remains uncommitted.

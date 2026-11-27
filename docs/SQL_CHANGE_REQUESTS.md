@@ -81,6 +81,13 @@
 ## K12: Per-salon schema versioning absent
 - **Scenario**: Portal cannot track which migrations applied to which salon
 - **Evidence**: No schema_migrations table in 02_salon_template.sql
-- **Client mitigation**: Migration 000 (to be authored in slice 4) creates public.schema_migrations(version, applied_at)
-- **Proposed fix**: Migration 000 added in slice 4
-- **Severity**: HIGH (blocking portal feature ADM-15)
+- **Client mitigation**: Migration 000 (authored in slice 4.5) creates public.schema_migrations(version, applied_at) in both local harness DBs and the salon build
+- **Proposed fix**: `/sql/migrations/000_schema_migrations.sql` — ADDITIVE, IDEMPOTENT, FORWARD-ONLY; **HUMAN REVIEW REQUIRED before any real project**. RLS enabled; anon/authenticated have no read/write; service role select/insert only; migration runner/table owner retains full control
+- **Severity**: HIGH (blocking portal feature ADM-15); local mitigation tested, real deployment not applied
+
+## ADM-13: Concurrent support-grant creation is not transactional
+- **Scenario**: Two simultaneous owner requests can both observe no active grant before either PostgREST insert completes
+- **Evidence**: `/sql/01_admin_control.sql` support_grants has no salon/active uniqueness constraint; support-grant uses a status check followed by a separate insert (ADR-009)
+- **Client mitigation**: Sequential second grants receive 409; every concurrent row is still same-owner/same-salon and independently capped at 24 h; heartbeat is boolean and revoke updates all active rows
+- **Proposed fix for human review**: additive central RPC that takes a per-salon `pg_advisory_xact_lock`, rechecks `has_support_grant`, and inserts the 24 h row in one transaction; no such RPC is authored or applied in 4.5
+- **Severity**: MEDIUM (concurrency semantics; no cross-role/cross-salon access or >24 h row)
