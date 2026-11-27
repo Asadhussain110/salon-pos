@@ -29,5 +29,6 @@ Write-Output "Salon SQL build twice unchanged: $firstBuildHash"
     "$repoRoot\supabase\functions\heartbeat\mod_test.ts" `
     "$repoRoot\supabase\functions\create-staff-login\mod_test.ts" `
     "$repoRoot\supabase\functions\templates\mod_test.ts" `
-    "$repoRoot\supabase\functions\support-grant\mod_test.ts"
+    "$repoRoot\supabase\functions\support-grant\mod_test.ts" `
+    "$repoRoot\supabase\functions\e2e\mod_test.ts"
 exit $LASTEXITCODE

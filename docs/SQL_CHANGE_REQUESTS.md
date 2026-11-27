@@ -88,6 +88,6 @@
 ## ADM-13: Concurrent support-grant creation is not transactional
 - **Scenario**: Two simultaneous owner requests can both observe no active grant before either PostgREST insert completes
 - **Evidence**: `/sql/01_admin_control.sql` support_grants has no salon/active uniqueness constraint; support-grant uses a status check followed by a separate insert (ADR-009)
-- **Client mitigation**: Sequential second grants receive 409; every concurrent row is still same-owner/same-salon and independently capped at 24 h; heartbeat is boolean and revoke updates all active rows
-- **Proposed fix for human review**: additive central RPC that takes a per-salon `pg_advisory_xact_lock`, rechecks `has_support_grant`, and inserts the 24 h row in one transaction; no such RPC is authored or applied in 4.5
-- **Severity**: MEDIUM (concurrency semantics; no cross-role/cross-salon access or >24 h row)
+- **Client mitigation**: `support-grant` calls the additive central RPC `create_support_grant_singleton`; its per-salon advisory transaction lock closes the check/insert race while preserving the existing 409 response
+- **Implemented for human review**: `/sql/migrations/001_support_grant_singleton_central.sql` — ADDITIVE, IDEMPOTENT, FORWARD-ONLY, CENTRAL-ONLY; **HUMAN REVIEW REQUIRED before any real project**. Applied twice only to the local central harness; service-role execute only; 10 parallel creates produce exactly one active row
+- **Severity**: CLOSED locally in 4.6 (real concurrent test green); production deployment remains pending human SQL review

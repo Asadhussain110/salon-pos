@@ -3589,3 +3589,112 @@ TOTAL: 268 changed lines (262 additions + 6 deletions)
 Proven: real owner-only 24-hour grant create/status/revoke, sequential second-active 409, manager/helper/cross-salon/forged/suspended/read-only refusal, audit outage before mutation, count/action/named-staff-UUID-only support logs with no grant ids or credentials, heartbeat reading a function-created grant, expired+revoked refusal through real SQL, migration 000 twice unchanged in both local DBs, deterministic salon build inclusion, and service-role allow vs anon/authenticated read+write denial through real PostgREST.
 
 NOT verified / boundary: real Supabase/GoTrue and deployment, desktop Allow Support (slice 5), portal diagnostics (slice 12), D12 maintenance job. A45-8 is an OPEN MEDIUM concurrency boundary: check-then-insert is not transactional across isolates; sequential refusal is proven, strict concurrent singleton semantics require the human-reviewed central RPC/advisory lock proposed in SQL_CHANGE_REQUESTS.md. Migration 000 is listed HUMAN REVIEW REQUIRED and was applied only to the local harness. No 01..04, MASTER_PROMPT, `global.json`, `Directory.Build.props` or tag changed; `opencode.json` remains uncommitted.
+
+---
+
+# Slice 4, iteration 4.6 — all-five-function E2E + A45-8 (2026-11-27)
+
+## STEP 0 and tests-first RED (real output)
+
+```text
+PostgREST 3000 HTTP 200
+PostgREST 3001 HTTP 200
+& .\tools\test_functions.ps1
+ok | 27 passed | 0 failed (7s)
+dotnet test desktop\Salon.slnx --no-restore
+Passed! - Failed: 0, Passed: 281, Skipped: 0, Total: 281, Duration: 1 m 37 s
+
+deno test ... --filter 'A45-8' supabase\functions\e2e\mod_test.ts
+ADM-13 A45-8 ten parallel creates produce exactly one active support grant ... FAILED
+NotFound: readfile 'sql/migrations/001_support_grant_singleton.sql'
+FAILED | 0 passed | 1 failed | 5 filtered out
+```
+
+First full E2E generation: 5 passed / 1 failed; the cross-salon matrix fixture was corrected to seed a real second salon/device so audit FKs were valid. Focused matrix then passed. The committed C# vector test first failed with `KeyNotFoundException` for the missing staff-flow vector, then passed after the public-only vector was generated. No existing assertion was weakened.
+
+## Mutation (real output)
+
+Removing the handler-only revoked check produced one failure; removing the effective `PostgRestHeartbeatDb.context` revoked-device short-circuit produced the required several-scenario failure:
+
+```text
+FAILED | 1 passed | 2 failed | 8 filtered out
+- LIC-10 revoked or unknown device is refused before health writes ... FAILED
+  revoked device caused a configuration read
+- LIC-02 LIC-10 SEC-01 SEC-02 every authenticated function has a generic adversarial-token matrix ... FAILED
+  matrix HTTP 500, expected 401
+```
+
+The exact guard `devices.length === 0 || devices[0].is_revoked` was restored before final gates.
+
+## Final gates (real output)
+
+```text
+deno check <all five index.ts files and all seven mod_test.ts files>
+Check supabase/functions/activate/index.ts
+Check supabase/functions/heartbeat/index.ts
+Check supabase/functions/create-staff-login/index.ts
+Check supabase/functions/templates/index.ts
+Check supabase/functions/support-grant/index.ts
+Check supabase/functions/shared/mod_test.ts
+Check supabase/functions/activate/mod_test.ts
+Check supabase/functions/heartbeat/mod_test.ts
+Check supabase/functions/create-staff-login/mod_test.ts
+Check supabase/functions/templates/mod_test.ts
+Check supabase/functions/support-grant/mod_test.ts
+Check supabase/functions/e2e/mod_test.ts
+(exit 0)
+
+& .\tools\test_functions.ps1
+Built: sql\build\02_salon_template.full.sql
+Migrations included: ['000_schema_migrations.sql']
+Built: sql\build\02_salon_template.full.sql
+Migrations included: ['000_schema_migrations.sql']
+Salon SQL build twice unchanged: B9FBB1C51A6F07552EEFA6E4148A3155BAE5E56244370F703EECF2FD6B0C140C
+LIC-01 LIC-02 LIC-06 STF-06 ADM-11 ADM-13 SEC-01 all five functions share one real activation chain ... ok
+LIC-03 LIC-06 ADM-05 ADM-06 E3 real heartbeat lifecycle block unblock and payment restoration ... ok
+ADM-13 SEC-07 E8 no grant grant logged expiry and revoke control real diagnostics gate ... ok
+LIC-02 LIC-10 SEC-01 SEC-02 every authenticated function has a generic adversarial-token matrix ... ok
+SEC-09 ten failed activations per IP hash hold across the chain and the eleventh is 429 ... ok
+ADM-13 A45-8 ten parallel creates produce exactly one active support grant ... ok
+ok | 33 passed | 0 failed (13s)
+
+dotnet test desktop\Salon.slnx --no-restore
+Passed! - Failed: 0, Passed: 281, Skipped: 0, Total: 281, Duration: 1 m 11 s
+
+& .\tools\scan_secrets.ps1
+SECRET SCAN: clean (475 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" tools\trace.py
+Found 131 requirement IDs
+ADM-05: AUTO test in supabase\functions\e2e\mod_test.ts
+ADM-06: AUTO test in supabase\functions\e2e\mod_test.ts
+FAIL: 81 requirement(s) not covered by any test
+TRACE_EXIT=1 (expected before final project gate: 50 AUTO / 81 later-slice uncovered)
+
+Code+test count (SQL/docs/evidence/public fixture excluded):
+189 lines new supabase/functions/e2e/mod_test.ts (before final refinements; final file has 189 lines)
+40 additions + 10 deletions in tracked code/test/runner files
+TOTAL: 239 changed lines (229 additions + 10 deletions)
+```
+
+Proven locally: one shared activation→heartbeat→owner staff-login→templates→grant/revoke→heartbeat chain; all E3 states with signed date claims, block/unblock and real payment-trigger restoration; E8 denial/grant/log/expiry/revoke through `has_support_grant`; generic four-function adversarial-token matrix; exact ten-failure/11th-429 activation limit; response and log scans for all fixture credentials/codes/IPs/passwords/fingerprints; and migration 001 twice idempotent, central-only build exclusion, authenticated RPC denial, one active grant from 10 parallel requests. The C# verifier accepts activate, heartbeat and staff-flow Deno tokens unchanged.
+
+NOT verified / boundary: real Supabase/GoTrue/deployment, portal diagnostics itself (slice 12), desktop UI (slice 5), portal payment/block controls (slice 12), and production application of migration 001. Migration 001 is HUMAN REVIEW REQUIRED and was applied only to the local central harness. The requested log scan covers tokens/JWTs/codes/IPs/passwords/fingerprints/service credentials; the pre-existing salon SQL audit of the seeded `staff_private` CNIC is not telemetry and was not relabelled as a new 4.6 defect. No 01..04, master prompt, `global.json`, `Directory.Build.props` or tag changed; `opencode.json` remains uncommitted.
+
+## Graphify rebuild (real output)
+
+```text
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
+AST extraction: 35/35 uncached files (100%) [12 workers]
+warning: mobile/linux/runner/my_application.h (pre-existing generated header)
+[graphify watch] Rebuilt: 2394 nodes, 6144 edges, 136 communities
+Code graph updated.
+```

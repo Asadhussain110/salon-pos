@@ -49,7 +49,8 @@ export async function supportGrant(request: Request, deps: SupportGrantDeps): Pr
     await deps.grants.log(token.salon, `grant_${body.action}`, caller.id);
     if (body.action === "create") {
       const expiresAt = new Date(now.getTime() + 86400000).toISOString();
-      await deps.grants.create(token.salon, at, expiresAt);
+      try { await deps.grants.create(token.salon, at, expiresAt); }
+      catch (error) { if (error instanceof SupportGrantConflict) return errorResponse("conflict", 409); throw error; }
       return response({ active: true, expiresAt });
     }
     if (body.action === "revoke") {
@@ -60,6 +61,7 @@ export async function supportGrant(request: Request, deps: SupportGrantDeps): Pr
   } catch { return errorResponse("internal_error", 500); }
 }
 
+export class SupportGrantConflict extends Error {}
 export class PostgRestSupportGrantStore implements SupportGrantStore {
   constructor(private readonly baseUrl: string, private readonly serviceRoleKey: string, private readonly fetcher: typeof fetch = fetch) {}
   private call(path: string, init: RequestInit = {}) {
@@ -79,9 +81,11 @@ export class PostgRestSupportGrantStore implements SupportGrantStore {
     return { active: true, expiresAt: new Date(rows[0].expires_at).toISOString() };
   }
   async create(salonId: string, grantedAt: string, expiresAt: string): Promise<void> {
-    const result = await this.call("/support_grants", { method: "POST", headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ salon_id: salonId, granted_at: grantedAt, expires_at: expiresAt, granted_via: "in-app button" }) });
-    if (!result.ok) throw new Error("Support-grant create failed");
+    const result = await this.call("/rpc/create_support_grant_singleton", { method: "POST",
+      body: JSON.stringify({ p_salon: salonId, p_granted_at: grantedAt, p_expires_at: expiresAt }) });
+    const created = result.ok ? await result.json() : null;
+    if (result.ok && created === false) throw new SupportGrantConflict();
+    if (!result.ok || created !== true) throw new Error("Support-grant create failed");
   }
   async revoke(salonId: string, now: string): Promise<boolean> {
     const result = await this.call(`/support_grants?salon_id=eq.${encodeURIComponent(salonId)}&revoked_at=is.null&expires_at=gt.${encodeURIComponent(now)}`, {

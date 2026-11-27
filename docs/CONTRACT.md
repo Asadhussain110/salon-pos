@@ -35,6 +35,7 @@
 | license_payment_extends() | Trigger: extend paid_until | Auto | ADM-05 |
 | v_license_state | License state machine view | C, D (heartbeat) | LIC-03, ADM-02 |
 | has_support_grant(salon) | Check active grant | C, D (support-grant) | ADM-13 |
+| create_support_grant_singleton(salon,granted_at,expires_at) | Advisory-locked exact-24h singleton grant insert (migration 001, central only) | D (support-grant) | ADM-13 |
 | purge_old_error_logs(days) | Cleanup | Cron (service_role) | ADM-09 |
 | audit_admin() | Trigger: admin audit log | Auto | ADM-14 |
 

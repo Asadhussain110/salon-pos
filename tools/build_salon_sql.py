@@ -33,7 +33,8 @@ def main():
     parts.append(template.read_text(encoding="utf-8"))
     
     # Read migrations in order
-    migration_files = sorted(migrations_dir.glob("*.sql"))
+    # Salon builds include salon migrations only; central-only migrations never ship to salons.
+    migration_files = sorted(mf for mf in migrations_dir.glob("*.sql") if not mf.name.endswith("_central.sql"))
     for mf in migration_files:
         parts.append(f"\n-- === MIGRATION: {mf.name} ===\n")
         parts.append(mf.read_text(encoding="utf-8"))

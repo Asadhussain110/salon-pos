@@ -3,7 +3,7 @@ import { PostgRestStaffLoginCentral, PostgRestStaffLoginAdmin, type StaffLoginAd
 import { PostgRestHeartbeatDb } from "../heartbeat/mod.ts";
 import { decryptSalonSecret, encryptSalonSecret } from "../shared/salon_secrets.ts";
 import { type LicensePayload, signLicenseToken } from "../shared/license_token.ts";
-import { assert, psql, serviceJwt } from "../shared/harness_test.ts";
+import { assert, psql, serviceJwt, ensureSupportGrantMigration } from "../shared/harness_test.ts";
 
 const salon = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa45", device = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb45";
 const owner = "11111111-0000-0000-0000-000000000001", manager = "11111111-0000-0000-0000-000000000002", helper = "11111111-0000-0000-0000-000000000004";
@@ -64,6 +64,7 @@ Deno.test("ADM-13 SEC-02 manager helper cross salon forged and malformed callers
 });
 
 Deno.test("ADM-13 SEC-01 SEC-02 SEC-07 real grant heartbeat revoke expiry and audit safety", async () => {
+  await ensureSupportGrantMigration();
   const jwt = await serviceJwt(), pair = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]) as CryptoKeyPair;
   const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)), encrypted = await encryptSalonSecret(jwt, secretsKey);
   const cleanup = `delete from public.salons where id='${salon}';`;

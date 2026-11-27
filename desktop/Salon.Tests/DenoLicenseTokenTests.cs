@@ -3,7 +3,7 @@ using Salon.Core;
 
 namespace Salon.Tests;
 
-// LIC-02: Deno issuer, activate/heartbeat handlers and the existing NSec verifier share committed public test vectors.
+// LIC-02: Deno issuer, activate/heartbeat/create-staff-login flows and the existing NSec verifier share committed public test vectors.
 public class DenoLicenseTokenTests
 {
     [Fact]
@@ -17,7 +17,8 @@ public class DenoLicenseTokenTests
         {
             [root.GetProperty("kid").GetString()!] = Base64Url(root.GetProperty("public_key").GetString()!),
             [root.GetProperty("handler_kid").GetString()!] = Base64Url(root.GetProperty("handler_public_key").GetString()!),
-            [root.GetProperty("heartbeat_kid").GetString()!] = Base64Url(root.GetProperty("heartbeat_public_key").GetString()!)
+            [root.GetProperty("heartbeat_kid").GetString()!] = Base64Url(root.GetProperty("heartbeat_public_key").GetString()!),
+            [root.GetProperty("staff_kid").GetString()!] = Base64Url(root.GetProperty("staff_public_key").GetString()!)
         };
         var payload = LicenseStateMachine.VerifyToken(token, keys);
         Assert.Equal("Test Salon", payload.DisplayName);
@@ -28,6 +29,9 @@ public class DenoLicenseTokenTests
         var heartbeatPayload = LicenseStateMachine.VerifyToken(root.GetProperty("heartbeat_token").GetString()!, keys);
         Assert.Equal("Heartbeat Salon", heartbeatPayload.DisplayName);
         Assert.Equal(heartbeatPayload.IssuedAt.AddDays(14), heartbeatPayload.ValidUntil);
+        var staffPayload = LicenseStateMachine.VerifyToken(root.GetProperty("staff_token").GetString()!, keys);
+        Assert.Equal("Staff Login Salon", staffPayload.DisplayName);
+        Assert.Equal(staffPayload.IssuedAt.AddDays(14), staffPayload.ValidUntil);
 
         var parts = token.Split('.');
         var fields = JsonSerializer.Deserialize<Dictionary<string, object?>>(Base64Url(parts[0]))!;

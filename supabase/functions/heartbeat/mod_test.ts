@@ -1,6 +1,6 @@
 import { heartbeat, type HeartbeatContext, type HeartbeatDatabase, type HealthReport } from "./mod.ts";
 import { type LicensePayload, signLicenseToken, verifyLicenseToken } from "../shared/license_token.ts";
-import { assert, psql, serviceJwt } from "../shared/harness_test.ts";
+import { assert, psql, serviceJwt, ensureSupportGrantMigration } from "../shared/harness_test.ts";
 import { PostgRestHeartbeatDb } from "./mod.ts";
 import { supportGrant, PostgRestSupportGrantStore } from "../support-grant/mod.ts";
 import { PostgRestStaffLoginAdmin, PostgRestStaffLoginCentral } from "../create-staff-login/mod.ts";
@@ -116,6 +116,7 @@ Deno.test("LIC-09 rollout buckets filter newest releases and stored signature fi
 });
 
 Deno.test("LIC-02 LIC-06 LIC-09 LIC-10 ADM-13 SEC-06 real PostgREST heartbeat health rollout suspension and expiry", async () => {
+  await ensureSupportGrantMigration();
   const f = await fixture(), jwt = await serviceJwt(), db = new PostgRestHeartbeatDb("http://127.0.0.1:3000", jwt);
   const cleanup = `delete from public.announcements where title in ('Global','Salon','Expired'); delete from public.app_releases where version in ('1.9.0','2.0.0','3.0.0'); delete from public.salons where id='${salon}';`;
   await psql(cleanup);

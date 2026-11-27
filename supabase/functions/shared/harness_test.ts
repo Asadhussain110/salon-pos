@@ -26,3 +26,21 @@ export async function serviceJwt(subject?: string, role = "service_role"): Promi
   const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${header}.${payload}`)));
   return `${header}.${payload}.${b64(signature)}`;
 }
+
+let supportGrantMigration: Promise<void> | null = null;
+export function ensureSupportGrantMigration(): Promise<void> {
+  return supportGrantMigration ??= (async () => {
+    const sql = await Deno.readTextFile("sql/migrations/001_support_grant_singleton_central.sql");
+    await psql(await Deno.readTextFile("sql/migrations/000_schema_migrations.sql"));
+    await psql(sql); await psql(sql);
+    assert(await psql("select count(*) from public.schema_migrations where version='001_support_grant_singleton_central';") === "1");
+    await psql("notify pgrst, 'reload schema';");
+    const jwt = await serviceJwt();
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const root = await fetch("http://127.0.0.1:3000/", { headers: { authorization: `Bearer ${jwt}`, apikey: jwt } });
+      if ((await root.text()).includes("create_support_grant_singleton")) return;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    throw new Error("central support-grant RPC was not loaded by PostgREST");
+  })();
+}
