@@ -3855,3 +3855,173 @@ execution model. Real Supabase/GoTrue/deployment and desktop/portal UI remain un
 01..04, master prompt, `global.json`, `Directory.Build.props` or tag changed; `opencode.json`
 remains uncommitted.
 
+---
+
+## Slice 4, Stabilisation 2 (2026-11-28) — deterministic heartbeat harness test
+
+### Baseline reproduction on 528cb90 (before code edits)
+
+Documented task `& .\tools\test_functions.ps1`, five consecutive runs:
+```
+run  Deno result       Deno total  outer elapsed  real heartbeat  real create-staff-login  real support-grant
+1    33 passed/0 fail  14 s        16.8 s         1 s             2 s                      1 s
+2    33 passed/0 fail  13 s        14.2 s         1 s             1 s                      1 s
+3    33 passed/0 fail  13 s        14.3 s         2 s             983 ms                   921 ms
+4    33 passed/0 fail  14 s        14.6 s         2 s             1 s                      1 s
+5    33 passed/0 fail  14 s        14.7 s         1 s             1 s                      1 s
+Salon SQL build twice unchanged: B9FBB1C51A6F07552EEFA6E4148A3155BAE5E56244370F703EECF2FD6B0C140C
+```
+
+Heartbeat file alone ten times (same Deno permissions/env as the documented task):
+```
+run  result            real heartbeat test  outer elapsed
+1    5 passed/0 fail   2 s                  3.2 s
+2    5 passed/0 fail   1 s                  1.4 s
+3    4 passed/1 fail   997 ms FAILED        1.2 s
+4    5 passed/0 fail   1 s                  1.5 s
+5    5 passed/0 fail   1 s                  1.9 s
+6    5 passed/0 fail   1 s                  1.6 s
+7    5 passed/0 fail   1 s                  1.7 s
+8    5 passed/0 fail   1 s                  1.6 s
+9    5 passed/0 fail   1 s                  1.6 s
+10   5 passed/0 fail   1 s                  1.4 s
+
+run 3 actual error:
+Error: Invalid license chronology
+  at validate (supabase/functions/shared/license_token.ts:51:11)
+  at signLicenseToken (supabase/functions/shared/license_token.ts:56:3)
+  at Object.sign (supabase/functions/heartbeat/mod_test.ts:29:43)
+  at supabase/functions/heartbeat/mod_test.ts:139:29
+```
+
+Same file under four parallel psql CPU workers, each repeatedly executing
+`select sum(x) from generate_series(1,1000000) as x;` on local central Postgres:
+```
+run  result            real heartbeat test  outer elapsed
+1    4 passed/1 fail   29 s FAILED          36.2 s
+2    4 passed/1 fail   8 s FAILED           8.6 s
+3    4 passed/1 fail   8 s FAILED           9.8 s
+4    5 passed/0 fail   10 s                 10.7 s
+5    5 passed/0 fail   5 s                  5.6 s
+
+runs 1-3 actual error:
+Error: assertion failed
+  at assert (supabase/functions/shared/harness_test.ts:2:21)
+  at supabase/functions/heartbeat/mod_test.ts:135:5
+```
+
+Exact failing oracle and cause:
+```
+select pending_sync_count||':'||clock_drift_seconds from public.devices where id='<device>';
+expected "4:-2"; old assertion supplied no actual value.
+request local_clock = Date.now()+2000 ms; handler clock = a later new Date();
+drift = Math.round((server-local)/1000), so >500 ms of latency changes -2 to -3.
+```
+The separately sampled `issued_at`/`valid_until` values also violated the exact 14-day chronology
+when their millisecond differed. Neither failure involves rollout buckets, test ordering, or
+leftover rows. The device/salon row is this test's fixture; the assertion reads its own device id.
+
+### Latency instrumentation before the fix
+
+Temporary per-call timing (removed after measurement) showed that every `psql()` did both a new
+PostgREST root request and a new psql process. Heartbeat normal had 16 health checks + 16 spawns;
+health took 6-145 ms and spawns 54-211 ms. Under load, create-staff-login's real test took 29 s:
+```
+PSQL_TIMING central health_ms=328 spawn_ms=221
+PSQL_TIMING salon health_ms=5078 spawn_ms=5410
+PSQL_TIMING central health_ms=112 spawn_ms=304
+PSQL_TIMING salon health_ms=516 spawn_ms=1786
+PSQL_TIMING salon health_ms=258 spawn_ms=538
+PSQL_TIMING salon health_ms=257 spawn_ms=392
+PSQL_TIMING salon health_ms=47 spawn_ms=151
+PSQL_TIMING central health_ms=18 spawn_ms=260
+PSQL_TIMING central health_ms=30 spawn_ms=178
+PSQL_TIMING salon health_ms=766 spawn_ms=4550
+STF-06 ... real harness ... ok (29s)
+```
+Support-grant under the same load also failed at its separate `Date.now()` pair with
+`Invalid license chronology` (`support-grant/mod_test.ts:76`). These measurements identify health
+requests plus sequential process spawns as the latency; no advisory-lock/autovacuum wait appeared.
+The fix memoises only the successful health check per database (failed checks are evicted); psql
+still executes every SQL statement and reports its real exit code/stderr.
+
+### Post-fix focused and loaded verification
+
+```
+deno check supabase/functions/heartbeat/mod_test.ts supabase/functions/support-grant/mod_test.ts
+Check supabase/functions/heartbeat/mod_test.ts
+Check supabase/functions/support-grant/mod_test.ts
+
+focused heartbeat + support-grant: 9 passed | 0 failed (6s)
+
+four-worker loaded create-staff-login:
+STF-06 ... real harness ... ok (12s)   [before: 29s]
+5 passed | 0 failed (13s); outer 17.2 s
+
+four-worker loaded support-grant:
+ADM-13 ... real grant heartbeat revoke expiry and audit safety ... ok (6s)
+4 passed | 0 failed (11s); outer 13.2 s
+```
+
+Heartbeat under the same four-worker load after the fix:
+```
+run  result            real heartbeat test  outer elapsed
+1    5 passed/0 fail   2 s                  4.0 s
+2    5 passed/0 fail   3 s                  3.5 s
+3    5 passed/0 fail   4 s                  6.0 s
+4    5 passed/0 fail   9 s                  10.2 s
+5    5 passed/0 fail   4 s                  5.3 s
+```
+The real assertion remains exactly `"4:-2"`, now with failure text
+`expected device health "4:-2", got "<actual>"`. One captured instant drives request, handler,
+token, grant and verification clocks; announcement/release rows use unique owned names and fixed
+seed timestamps. No timeout was raised and no assertion was removed or relaxed.
+
+### Final documented task, five consecutive runs after all fixes
+
+```
+run  Deno result       Deno total  outer elapsed  real heartbeat  real create-staff-login  real support-grant
+1    33 passed/0 fail  20 s        21.2 s         1 s             5 s                      1 s
+2    33 passed/0 fail  18 s        19.1 s         3 s             1 s                      1 s
+3    33 passed/0 fail  17 s        18.0 s         1 s             1 s                      1 s
+4    33 passed/0 fail  16 s        17.4 s         1 s             1 s                      1 s
+5    33 passed/0 fail  20 s        20.9 s         2 s             2 s                      1 s
+Every run: Salon SQL build twice unchanged B9FBB1C51A6F07552EEFA6E4148A3155BAE5E56244370F703EECF2FD6B0C140C
+```
+
+Full .NET once:
+```
+dotnet test desktop/Salon.slnx --no-restore
+Passed!  - Failed: 0, Passed: 281, Skipped: 0, Total: 281, Duration: 2 m 20 s - Salon.Tests.dll (net10.0)
+```
+
+Required gates:
+```
+tools\scan_secrets.ps1
+SECRET SCAN: clean (475 files scanned, 15 rules)
+
+tools\check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+
+tools\trace.py -> exit 1 EXPECTED before final project gate
+Found 131 requirement IDs
+50 AUTO / 81 UNCOVERED (unchanged; touched LIC/ADM/SEC IDs remain AUTO)
+```
+
+Changed code/test lines (`git diff --numstat`, docs and pre-existing opencode.json excluded):
+```
+16  13  supabase/functions/heartbeat/mod_test.ts
+11  1   supabase/functions/shared/harness_test.ts
+3   2   supabase/functions/support-grant/mod_test.ts
+TOTAL 30 insertions + 16 deletions = 46 changed lines (cap ~100)
+```
+
+NOT verified: real Supabase/GoTrue/deployment and desktop/portal UI. This was a local harness/test
+fix only; no product handler or SQL changed, no `/sql/01..04`, master prompt or framework file was
+edited, and no tag was created or moved. `opencode.json` remains uncommitted.
+

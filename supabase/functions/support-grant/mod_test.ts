@@ -71,8 +71,9 @@ Deno.test("ADM-13 SEC-01 SEC-02 SEC-07 real grant heartbeat revoke expiry and au
   await psql(cleanup);
   try {
     await psql(`insert into public.salons(id,code,name,display_name,supabase_url,supabase_anon_key,status) values('${salon}','support-test','Test','Test','http://127.0.0.1:3001','test-public-anon','active'); insert into public.devices(id,salon_id,name,machine_fingerprint) values('${device}','${salon}','Test PC','${"f".repeat(64)}'); insert into public.salon_secrets(salon_id,service_role_key_encrypted) values('${salon}','${encrypted}');`);
-    const deps = { central: new PostgRestStaffLoginCentral("http://127.0.0.1:3000", jwt, fetch, ""), grants: new PostgRestSupportGrantStore("http://127.0.0.1:3000", jwt), secretsKey, publicKeysByKid: { "support-test": publicKey }, clock: () => new Date(), decrypt: decryptSalonSecret, admin: (connection: ConstructorParameters<typeof PostgRestStaffLoginAdmin>[0], key: string) => new PostgRestStaffLoginAdmin(connection, key) };
-    const livePayload = { ...payload, issued_at: new Date().toISOString(), valid_until: new Date(Date.now() + 14 * 86400000).toISOString() };
+    const instant = new Date();
+    const deps = { central: new PostgRestStaffLoginCentral("http://127.0.0.1:3000", jwt, fetch, ""), grants: new PostgRestSupportGrantStore("http://127.0.0.1:3000", jwt), secretsKey, publicKeysByKid: { "support-test": publicKey }, clock: () => new Date(instant), decrypt: decryptSalonSecret, admin: (connection: ConstructorParameters<typeof PostgRestStaffLoginAdmin>[0], key: string) => new PostgRestStaffLoginAdmin(connection, key) };
+    const livePayload = { ...payload, issued_at: instant.toISOString(), valid_until: new Date(instant.getTime() + 14 * 86400000).toISOString() };
     const token = await signLicenseToken(livePayload, pair.privateKey), ownerJwt = await serviceJwt(owner, "authenticated"), managerJwt = await serviceJwt(manager, "authenticated");
     const liveRequest = (action = "create", salonJwt = ownerJwt) => request(token, action, { salon_jwt: salonJwt });
     const created = await supportGrant(liveRequest(), deps); assert(created.status === 200, `create HTTP ${created.status}`);

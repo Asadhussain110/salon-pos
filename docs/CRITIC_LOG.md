@@ -1944,3 +1944,43 @@ NEXT ACTION: **slice 4 independent review (DeepSeek, own session), then the 4.1 
 - Line count: 52 insertions + 9 deletions across 5 code/script files (61 changed lines, cap ~100; docs/evidence excluded).
 - Fresh-context critic subagent launched on the diff; per owner instruction the verified work is committed as a checkpoint ("review pending") BEFORE its report. The subagent was subsequently LOST (provider capacity exhausted, no findings returned) — no critic findings were produced for 4.7 and no self-review was substituted. The 4.7 review therefore remains OUTSTANDING and is folded into the NEXT ACTION: slice 4 independent review (DeepSeek, own session), which should cover the 4.7 diff (commit 32d35dc) alongside the slice.
 
+# Slice 4, Stabilisation 2 — deterministic heartbeat harness test (owner-directed)
+
+## STEP 1 PLAN (10 lines; cap about 100 code/test lines)
+1. Reproduce on 528cb90 before edits: documented `tools\test_functions.ps1` five times, heartbeat file alone ten times, then heartbeat under a parallel local psql load; retain per-test times and raw failures.
+2. Failing oracle is `heartbeat/mod_test.ts:135`: exact real `devices.pending_sync_count:clock_drift_seconds = 4:-2`; only drift is timing-sensitive because request-local and handler-server clocks are sampled separately.
+3. Dependencies to distinguish with evidence: `Date.now()` request construction, injected real `clock()` at handler line 63, rounding at mod.ts 64, PostgREST/SQL latency, owned salon/device seed state; rollout and support assertions are later and independent.
+4. Instrument without weakening: assertion 135 must print expected and actual; measure each psql health check/process spawn and slow real tests before choosing the performance fix.
+5. Fix the real test with one captured fixed UTC instant for token dates, request local/backup clocks, handler clock, grant clock and verification clock; expected drift remains exactly -2 seconds.
+6. Namespace announcement titles/release versions and clean exactly this fixture's rows; preserve all existing auth, suspension, expiry, health, rollout and support assertions.
+7. Reduce real-harness latency only after numbers identify the overhead (per-call PostgREST preflight vs psql spawns vs DB waits); no timeout-only change and no cross-file timing dependency.
+8. Files expected: `supabase/functions/heartbeat/mod_test.ts`, `supabase/functions/shared/harness_test.ts`; no product handler, SQL, master prompt, framework or opencode.json change.
+9. VERIFY: documented task five consecutive 33/33 runs, focused repetition/load evidence, one full dotnet test, `trace.py`, `scan_secrets.ps1`, `check_sql_hashes.ps1`; paste real output into TEST_EVIDENCE.md.
+10. STEP 4 critique the diff with at least five evidence-backed findings, REFINE and rerun affected gates; commit `slice-4 stabilisation 2: deterministic heartbeat harness test` BEFORE any reviewer, no tag, NEXT ACTION exactly `slice 4 independent review (DeepSeek, own session)`.
+
+## STEP 4 CRITIQUE + STEP 5 REFINE (self-critique role switch; reviewer only after required commit)
+
+| ID | Severity | Evidence / what was wrong | Disposition / closing evidence |
+|----|----------|---------------------------|--------------------------------|
+| S42-1 | HIGH (test integrity) | `heartbeat/mod_test.ts:135` expected `4:-2` but request and handler sampled different real clocks; four-worker psql load reproduced 3/5 failures at exactly line 135 (29/8/8 s). LIC-06/D14. | FIXED: one captured instant drives request local clock and injected handler clock; expected drift remains exactly -2. Post-fix loaded heartbeat 5/5 green and final documented suite 33/33 ×5. |
+| S42-2 | MEDIUM | Heartbeat file-only run 3/10 failed at line 139: separately evaluated `Date.now()` values made `valid_until != issued_at+14d` by milliseconds. LIC-02. | FIXED: old/ancient/current token dates all derive from the same instant and exact day offsets; all loaded and final repetitions green. |
+| S42-3 | MEDIUM | The same chronology race existed in `support-grant/mod_test.ts:76` and reproduced under load. ADM-13/LIC-02. | FIXED: one instant drives its payload and grant clock; loaded support-grant 4/4 and final full suite green. |
+| S42-4 | MEDIUM | The line-135 shared `assert` default said only `assertion failed`, hiding the actual drift and making the original defect needlessly hard to diagnose. | FIXED: assertion now reports `expected device health "4:-2", got "<actual>"`; the SQL and expected value are unchanged. |
+| S42-5 | MEDIUM | Heartbeat cleanup deleted generic announcement titles (`Global`,`Salon`,`Expired`) and release versions (`1.9.0`,`2.0.0`,`3.0.0`) that another fixture could own. | FIXED: unique `Heartbeat *` titles and `91/92/93.*` versions are seeded and cleaned exactly; salon-scoped rows still cascade through its owned salon. |
+| S42-6 | MEDIUM (performance) | Every `psql()` repeated its PostgREST health check and spawned a process. Instrumented loaded create-staff-login took 29 s, with health up to 5078 ms and spawns up to 5410 ms. | FIXED for redundant health traffic: memoise a successful check per database and evict failures. Comparable four-worker loaded real test fell to 12 s; every SQL call still spawns psql and checks its real result. |
+
+### Adversarial scenarios actually run
+1. Four parallel local psql CPU workers: baseline heartbeat failed 3/5 at line 135; post-fix passed 5/5 with the real test at 2/3/4/9/4 s.
+2. Millisecond boundary repetition: heartbeat alone failed 1/10 with `Invalid license chronology`; support-grant independently reproduced the same class under load; both fixed and green.
+3. Slow real-harness latency: per-call timing separated PostgREST health latency from sequential psql spawn latency; no lock/autovacuum guess was used. Post-fix create-staff-login real test 29→12 s under comparable load.
+4. Final repetition: documented task 33/33 five consecutive times (20/18/17/16/20 s Deno), then full .NET 281/281.
+
+### Section 3.2 checklist (applicable scope)
+- **Spec fidelity YES:** LIC-02/06/09/10, ADM-13 and SEC-06 retain their named AUTO tests; trace is 50 AUTO/81 later-slice uncovered (expected exit 1). Only existing central `devices`, `salon_health`, `announcements`, `app_releases`, salons/licenses/secrets and support-grant rows are used. No 1.9 feature, SQL edit, new identifier or D2/D11/D14/K10 deviation.
+- **Money/sync N/A:** no money, outbox, sync algorithm or client clock policy changed. The handler's D14 numeric drift calculation remains unchanged; only its test clocks became deterministic.
+- **Security/licensing/admin YES for test scope:** token expiry, revocation, suspension, rollout, support grant and count-only health assertions remain intact; no secret was added and scan is clean 475 files/15 rules. No test was weakened or timeout raised.
+- **Quality YES:** Deno check, 9/9 focused, 5/5 loaded heartbeat repetitions, documented 33/33 ×5, .NET 281/281, secret/hash/trace gates all recorded. Actual code+test count **46 changed lines** (30 additions +16 deletions), inside ~100. No external/fresh-context reviewer ran before commit; this is explicitly self-critique, not the outstanding independent review.
+
+Open defects after stabilisation 2: **0 CRITICAL / 0 HIGH / 4 MEDIUM / 16 LOW**, unchanged pre-existing owners (F29/R3RR-5/X3-4 → slice 14; X3-7 → slice 5). Raw output is in TEST_EVIDENCE.md. Real Supabase/GoTrue/deployment and desktop/portal UI remain unverified. No tag; `opencode.json` remains uncommitted.
+NEXT ACTION: **slice 4 independent review (DeepSeek, own session)**.
+

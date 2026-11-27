@@ -2,7 +2,7 @@ export function assert(value: unknown, message = "assertion failed"): asserts va
   if (!value) throw new Error(message);
 }
 
-async function harnessOnline(database: "central" | "salon"): Promise<void> {
+async function checkHarnessOnline(database: "central" | "salon"): Promise<void> {
   const port = database === "central" ? 3000 : 3001;
   let detail = "unknown error";
   for (let attempt = 1; attempt <= 3; attempt++) {
@@ -18,6 +18,16 @@ async function harnessOnline(database: "central" | "salon"): Promise<void> {
   throw new Error(
     `harness not reachable: PostgREST port ${port} failed 3 connection checks (last: ${detail}); run tools/harness/setup_harness.ps1 first`,
   );
+}
+
+const harnessChecks = new Map<"central" | "salon", Promise<void>>();
+function harnessOnline(database: "central" | "salon"): Promise<void> {
+  let check = harnessChecks.get(database);
+  if (!check) {
+    check = checkHarnessOnline(database);
+    harnessChecks.set(database, check);
+  }
+  return check.catch((error) => { harnessChecks.delete(database); throw error; });
 }
 
 export async function psql(sql: string, database: "central" | "salon" = "central"): Promise<string> {
