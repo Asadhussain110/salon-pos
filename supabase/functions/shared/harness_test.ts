@@ -2,18 +2,33 @@ export function assert(value: unknown, message = "assertion failed"): asserts va
   if (!value) throw new Error(message);
 }
 
+async function harnessOnline(database: "central" | "salon"): Promise<void> {
+  const port = database === "central" ? 3000 : 3001;
+  let detail = "unknown error";
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(10000) });
+      if (response.ok) return;
+      detail = `HTTP ${response.status}`;
+    } catch (error) {
+      detail = error instanceof Error ? error.message : String(error);
+    }
+    if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  throw new Error(
+    `harness not reachable: PostgREST port ${port} failed 3 connection checks (last: ${detail}); run tools/harness/setup_harness.ps1 first`,
+  );
+}
+
 export async function psql(sql: string, database: "central" | "salon" = "central"): Promise<string> {
-  try {
-    const response = await fetch(`http://127.0.0.1:${database === "central" ? 3000 : 3001}/`, { signal: AbortSignal.timeout(10000) });
-    if (!response.ok) throw new Error(`${database} PostgREST is unavailable`);
-  } catch { throw new Error("harness not running: run tools/harness/setup_harness.ps1 first"); }
+  await harnessOnline(database);
   const executable = Deno.env.get("SALON_HARNESS_PSQL");
   assert(executable, "SALON_HARNESS_PSQL is missing: run tools/test_functions.ps1");
   const result = await new Deno.Command(executable, {
     args: ["-U", "postgres", "-h", "127.0.0.1", "-p", database === "central" ? "5432" : "5433", "-w", "-d", database, "-v", "ON_ERROR_STOP=1", "-At", "-c", sql],
     stdout: "piped", stderr: "piped",
   }).output();
-  assert(result.success, new TextDecoder().decode(result.stderr));
+  assert(result.success, `psql ${database} query failed (exit ${result.code}): ${new TextDecoder().decode(result.stderr)}`);
   return new TextDecoder().decode(result.stdout).trim();
 }
 

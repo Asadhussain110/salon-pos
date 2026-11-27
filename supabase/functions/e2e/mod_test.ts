@@ -23,7 +23,7 @@ async function setup() {
   const failureMessage = `activation_failed ip_sha256=${await hashActivationIp(ip)}`;
   const sign = (payload: LicensePayload) => signLicenseToken(payload, pair.privateKey);
   const central = new PostgRestStaffLoginCentral(centralUrl, jwt, fetch, "");
-  const cleanupCentral = `delete from public.error_logs where message='${failureMessage}'; delete from public.salons where id='${salonId}';`;
+  const cleanupCentral = `delete from public.error_logs where message like 'create_staff_login outcome=%' or message='${failureMessage}'; delete from public.salons where id='${salonId}';`;
   const cleanupSalon = `delete from public.staff where id='${staffId}'; delete from public.audit_log where record_id='${staffId}'; delete from auth.users where email='${email}';`;
   await psql(cleanupCentral); await psql(cleanupSalon, "salon");
   await psql(`insert into public.salons(id,code,name,display_name,supabase_url,supabase_anon_key,status) values('${salonId}','e2e-${n}','E2E','E2E Salon','http://127.0.0.1:3001','test-public-anon','active'); insert into public.licenses(salon_id,plan_id,paid_until,features) select '${salonId}',id,now()+interval '30 days','{"barcode":true}' from public.plans where code='basic'; insert into public.activation_codes(salon_id,code_hash,expires_at) values('${salonId}',encode(extensions.digest('${code}','sha256'),'hex'),now()+interval '72 hours'); insert into public.salon_secrets(salon_id,service_role_key_encrypted) values('${salonId}','${encrypted}');`);

@@ -125,7 +125,7 @@ Deno.test("STF-06 SEC-01 SEC-02 SEC-06 SEC-07 real harness owner manager helper 
   const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
   const encrypted = await encryptSalonSecret(jwt, secretsKey);
   const central = new PostgRestStaffLoginCentral("http://127.0.0.1:3000", jwt, fetch, "");
-  const cleanupCentral = `delete from public.error_logs where device_id='${device}'; delete from public.salons where id='${salon}';`;
+  const cleanupCentral = `delete from public.error_logs where message like 'create_staff_login outcome=%' or device_id='${device}'; delete from public.salons where id='${salon}';`;
   const cleanupSalon = `delete from public.staff where id in ('${targetManager}','${otherManager}','${targetHelper}'); delete from auth.users where email like 'staff-login-%@example.test'; delete from public.audit_log where record_id in ('${targetManager}','${otherManager}','${targetHelper}');`;
   await psql(cleanupCentral); await psql(cleanupSalon, "salon");
   try {

@@ -19,9 +19,37 @@ $harness = "$env:LOCALAPPDATA\salon-harness"
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $secret = 'test-jwt-secret-change-in-production'   # test-only; must match ADR-001 + shim
 
+# 0. Harness SQL files must never start with a UTF-8 BOM: psql fails on it with a
+#    cryptic syntax error whenever client_encoding is single-byte. Fail fast with
+#    a clear message; Get-SqlLoadPath strips defensively as a safety net only.
+foreach ($sqlFile in Get-ChildItem "$PSScriptRoot\*.sql") {
+    $head = [System.IO.File]::ReadAllBytes($sqlFile.FullName)
+    if ($head.Length -ge 3 -and $head[0] -eq 0xEF -and $head[1] -eq 0xBB -and $head[2] -eq 0xBF) {
+        throw "UTF-8 BOM at start of $($sqlFile.FullName). Re-save without BOM (PS 5.1: [System.IO.File]::WriteAllText with UTF8Encoding(`$false)); 'Set-Content -Encoding UTF8' writes one."
+    }
+}
+
+function Get-SqlLoadPath {
+    # Defensively strip a leading UTF-8 BOM before psql loads a .sql file:
+    # with a single-byte client_encoding (e.g. WIN1252) psql sends the BOM bytes
+    # to the server as "ï»¿" and fails with a cryptic syntax error on the first
+    # statement (reproduced 2026-11-27, exit 3). /sql/01..04 are hash-locked and
+    # must never be edited, so the strip writes a BOM-free temp copy instead.
+    param([string]$File)
+    $bytes = [System.IO.File]::ReadAllBytes($File)
+    if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+        Write-Warning "UTF-8 BOM stripped from $File (re-save without BOM; PowerShell 5.1 Set-Content -Encoding UTF8 writes one)"
+        $data = if ($bytes.Length -gt 3) { $bytes[3..($bytes.Length - 1)] } else { ,@() }
+        $stripped = Join-Path $env:TEMP ("salon-harness-" + [System.IO.Path]::GetFileName($File))
+        [System.IO.File]::WriteAllBytes($stripped, [byte[]]$data)
+        return $stripped
+    }
+    return $File
+}
+
 function Invoke-Psql {
     param([string]$Port, [string]$Db, [string]$File)
-    & $psql -U postgres -h localhost -p $Port -w -d $Db -v ON_ERROR_STOP=1 -f $File
+    & $psql -U postgres -h localhost -p $Port -w -d $Db -v ON_ERROR_STOP=1 -f (Get-SqlLoadPath $File)
     if ($LASTEXITCODE -ne 0) { throw "psql failed: $File on port $Port db $Db" }
 }
 

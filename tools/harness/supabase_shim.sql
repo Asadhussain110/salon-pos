@@ -1,4 +1,4 @@
-﻿-- supabase_shim.sql
+-- supabase_shim.sql
 -- Minimal Supabase Auth compatibility shim for local test harness
 -- Load THIS FIRST in both Central and Salon databases before 01/02 SQL
 

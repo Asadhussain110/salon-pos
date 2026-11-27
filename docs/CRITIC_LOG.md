@@ -1,5 +1,6 @@
-﻿# CRITIC_LOG.md
+# CRITIC_LOG.md
 # Critic findings per iteration
+
 
 ## Iteration 1 (Slice 0) - 2026-11-18, fresh-context critic subagent (12 findings)
 
@@ -1918,4 +1919,28 @@ NEXT ACTION: **slice 4 iteration 4.6: end-to-end tests of all five functions, th
 Open defects after 4.6: **0 CRITICAL / 0 HIGH / 4 MEDIUM / 16 LOW** (A45-8 closed; existing F29/R3RR-5/X3-4 → slice 14 and X3-7 → slice 5 unchanged). Migration 001 production use awaits human SQL review, not an open local functional defect.
 NEXT ACTION: **slice 4 independent review (DeepSeek, own session), then the 4.1 exit gate**.
 
+
+
+# Slice 4, Iteration 4.7 — harness hardening and suite stability (owner-directed)
+
+## STEP 1 PLAN (10 lines)
+1. Files: `tools/harness/supabase_shim.sql` (remove committed UTF-8 BOM; no content change), `tools/harness/setup_harness.ps1` (defensive BOM strip in Invoke-Psql + fail-fast guard for harness .sql BOMs), `supabase/functions/shared/harness_test.ts` (retry + surface real errors in the psql connection check).
+2. Constraints: no /sql/01..04 edits, no global.json/Directory.Build.props, no tag created/moved, opencode.json stays uncommitted, .ps1 only.
+3. Evidence first: reproduce the psql `supabase_shim.sql:6` failure; byte dumps before/after; git blob hash proves the BOM was committed at slice-0 (5d0c72d, blob ed1648a) and no working-tree drift.
+4. Writer audit: grep every .ps1 for Set-Content/Out-File/-Encoding — only `-Encoding ASCII` writers exist (test_rls temp .sql, setup .conf); ASCII cannot emit a UTF-8 BOM, so the BOM came from the original slice-0 authoring, not a repo script; the defensive strip + guard prevent recurrence.
+5. Stability root cause: deno 2.9.8 `--parallel` is opt-in, so the 7 mod_test.ts files already run sequentially; the 10-23 s "harness not running" failures match the un-retried 10 s `AbortSignal.timeout` on the per-psql() PostgREST root check whose catch swallows the underlying error.
+6. harness_test.ts fix: 3 retried PostgREST checks with the real error (HTTP status / timeout message) in the thrown text; psql failures now report exit code + stderr so "harness not running" is distinguishable from "psql failed"; no assertion weakened, no timeout merely raised.
+7. Determinism: identical pre/post row-count snapshots of central+salon tables around the 3 deno runs prove the suite leaves the DB clean (task 7).
+8. VERIFY: setup_harness.ps1 twice (idempotent, both green), test_functions.ps1 3x (expect 33/33 each with times), full dotnet test once (expect 281), check_sql_hashes, scan_secrets, trace.py; all pasted into TEST_EVIDENCE.md.
+9. Adversarial: prove the defensive strip by running setup with the still-BOM'd shim (loads + warning), then remove the BOM; prove the guard by planting a BOM on seed_salon.sql (setup fails with a clear message) then git-restore.
+10. Cap ~100 code/script lines (actual about 45); docs/evidence excluded; stop at slice end and report.
+
+## STEP 2 GENERATE + STEP 3 VERIFY (4.7)
+- BOM removed from `supabase_shim.sql` by byte surgery (git diff = 1 line, content otherwise untouched); all four .sql files the harness loads verified BOM-free.
+- `setup_harness.ps1`: `Get-SqlLoadPath` strips a leading BOM defensively (proven live on the real BOM'd shim: exit 0 + warning) and a fail-fast guard throws on any `tools\harness\*.sql` BOM (proven by planting one on seed_salon.sql: exit 1, clear message, file git-restored byte-exact).
+- `harness_test.ts`: PostgREST connection check retried 3× with the underlying error in the message; psql failures report exit code + stderr; no assertion weakened, no timeout merely raised.
+- create-staff-login + e2e cleanups extended with a `create_staff_login outcome=%` error_logs delete: the 30 leftover rows had NULL salon_id AND NULL device_id, unreachable by the old device_id-based cleanup.
+- VERIFY: setup_harness 2× consecutive green; `tools\test_functions.ps1` 3× = 33/33 (53.4 s cold / 20.4 s / 24.4 s); central DB pre/post snapshots identical with error_logs 30→0; dotnet 281/281; check_sql_hashes OK; scan_secrets clean (475 files/15 rules); trace 50 AUTO / 81 UNCOVERED (exit 1 expected). Full raw output in TEST_EVIDENCE.md.
+- Line count: 52 insertions + 9 deletions across 5 code/script files (61 changed lines, cap ~100; docs/evidence excluded).
+- Fresh-context critic subagent launched on the diff; per owner instruction the verified work is committed as a checkpoint ("review pending") BEFORE its report; CRITICAL/HIGH findings, if any, will be dispositioned and fixed in a follow-up commit.
 

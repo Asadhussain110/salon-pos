@@ -3698,3 +3698,160 @@ warning: mobile/linux/runner/my_application.h (pre-existing generated header)
 [graphify watch] Rebuilt: 2394 nodes, 6144 edges, 136 communities
 Code graph updated.
 ```
+
+## Slice 4, Iteration 4.7 — harness hardening and suite stability (2026-11-27)
+
+### A. BOM: cause, proof, fix
+
+Cause (byte-level + git proof; the BOM is COMMITTED, not a working-tree re-save):
+```
+first bytes of tools\harness\supabase_shim.sql BEFORE: EF BB BF 2D 2D   (UTF-8 BOM + "--")
+first bytes AFTER fix:                               2D 2D 20 73 75   ("-- su")
+git ls-tree HEAD tools/harness/          -> blob ed1648a14c57969d847309c27f834f71bb764d7e  supabase_shim.sql
+git hash-object tools/harness/supabase_shim.sql (before fix)          -> ed1648a14c57969d847309c27f834f71bb764d7e
+git ls-tree 5d0c72d tools/harness/supabase_shim.sql                    -> ed1648a14c57969d847309c27f834f71bb764d7e
+git log --oneline --follow -- tools/harness/supabase_shim.sql          -> 5d0c72d slice-0 iter-1 (only commit ever)
+=> identical blob hash at slice-0 commit, HEAD and working tree: the BOM was committed at
+   slice 0 and never changed. git status showed no modification of the file before the fix.
+```
+
+Writer audit (no repo script can have written the BOM):
+```
+grep Set-Content|Out-File over all tools\*.ps1:
+  tools/harness/setup_harness.ps1:75  Set-Content ... -Encoding ASCII   (central/salon .conf)
+  tools/harness/test_rls.ps1:85,165   Set-Content ... -Encoding ASCII   (temp fixture .sql)
+grep '-Encoding UTF8|[System.IO.File]::Write' over all .ps1 in repo: NO MATCHES
+=> ASCII writers cannot emit a UTF-8 BOM; the BOM came from the original slice-0 file
+   authoring (e.g. a PowerShell 5.1 `>` redirect or a BOM-writing editor), not a repo script.
+```
+
+When psql actually fails on it (controlled repro, PG 18.4 psql):
+```
+file written with UTF8Encoding($true): "select 1 as ok;"
+psql -f <bom'd file>                                   -> 1   (exit 0; client_encoding=UTF8 tolerates/skips BOM)
+psql -c "set client_encoding='WIN1252';" -f <bom'd>    -> ERROR: syntax error at or near "﻿select" (exit 3)
+=> the owner's "supabase_shim.sql:6: ERROR: syntax error at or near \"ï»¿\"" is the same
+   mechanism: BOM bytes passed through under a single-byte client_encoding and prepended to
+   the first statement (line 6 = first statement after the comment header).
+```
+
+Defensive strip proven on the REAL BOM'd shim (setup run BEFORE the BOM was removed, after
+Get-SqlLoadPath was added; the new guard was not yet present):
+```
+powershell -ExecutionPolicy Bypass -File tools\harness\setup_harness.ps1  -> exit=0
+WARNING: UTF-8 BOM stripped from C:\Users\Asad\Salon POS\tools\harness\supabase_shim.sql (re-save without BOM; ...)
+WARNING: UTF-8 BOM stripped from C:\Users\Asad\Salon POS\tools\harness\supabase_shim.sql (re-save without BOM; ...)
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete.
+```
+
+Fail-fast guard proven adversarially (BOM planted on seed_salon.sql, then git-restored):
+```
+planted first3: EF BB BF
+powershell ... setup_harness.ps1 -> exit=1
+UTF-8 BOM at start of C:\Users\Asad\Salon POS\tools\harness\seed_salon.sql. Re-save without BOM
+(PS 5.1: [System.IO.File]::WriteAllText with UTF8Encoding($false)); 'Set-Content -Encoding UTF8' writes one.
+git checkout -- tools/harness/seed_salon.sql -> restored first3: 2D 2D 20
+```
+
+Sweep of every .sql the harness loads (all BOM-free after the fix):
+```
+sql\migrations\000_schema_migrations.sql: BOM=False first3=2D 2D 20
+sql\migrations\001_support_grant_singleton_central.sql: BOM=False first3=2D 2D 20
+tools\harness\seed_salon.sql: BOM=False first3=2D 2D 20
+tools\harness\supabase_shim.sql: BOM=False first3=2D 2D 20
+```
+
+Task A4 — setup_harness.ps1 twice in a row after the BOM fix (idempotent, both green):
+```
+RUN1 exit=0 ... salon schema already loaded - skipping 02 and seed
+                   PostgREST :3000 -> HTTP 200 / PostgREST :3001 -> HTTP 200 / Harness setup complete.
+RUN2 exit=0 ... salon schema already loaded - skipping 02 and seed
+                   PostgREST :3000 -> HTTP 200 / PostgREST :3001 -> HTTP 200 / Harness setup complete.
+(no BOM warnings on either run; full raw outputs in %TEMP%\setup_run1.txt / setup_run2.txt)
+```
+
+### B. Stability
+
+Deno execution model (rules out cross-file parallelism as the flake cause):
+```
+deno 2.9.8; `deno test --help`: "--parallel  Run test modules in parallel. Parallelism defaults to
+the number of available CPUs..." — opt-in only; tools\test_functions.ps1 does not pass it, so the
+7 mod_test.ts files already run sequentially. The reported 10-23 s "harness not running" failures
+match the old un-retried 10 s AbortSignal.timeout whose catch swallowed the real error.
+```
+
+Suite determinism — central DB row counts BEFORE the 3 runs (after previous sessions):
+```
+salons|0 licenses|0 activation_codes|0 devices|0 salon_secrets|0 salon_health|0 support_grants|0
+support_access_log|0 error_logs|30 announcements|0 app_releases|0 license_payments|0
+service_templates|0 package_templates|0 schema_migrations|2 admin_users|0 plans|3
+salon DB: staff|6 staff_private|6 audit_log|140220 auth_users|6 schema_migrations|1
+=> the 30 error_logs rows were 'create_staff_login outcome=refused ... actor_staff_id=unverified'
+   with salon_id NULL AND device_id NULL — unreachable by the old `where device_id=...` cleanup
+   (leftover from earlier runs, incl. the 3-failed flaky run whose finally-cleanups also failed).
+```
+
+Documented Deno gate 3x in a row (tools\test_functions.ps1):
+```
+RUN1: exit=0, 53.4 s wall (deno: ok | 33 passed | 0 failed (43s))   [cold run; also purged the 30 leftover rows via the new pre-clean]
+RUN2: exit=0, 20.4 s wall (deno: ok | 33 passed | 0 failed (19s))
+RUN3: exit=0, 24.4 s wall (deno: ok | 33 passed | 0 failed (23s))
+```
+
+Central DB row counts AFTER the 3 runs (identical to a pristine harness; task 7):
+```
+salons|0 licenses|0 activation_codes|0 devices|0 salon_secrets|0 salon_health|0 support_grants|0
+support_access_log|0 error_logs|0 announcements|0 app_releases|0 license_payments|0
+service_templates|0 package_templates|0 schema_migrations|2 admin_users|0 plans|3
+salon DB: staff|6 staff_private|6 audit_log|140220 auth_users|6 schema_migrations|1
+=> error_logs 30 -> 0 and no drift anywhere else; a second run starts from the identical state
+   (all three runs passed from the same state). The salon audit_log total (140,220, from OTHER
+   suites' historical fixture writes, not the Deno functions suite) did not grow across 3 runs.
+```
+
+Full .NET suite once (task 8):
+```
+dotnet test desktop\Salon.slnx --no-restore -> exit=0
+Passed!  - Failed: 0, Passed: 281, Skipped: 0, Total: 281, Duration: 2 m 15 s - Salon.Tests.dll (net10.0)
+```
+
+### Gates (2026-11-27, after all fixes)
+
+```
+tools\check_sql_hashes.ps1 -> exit=0
+OK: sql/01_admin_control.sql / OK: sql/02_salon_template.sql / OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql / OK: docs/MASTER_PROMPT.md / All SQL file hashes verified.
+
+tools\scan_secrets.ps1 -> exit=0
+SECRET SCAN: clean (475 files scanned, 15 rules)
+
+tools\trace.py -> exit=1 (EXPECTED before final project gate)
+Found 131 requirement IDs / 50 AUTO / 81 UNCOVERED (unchanged from 4.6 baseline)
+```
+
+Line count (git diff --numstat, docs + opencode.json excluded):
+```
+1  1  supabase/functions/create-staff-login/mod_test.ts
+1  1  supabase/functions/e2e/mod_test.ts
+20 5  supabase/functions/shared/harness_test.ts
+29 1  tools/harness/setup_harness.ps1
+1  1  tools/harness/supabase_shim.sql
+TOTAL: 52 insertions + 9 deletions = 61 changed code/script lines (cap ~100; docs/evidence excluded)
+```
+
+Proven locally: committed BOM removed with content otherwise untouched; every .sql the harness
+loads is BOM-free; setup_harness strips any leading BOM defensively (proven on the real BOM'd
+shim) and fails fast with a clear message on harness .sql BOMs (proven by planting one); the
+Deno connection check retries and surfaces the underlying error instead of a generic "harness
+not running"; the suite leaves central pristine (identical pre/post snapshots, error_logs 30→0);
+33/33 Deno three times in a row; 281/281 .NET.
+
+NOT verified / boundary: the original flaky 3-failure run was NOT reproduced in this session
+(today's psql tolerates the BOM under UTF8 client_encoding and no run failed); the fix is
+evidence-based on the swallowed-timeout mechanism, the retry hardening, and the sequential
+execution model. Real Supabase/GoTrue/deployment and desktop/portal UI remain unverified. No
+01..04, master prompt, `global.json`, `Directory.Build.props` or tag changed; `opencode.json`
+remains uncommitted.
+
