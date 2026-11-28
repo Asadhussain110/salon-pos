@@ -5,6 +5,7 @@ export type SalonConnection = { url: string; restUrl: string; anonKey: string; e
 export type StaffCaller = { id: string; role: string; isActive: boolean; authUserId: string | null };
 export type StaffTarget = StaffCaller & { cnic: string | null };
 export type StaffLoginAudit = { salonId: string | null; deviceId: string | null; actorStaffId: string | null; outcome: "attempt" | "allowed" | "refused" };
+export class AuthEmailConflict extends Error {}
 export interface StaffLoginCentral {
   connection(salonId: string, deviceId: string): Promise<SalonConnection | null>;
   audit(row: StaffLoginAudit): Promise<void>;
@@ -19,7 +20,8 @@ export interface StaffLoginAdmin {
 export type CreateStaffLoginDeps = {
   central: StaffLoginCentral;
   admin: (connection: SalonConnection, serviceRoleKey: string) => StaffLoginAdmin;
-  decrypt: (envelope: string, key: string) => Promise<string>;
+  decrypt: (envelope: string, key: string, salonId: string) => Promise<string>;
+  auditFallback?: (message: string) => void;
   secretsKey: string;
   publicKeysByKid: Readonly<Record<string, Uint8Array>>;
   clock: () => Date;
@@ -66,7 +68,7 @@ export async function createStaffLogin(request: Request, deps: CreateStaffLoginD
     if (salonId !== body.salonId) return await finish(errorResponse("forbidden", 403));
     const connection = await deps.central.connection(salonId, deviceId);
     if (!connection) return await finish(errorResponse("unauthorized", 401));
-    const serviceRoleKey = await deps.decrypt(connection.encryptedServiceRoleKey, deps.secretsKey);
+    const serviceRoleKey = await deps.decrypt(connection.encryptedServiceRoleKey, deps.secretsKey, salonId);
     const admin = deps.admin(connection, serviceRoleKey);
     const caller = await admin.caller(body.salonJwt);
     if (!caller || !caller.isActive || !caller.authUserId) return await finish(errorResponse("unauthorized", 401));
@@ -81,7 +83,7 @@ export async function createStaffLogin(request: Request, deps: CreateStaffLoginD
     if (clearPassword.length < 12 || clearPassword.length > 128) return await finish(errorResponse("internal_error", 500));
     let authUserId: string;
     try { authUserId = await admin.createAuthUser(body.email, clearPassword); }
-    catch { return await finish(errorResponse("internal_error", 500)); }
+    catch (error) { return await finish(errorResponse(error instanceof AuthEmailConflict ? "conflict" : "internal_error", error instanceof AuthEmailConflict ? 409 : 500)); }
     try {
       if (!await admin.link(target.id, authUserId)) {
         await admin.deleteAuthUser(authUserId);
@@ -91,7 +93,9 @@ export async function createStaffLogin(request: Request, deps: CreateStaffLoginD
       try { await admin.deleteAuthUser(authUserId); } catch { return await finish(errorResponse("internal_error", 500)); }
       return await finish(errorResponse("internal_error", 500));
     }
-    return await finish(jsonResponse({ staff_id: target.id, auth_user_id: authUserId, email: body.email, temporary_password: clearPassword }), "allowed");
+    const success = jsonResponse({ staff_id: target.id, auth_user_id: authUserId, email: body.email, temporary_password: clearPassword });
+    if (!await record("allowed")) (deps.auditFallback ?? console.error)("create_staff_login_audit_failure count=1");
+    return success;
   } catch { return await finish(errorResponse("internal_error", 500)); }
 }
 
@@ -160,9 +164,14 @@ export class PostgRestStaffLoginAdmin implements StaffLoginAdmin {
     const response = await this.fetcher(`${this.connection.url}/auth/v1/admin/users`, { method: "POST", headers: {
       authorization: `Bearer ${this.serviceRoleKey}`, apikey: this.serviceRoleKey, "content-type": "application/json",
     }, body: JSON.stringify({ email, password, email_confirm: true }) });
-    const body = response.ok ? await response.json() : null;
+    const body = await response.json().catch(() => null) as Record<string, any> | null;
+    if (!response.ok) {
+      const detail = JSON.stringify(body).toLowerCase();
+      if ([400, 409, 422].includes(response.status) && /user_already_exists|already registered|duplicate.*email|email.*(?:already|exists|duplicate)/.test(detail)) throw new AuthEmailConflict();
+      throw new Error("Auth user creation failed");
+    }
     const id = body?.id ?? body?.user?.id;
-    if (!response.ok || typeof id !== "string" || !uuid.test(id)) throw new Error("Auth user creation failed");
+    if (typeof id !== "string" || !uuid.test(id)) throw new Error("Auth user creation failed");
     return id;
   }
   async link(staffId: string, authUserId: string): Promise<boolean> {

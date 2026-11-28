@@ -4282,3 +4282,97 @@ python .\tools\trace.py
 > EXIT=1 (expected; 51 AUTO / 80 UNCOVERED)
 ```
 
+## Remaining findings — RED then GREEN
+
+```
+& .\tools\test_functions.ps1  (before fixes)
+> STF-06 SEC-07 R4S-2 final audit outage cannot strand a linked account ... FAILED
+> error: Error: linked account returned 500: {"error":"internal_error"}
+> STF-06 SEC-02 R4S-8 duplicate Auth email is a conflict not an internal error ... FAILED
+> LIC-09 R4S-14 announcements adapter returns at most newest fifty ... FAILED
+> error: Error: unbounded announcements query: ...&order=starts_at.desc
+> SEC-01 ADM-16 salon secret AES-GCM rejects tamper and wrong key without plaintext leakage ... FAILED
+> error: Error: operation must fail closed (copied ciphertext accepted for another salon)
+> ADM-11 D15 SEC-02 real harness returns only active vendor rows and no salon business data ... FAILED
+> FAILED | 37 passed | 5 failed (28s)
+> EXIT=1
+
+& .\tools\test_functions.ps1  (after fixes)
+> STF-06 SEC-07 R4S-2 final audit outage cannot strand a linked account ... ok
+> STF-06 SEC-02 R4S-8 duplicate Auth email is a conflict not an internal error ... ok
+> LIC-09 R4S-14 announcements adapter returns at most newest fifty ... ok
+> SEC-01 ADM-16 salon secret AES-GCM rejects tamper and wrong key without plaintext leakage ... ok
+> ADM-11 D15 SEC-02 real harness returns only active vendor rows and no salon business data ... ok
+> ADM-13 A45-8 ten parallel creates produce exactly one active support grant ... ok (grant_create_attempt)
+> ok | 42 passed | 0 failed (18s)
+> EXIT=0
+```
+
+## BOM guard, mutation checks, and final restored regression
+
+```
+MIGRATION_BOM_PROBE (temporary sql/migrations/999_bom_probe_central.sql, removed in finally)
+> BOM_GUARD_ERROR: UTF-8 BOM at start of ...\sql\migrations\999_bom_probe_central.sql ...
+> MIGRATION_BOM_PROBE_EXIT=1
+
+& .\tools\harness\setup_harness.ps1  (after probe removal)
+> central schema already loaded - skipping 01
+> salon schema already loaded - skipping 02 and seed
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> EXIT=0
+
+R4S-1 MUTATION: redeem inside the pre-redemption signing-failure catch
+> error: Error: signing failure consumed the activation code
+> FAILED | 40 passed | 2 failed (19s)
+> R4S1_MUTATION_TEST_EXIT=1 (expected nonzero); source restored in finally.
+> The second failure was an unowned same-version app_releases collision. Fixture versions were then made unique per run; exact owned-key deletes were retained.
+
+R4S-5 MUTATION: replace per-salon advisory lock with perform 1
+> error: Error: 200,200,200,200,200,200,200,200,200,200
+> FAILED | 41 passed | 1 failed (20s)
+> R4S5_MUTATION_TEST_EXIT=1 (expected nonzero); source restored in finally.
+
+R4S-6 MUTATION: allow revoked fingerprints and clear revocation on update
+> error: Error: revoked fingerprint was activated
+> FAILED | 41 passed | 1 failed (18s)
+> R4S6_MUTATION_TEST_EXIT=1 (expected nonzero); source restored in finally.
+
+RESTORED Deno RUN 1: ok | 42 passed | 0 failed (17s); EXIT=0
+RESTORED Deno RUN 2: ok | 42 passed | 0 failed (17s); EXIT=0
+RESTORED Deno RUN 3: ok | 42 passed | 0 failed (19s); EXIT=0
+Salon SQL build twice unchanged in every run; included migrations ['000_schema_migrations.sql'].
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed! - Failed: 0, Passed: 281, Skipped: 0, Total: 281, Duration: 1 m 24 s - Salon.Tests.dll (net10.0)
+> EXIT=0
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (479 files scanned, 15 rules)
+> EXIT=0
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+> EXIT=0
+
+python .\tools\trace.py
+> Found 131 requirement IDs
+> FAIL: 80 requirement(s) not covered by any test
+> EXIT=1 (expected before the final project gate; 51 AUTO / 80 UNCOVERED)
+
+python -m graphify update .
+> Re-extracting code files in . (no LLM needed): AST extraction 39/39
+> [graphify watch] Rebuilt: 2428 nodes, 6196 edges, 137 communities
+> graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+> EXIT=0
+> One pre-existing mobile/linux/runner/my_application.h parser warning; no slice-4 source parse failure.
+> FINAL_DOC_GATE: SECRET SCAN clean (479 files/15 rules); all SQL/master hashes verified; trace 51 AUTO/80 UNCOVERED; FINAL_GATE_EXIT scan=0 hashes=0 trace=1 (expected).
+```
+
+NOT VERIFIED: real Supabase/GoTrue/Edge deployment, real ingress XFF behavior, production v1-secret re-encryption, desktop/portal UI. No real credentials/projects were touched. `opencode.json` remains uncommitted; no tag was created or moved.
+

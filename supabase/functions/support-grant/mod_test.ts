@@ -39,7 +39,7 @@ Deno.test("ADM-13 SEC-07 owner creates exactly 24h reads status and revokes with
   assert((await (await supportGrant(request(f.token, "status"), f.deps)).json()).active === true);
   assert((await supportGrant(request(f.token, "revoke"), f.deps)).status === 200);
   assert((await (await supportGrant(request(f.token, "status"), f.deps)).json()).active === false);
-  assert(JSON.stringify(f.logs.map((row) => row.action)) === JSON.stringify(["grant_create", "grant_status", "grant_revoke", "grant_status"]));
+  assert(JSON.stringify(f.logs.map((row) => row.action)) === JSON.stringify(["grant_create_attempt", "grant_status", "grant_revoke", "grant_status"]));
   assert(f.logs.every((row) => row.actor === owner) && !JSON.stringify(f.logs).includes(f.token));
   const outage = await fixture(); outage.store.log = () => Promise.reject(new Error("audit unavailable"));
   assert((await supportGrant(request(outage.token), outage.deps)).status === 500 && outage.writes.length === 0);
@@ -66,7 +66,7 @@ Deno.test("ADM-13 SEC-02 manager helper cross salon forged and malformed callers
 Deno.test("ADM-13 SEC-01 SEC-02 SEC-07 real grant heartbeat revoke expiry and audit safety", async () => {
   await ensureSupportGrantMigration();
   const jwt = await serviceJwt(), pair = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]) as CryptoKeyPair;
-  const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)), encrypted = await encryptSalonSecret(jwt, secretsKey);
+  const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)), encrypted = await encryptSalonSecret(jwt, secretsKey, salon);
   const cleanup = `delete from public.salons where id='${salon}';`;
   await psql(cleanup);
   try {
@@ -88,7 +88,7 @@ Deno.test("ADM-13 SEC-01 SEC-02 SEC-07 real grant heartbeat revoke expiry and au
     await psql(`insert into public.support_grants(salon_id,granted_at,expires_at) values('${salon}',now()-interval '25 hours',now()-interval '1 hour');`);
     assert((await (await supportGrant(liveRequest("status"), deps)).json()).active === false && await heartbeatDb.supportGranted(salon) === false);
     const logs = await psql(`select coalesce(string_agg(action||':'||coalesce(detail,''),' '),'') from public.support_access_log where salon_id='${salon}';`);
-    assert((logs.match(/grant_create:/g) || []).length === 1 && (logs.match(/grant_revoke:/g) || []).length === 1 && (logs.match(/grant_status:/g) || []).length === 3);
+    assert((logs.match(/grant_create_attempt:/g) || []).length === 1 && (logs.match(/grant_revoke:/g) || []).length === 1 && (logs.match(/grant_status:/g) || []).length === 3);
     const ids = await psql(`select coalesce(string_agg(id::text,' '),'') from public.support_grants where salon_id='${salon}';`);
     for (const forbidden of [...ids.split(" "), token, ownerJwt, managerJwt, jwt, "Test PC"]) assert(!logs.includes(forbidden));
   } finally { await psql(cleanup); }

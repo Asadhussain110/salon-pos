@@ -115,15 +115,27 @@ Deno.test("LIC-09 rollout buckets filter newest releases and stored signature fi
   assert((await (await heartbeat(request(f.token), f.deps)).json()).release === null);
 });
 
+Deno.test("LIC-09 R4S-14 announcements adapter returns at most newest fifty", async () => {
+  let called = "";
+  const adapter = new PostgRestHeartbeatDb("http://central", "test-only", (input) => {
+    called = String(input);
+    return Promise.resolve(new Response("[]", { status: 200, headers: { "content-type": "application/json" } }));
+  });
+  assert((await adapter.announcements(salon, now().toISOString())).length === 0);
+  const url = new URL(called);
+  assert(url.searchParams.get("limit") === "50" && url.searchParams.get("order") === "starts_at.desc", `unbounded announcements query: ${called}`);
+});
+
 Deno.test("LIC-02 LIC-06 LIC-09 LIC-10 ADM-13 SEC-06 real PostgREST heartbeat health rollout suspension and expiry", async () => {
   await ensureSupportGrantMigration();
   const instant = new Date(), clock = () => new Date(instant);
   const f = await fixture(), jwt = await serviceJwt(), db = new PostgRestHeartbeatDb("http://127.0.0.1:3000", jwt);
-  const cleanup = `delete from public.announcements where title in ('Heartbeat Global','Heartbeat Salon','Heartbeat Expired'); delete from public.app_releases where version in ('91.9.0','92.0.0','93.0.0'); delete from public.salons where id='${salon}';`;
+  const releaseTag = crypto.randomUUID().slice(0, 8), excludedVersion = `92.0.0-${releaseTag}`, storedVersion = `91.9.0-${releaseTag}`, wrongChannelVersion = `93.0.0-${releaseTag}`;
+  const cleanup = `delete from public.announcements where title in ('Heartbeat Global','Heartbeat Salon','Heartbeat Expired'); delete from public.app_releases where (platform,version,channel,sha256) in (('windows','${excludedVersion}','stable','excluded-sha'),('windows','${storedVersion}','stable','stored-sha'),('windows','${wrongChannelVersion}','beta','wrong-sig')); delete from public.salons where id='${salon}';`;
   await psql(cleanup);
   try {
     await psql(`insert into public.salons(id,code,name,display_name,supabase_url,supabase_anon_key,status) values('${salon}','heartbeat-test','Heartbeat Test','Heartbeat Salon','http://127.0.0.1:3001','test-public-anon','active'); insert into public.licenses(salon_id,plan_id,paid_until,features) select '${salon}',id,now()+interval '30 days','{"barcode":true}' from public.plans where code='basic'; insert into public.devices(id,salon_id,name,machine_fingerprint,platform) values('${device}','${salon}','Test PC','${"d".repeat(64)}','windows');`);
-    const grantKey = btoa(String.fromCharCode(...new Uint8Array(32).fill(7))), encrypted = await encryptSalonSecret(jwt, grantKey);
+    const grantKey = btoa(String.fromCharCode(...new Uint8Array(32).fill(7))), encrypted = await encryptSalonSecret(jwt, grantKey, salon);
     await psql(`insert into public.salon_secrets(salon_id,service_role_key_encrypted) values('${salon}','${encrypted}');`);
     const deps = { ...f.deps, db, clock };
     const at = (days: number) => new Date(instant.getTime() + days * 86400000).toISOString();
@@ -149,13 +161,13 @@ Deno.test("LIC-02 LIC-06 LIC-09 LIC-10 ADM-13 SEC-06 real PostgREST heartbeat he
     await psql(`update public.salons set status='active' where id='${salon}';`);
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("heartbeat-test")));
     const bucket = new DataView(digest.buffer).getUint32(0) % 100;
-    await psql(`insert into public.announcements(title,body,target_salon_id,starts_at,ends_at) values('Heartbeat Global','Global body',null,'${instant.toISOString()}',null),('Heartbeat Salon','Salon body','${salon}','${instant.toISOString()}',null),('Heartbeat Expired','No',null,'${instant.toISOString()}','${at(-1 / 24)}'); insert into public.app_releases(platform,version,channel,rollout_percent,sha256,signature,published_at) values('windows','92.0.0','stable',${bucket},'excluded-sha','excluded-sig','${at(2)}'),('windows','91.9.0','stable',${bucket + 1},'stored-sha','stored-sig','${at(1)}'),('windows','93.0.0','beta',100,'wrong-channel','wrong-sig','${at(3)}');`);
+    await psql(`insert into public.announcements(title,body,target_salon_id,starts_at,ends_at) values('Heartbeat Global','Global body',null,'${instant.toISOString()}',null),('Heartbeat Salon','Salon body','${salon}','${instant.toISOString()}',null),('Heartbeat Expired','No',null,'${instant.toISOString()}','${at(-1 / 24)}'); insert into public.app_releases(platform,version,channel,rollout_percent,sha256,signature,published_at) values('windows','${excludedVersion}','stable',${bucket},'excluded-sha','excluded-sig','${at(2)}'),('windows','${storedVersion}','stable',${bucket + 1},'stored-sha','stored-sig','${at(1)}'),('windows','${wrongChannelVersion}','beta',100,'wrong-channel','wrong-sig','${at(3)}');`);
     const granted = await supportGrant(new Request("http://localhost/support-grant", { method: "POST", body: JSON.stringify({ token: current, salon_jwt: await serviceJwt("11111111-0000-0000-0000-000000000001", "authenticated"), salon_id: salon, action: "create" }) }), {
       central: new PostgRestStaffLoginCentral("http://127.0.0.1:3000", jwt, fetch, ""), grants: new PostgRestSupportGrantStore("http://127.0.0.1:3000", jwt), secretsKey: grantKey,
       publicKeysByKid: f.deps.publicKeysByKid, clock, decrypt: decryptSalonSecret, admin: (connection, key) => new PostgRestStaffLoginAdmin(connection, key) });
     assert(granted.status === 200, `heartbeat support-grant create HTTP ${granted.status}`);
     const full = await (await heartbeat(liveRequest(current), deps)).json();
-    assert(full.announcements.some((a: { title: string }) => a.title === "Heartbeat Global") && full.announcements.some((a: { title: string }) => a.title === "Heartbeat Salon") && full.release.version === "91.9.0" && full.release.sha256 === "stored-sha" && full.release.signature === "stored-sig" && full.support_grant_active === true);
+    assert(full.announcements.some((a: { title: string }) => a.title === "Heartbeat Global") && full.announcements.some((a: { title: string }) => a.title === "Heartbeat Salon") && full.release.version === storedVersion && full.release.sha256 === "stored-sha" && full.release.signature === "stored-sig" && full.support_grant_active === true);
     assert((await psql(`select count(*) from public.error_logs where salon_id='${salon}';`)) === "0");
   } finally { await psql(cleanup); }
 });

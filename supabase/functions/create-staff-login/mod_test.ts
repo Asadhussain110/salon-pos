@@ -38,7 +38,7 @@ function target(role = "manager"): StaffTarget {
 async function fixture(callerRole = "owner", initialTarget = target()) {
   const pair = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]) as CryptoKeyPair;
   const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
-  const audits: unknown[] = [], created: string[] = [], deletions: string[] = [];
+  const audits: unknown[] = [], created: string[] = [], deletions: string[] = [], auditFallback: string[] = [];
   let current = { ...initialTarget }, authCalls = 0;
   const central: StaffLoginCentral = {
     connection: () => Promise.resolve({ url: "http://salon", restUrl: "http://salon/rest/v1", anonKey: "anon", encryptedServiceRoleKey: "encrypted" }),
@@ -54,9 +54,10 @@ async function fixture(callerRole = "owner", initialTarget = target()) {
   const deps = {
     central, admin: () => admin, decrypt: () => Promise.resolve("service-key"), secretsKey,
     publicKeysByKid: { "staff-test": publicKey }, clock: () => new Date("2026-11-25T12:00:00Z"), password: () => password,
+    auditFallback: (message: string) => { auditFallback.push(message); },
   };
   const token = await signLicenseToken(payload, pair.privateKey);
-  return { deps, admin, audits, created, deletions, token, sign: (value: LicensePayload) => signLicenseToken(value, pair.privateKey), authCalls: () => authCalls, current: () => current };
+  return { deps, admin, audits, created, deletions, auditFallback, token, sign: (value: LicensePayload) => signLicenseToken(value, pair.privateKey), authCalls: () => authCalls, current: () => current };
 }
 
 Deno.test("STF-01 SEC-05 CNIC TypeScript parity with Salon.Core Normalization.Cnic vectors", () => {
@@ -81,6 +82,27 @@ Deno.test("STF-06 SEC-01 SEC-06 SEC-07 owner creates manager once and repeat con
   assert(repeated.status === 409 && repeatedText === '{"error":"conflict"}' && f.authCalls() === 1);
   const serialized = JSON.stringify({ audits: f.audits, repeated: repeatedText });
   for (const forbidden of [password, f.token, "caller-jwt", "service-key", managerCnic, "new.manager@example.test"]) assert(!serialized.includes(forbidden));
+});
+
+Deno.test("STF-06 SEC-07 R4S-2 final audit outage cannot strand a linked account", async () => {
+  const f = await fixture(), audit = f.deps.central.audit;
+  f.deps.central.audit = (row) => row.outcome === "allowed" ? Promise.reject(new Error("test-only final audit outage")) : audit(row);
+  const response = await createStaffLogin(request({ token: f.token }), f.deps);
+  const text = await response.text();
+  assert(response.status === 200, `linked account returned ${response.status}: ${text}`);
+  const body = JSON.parse(text);
+  assert(body.auth_user_id === "new-auth-id" && body.temporary_password === password && f.current().authUserId === "new-auth-id");
+  assert(f.auditFallback.join() === "create_staff_login_audit_failure count=1");
+  assert(f.audits.length === 1 && !JSON.stringify(f.auditFallback).includes(password));
+});
+
+Deno.test("STF-06 SEC-02 R4S-8 duplicate Auth email is a conflict not an internal error", async () => {
+  const f = await fixture();
+  const duplicate = new PostgRestStaffLoginAdmin({ url: "http://salon", restUrl: "http://salon/rest/v1", anonKey: "anon", encryptedServiceRoleKey: "encrypted" }, "service-key", () => Promise.resolve(new Response(JSON.stringify({ error_code: "user_already_exists", msg: "User already registered" }), { status: 422, headers: { "content-type": "application/json" } })));
+  const realCreate = duplicate.createAuthUser.bind(duplicate);
+  f.deps.admin = () => ({ ...f.admin, createAuthUser: (email, clearPassword) => realCreate(email, clearPassword) });
+  const response = await createStaffLogin(request({ token: f.token }), f.deps);
+  assert(response.status === 409 && await response.text() === '{"error":"conflict"}' && f.current().authUserId === null);
 });
 
 Deno.test("STF-06 SEC-02 SEC-07 manager creates helpers only and forged cross salon or helper callers refuse", async () => {
@@ -123,9 +145,9 @@ Deno.test("STF-06 SEC-05 SEC-06 bounded input and injection strings fail before 
 Deno.test("STF-06 SEC-01 SEC-02 SEC-06 SEC-07 real harness owner manager helper conflict forged and cross salon", async () => {
   const jwt = await serviceJwt(), pair = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]) as CryptoKeyPair;
   const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
-  const encrypted = await encryptSalonSecret(jwt, secretsKey);
+  const encrypted = await encryptSalonSecret(jwt, secretsKey, salon);
   const central = new PostgRestStaffLoginCentral("http://127.0.0.1:3000", jwt, fetch, "");
-  const cleanupCentral = `delete from public.error_logs where message like 'create_staff_login outcome=%' or device_id='${device}'; delete from public.salons where id='${salon}';`;
+  const cleanupCentral = `delete from public.error_logs where salon_id='${salon}' or device_id='${device}'; delete from public.salons where id='${salon}';`;
   const cleanupSalon = `delete from public.staff where id in ('${targetManager}','${otherManager}','${targetHelper}'); delete from auth.users where email like 'staff-login-%@example.test'; delete from public.audit_log where record_id in ('${targetManager}','${otherManager}','${targetHelper}');`;
   await psql(cleanupCentral); await psql(cleanupSalon, "salon");
   try {

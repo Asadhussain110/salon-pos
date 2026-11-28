@@ -7,12 +7,12 @@ export interface SupportGrantStore {
   status(salonId: string, now: string): Promise<GrantStatus>;
   create(salonId: string, grantedAt: string, expiresAt: string): Promise<void>;
   revoke(salonId: string, now: string): Promise<boolean>;
-  log(salonId: string, action: "grant_create" | "grant_revoke" | "grant_status", actorStaffId: string): Promise<void>;
+  log(salonId: string, action: "grant_create_attempt" | "grant_revoke" | "grant_status", actorStaffId: string): Promise<void>;
 }
 export type SupportGrantDeps = {
   central: StaffLoginCentral; grants: SupportGrantStore; secretsKey: string;
   admin: (connection: SalonConnection, serviceRoleKey: string) => StaffLoginAdmin;
-  decrypt: (envelope: string, key: string) => Promise<string>;
+  decrypt: (envelope: string, key: string, salonId: string) => Promise<string>;
   publicKeysByKid: Readonly<Record<string, Uint8Array>>; clock: () => Date;
 };
 type Input = { token: string; salonJwt: string; salonId: string; action: "create" | "revoke" | "status" };
@@ -39,14 +39,14 @@ export async function supportGrant(request: Request, deps: SupportGrantDeps): Pr
     if (token.salon !== body.salonId) return errorResponse("forbidden", 403);
     const connection = await deps.central.connection(token.salon, token.device);
     if (!connection) return errorResponse("unauthorized", 401);
-    const key = await deps.decrypt(connection.encryptedServiceRoleKey, deps.secretsKey);
+    const key = await deps.decrypt(connection.encryptedServiceRoleKey, deps.secretsKey, token.salon);
     const caller = await deps.admin(connection, key).caller(body.salonJwt);
     if (!caller || !caller.isActive || !caller.authUserId) return errorResponse("unauthorized", 401);
     if (caller.role !== "owner") return errorResponse("forbidden", 403);
     const at = now.toISOString(), current = body.action === "status" ? null : await deps.grants.status(token.salon, at);
     if (body.action === "create" && current?.active) return errorResponse("conflict", 409);
     if (body.action === "revoke" && !current?.active) return errorResponse("conflict", 409);
-    await deps.grants.log(token.salon, `grant_${body.action}`, caller.id);
+    await deps.grants.log(token.salon, body.action === "create" ? "grant_create_attempt" : body.action === "revoke" ? "grant_revoke" : "grant_status", caller.id);
     if (body.action === "create") {
       const expiresAt = new Date(now.getTime() + 86400000).toISOString();
       try { await deps.grants.create(token.salon, at, expiresAt); }
@@ -94,7 +94,7 @@ export class PostgRestSupportGrantStore implements SupportGrantStore {
     if (!result.ok || !Array.isArray(rows)) throw new Error("Support-grant revoke failed");
     return rows.length > 0;
   }
-  async log(salonId: string, action: "grant_create" | "grant_revoke" | "grant_status", actorStaffId: string): Promise<void> {
+  async log(salonId: string, action: "grant_create_attempt" | "grant_revoke" | "grant_status", actorStaffId: string): Promise<void> {
     const result = await this.call("/support_access_log", { method: "POST", headers: { Prefer: "return=minimal" },
       body: JSON.stringify({ salon_id: salonId, action, detail: `count=1 actor_staff_id=${actorStaffId}` }) });
     if (!result.ok) throw new Error("Support-grant audit failed");

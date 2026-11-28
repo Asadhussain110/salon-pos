@@ -9,7 +9,7 @@ export const importRule = { source: "admin", id_field: "admin_template_id", mode
 export type VendorServiceRow = { admin_template_id: string; category: string; name: string; default_price: string; duration_minutes: number | null; sort_order: number };
 export type VendorPackageItem = { service_template_id: string; quantity: number };
 export type VendorPackageRow = { admin_template_id: string; name: string; description: string | null; price: string; items: VendorPackageItem[] };
-export type VendorMaster = { categories: string[]; services: VendorServiceRow[]; packages: VendorPackageRow[] };
+export type VendorMaster = { categories: string[]; services: VendorServiceRow[]; packages: VendorPackageRow[]; dropped_rows: { services: number; packages: number } };
 export interface TemplatesVendor {
   master(): Promise<VendorMaster>;
 }
@@ -17,7 +17,7 @@ export type TemplatesDeps = {
   central: Pick<StaffLoginCentral, "connection">;
   admin: (connection: SalonConnection, serviceRoleKey: string) => Pick<StaffLoginAdmin, "caller">;
   vendor: TemplatesVendor;
-  decrypt: (envelope: string, key: string) => Promise<string>;
+  decrypt: (envelope: string, key: string, salonId: string) => Promise<string>;
   secretsKey: string;
   publicKeysByKid: Readonly<Record<string, Uint8Array>>;
   clock: () => Date;
@@ -56,7 +56,9 @@ function packageRow(row: Record<string, unknown>): VendorPackageRow | null {
     (row.description !== null && (typeof row.description !== "string" || row.description.length > 500)) ||
     typeof row.price !== "number" || !Number.isFinite(row.price) || row.price < 0 || row.price > 1e10 ||
     !Array.isArray(row.items)) return null;
-  return { admin_template_id: row.id, name: row.name, description: row.description as string | null, price: String(row.price), items: row.items.map(itemRow).filter((item) => item !== null) };
+  const items = row.items.map(itemRow);
+  if (items.some((item) => item === null)) return null;
+  return { admin_template_id: row.id, name: row.name, description: row.description as string | null, price: String(row.price), items: items as VendorPackageItem[] };
 }
 export async function templates(request: Request, deps: TemplatesDeps): Promise<Response> {
   let body: Input;
@@ -69,7 +71,7 @@ export async function templates(request: Request, deps: TemplatesDeps): Promise<
     if (token.salon !== body.salonId) return errorResponse("forbidden", 403);
     const connection = await deps.central.connection(token.salon, token.device);
     if (!connection) return errorResponse("unauthorized", 401);
-    const serviceRoleKey = await deps.decrypt(connection.encryptedServiceRoleKey, deps.secretsKey);
+    const serviceRoleKey = await deps.decrypt(connection.encryptedServiceRoleKey, deps.secretsKey, token.salon);
     const caller = await deps.admin(connection, serviceRoleKey).caller(body.salonJwt);
     if (!caller || !caller.isActive || !caller.authUserId) return errorResponse("unauthorized", 401);
     if (!["owner", "manager"].includes(caller.role)) return errorResponse("forbidden", 403);
@@ -92,6 +94,8 @@ export class PostgRestTemplatesVendor implements TemplatesVendor {
       this.rows("/package_templates?is_active=eq.true&select=id,name,description,price,items&order=name.asc"),
     ]);
     const parsedServices = services.map(serviceRow).filter((row) => row !== null);
-    return { categories: [...new Set(parsedServices.map((row) => row.category))].sort(), services: parsedServices, packages: packages.map(packageRow).filter((row) => row !== null) };
+    const parsedPackages = packages.map(packageRow).filter((row) => row !== null);
+    return { categories: [...new Set(parsedServices.map((row) => row.category))].sort(), services: parsedServices, packages: parsedPackages,
+      dropped_rows: { services: services.length - parsedServices.length, packages: packages.length - parsedPackages.length } };
   }
 }

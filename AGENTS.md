@@ -54,7 +54,9 @@ Run the full loop `PLAN → GENERATE → VERIFY → CRITIQUE → REFINE → RECO
 - Test harness: two native Postgres 16 DBs + two PostgREST instances + mock JWTs (ADR-001).
   NOT real GoTrue — never claim production parity.
 - Run the UI (WPF) where possible; anything not run must be listed "not verified".
-- Deno functions: run `& .\tools\test_functions.ps1` from the repo root. The script preflights both
+- Deno functions: run `& .\tools\test_functions.ps1` from the repo root. Run **one test run at a time**;
+  close other agent sessions first and never run Deno/.NET suites concurrently (shared fixture databases).
+  The script preflights both
   PostgREST ports, resolves `SALON_HARNESS_PSQL` (or PostgreSQL 18/`Get-Command psql` exactly like
   the harness), and grants `--allow-net`, `--allow-env`, `--allow-read`, plus `--allow-run` only to
   that resolved binary. A bare `deno test` is not the supported test command.

@@ -19,11 +19,11 @@ async function setup() {
   const cnic = `52101${String(10000000 + n).slice(-7)}1`, email = `e2e-${n}@example.test`;
   const pair = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]) as CryptoKeyPair;
   const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)), kid = `e2e-${n}`;
-  const jwt = await serviceJwt(), ownerJwt = await serviceJwt(owner, "authenticated"), encrypted = await encryptSalonSecret(jwt, secretsKey);
+  const jwt = await serviceJwt(), ownerJwt = await serviceJwt(owner, "authenticated"), encrypted = await encryptSalonSecret(jwt, secretsKey, salonId);
   const failureMessage = `activation_failed ip_sha256=${await hashActivationIp(ip)}`;
   const sign = (payload: LicensePayload) => signLicenseToken(payload, pair.privateKey);
   const central = new PostgRestStaffLoginCentral(centralUrl, jwt, fetch, "");
-  const cleanupCentral = `delete from public.error_logs where message like 'create_staff_login outcome=%' or message='${failureMessage}'; delete from public.salons where id='${salonId}';`;
+  const cleanupCentral = `delete from public.error_logs where salon_id='${salonId}' or message='${failureMessage}'; delete from public.salons where id='${salonId}';`;
   const cleanupSalon = `delete from public.staff where id='${staffId}'; delete from public.audit_log where record_id='${staffId}'; delete from auth.users where email='${email}';`;
   await psql(cleanupCentral); await psql(cleanupSalon, "salon");
   await psql(`insert into public.salons(id,code,name,display_name,supabase_url,supabase_anon_key,status) values('${salonId}','e2e-${n}','E2E','E2E Salon','http://127.0.0.1:3001','test-public-anon','active'); insert into public.licenses(salon_id,plan_id,paid_until,features) select '${salonId}',id,now()+interval '30 days','{"barcode":true}' from public.plans where code='basic'; insert into public.activation_codes(salon_id,code_hash,expires_at) values('${salonId}',encode(extensions.digest('${code}','sha256'),'hex'),now()+interval '72 hours'); insert into public.salon_secrets(salon_id,service_role_key_encrypted) values('${salonId}','${encrypted}');`);
@@ -136,7 +136,7 @@ Deno.test("ADM-13 SEC-07 E8 no grant grant logged expiry and revoke control real
     const db = new PostgRestHeartbeatDb(centralUrl, f.jwt);
     assert(await db.supportGranted(f.salonId) === false && (await f.beat()).body.support_grant_active === false);
     assert((await f.grant("create")).status === 200 && await db.supportGranted(f.salonId));
-    assert((await psql(`select count(*) from public.support_access_log where salon_id='${f.salonId}' and action='grant_create';`)) === "1");
+    assert((await psql(`select count(*) from public.support_access_log where salon_id='${f.salonId}' and action='grant_create_attempt';`)) === "1");
     await psql(`update public.support_grants set expires_at=now()-interval '1 second' where salon_id='${f.salonId}';`);
     assert(await db.supportGranted(f.salonId) === false);
     assert((await f.grant("create")).status === 200 && (await f.grant("revoke")).status === 200);
@@ -182,7 +182,7 @@ Deno.test("ADM-13 A45-8 ten parallel creates produce exactly one active support 
     const denied = await f.read(await fetch(`${centralUrl}/rpc/create_support_grant_singleton`, { method: "POST", headers: { authorization: `Bearer ${callerJwt}`, apikey: callerJwt, "content-type": "application/json" },
       body: JSON.stringify({ p_salon: f.salonId, p_granted_at: at.toISOString(), p_expires_at: new Date(at.getTime() + 86400000).toISOString() }) }));
     assert([401, 403].includes(denied.status), `authenticated RPC HTTP ${denied.status}: ${denied.text}`);
-    const auditCount = Number(await psql(`select count(*) from public.support_access_log where salon_id='${f.salonId}' and action='grant_create';`));
+    const auditCount = Number(await psql(`select count(*) from public.support_access_log where salon_id='${f.salonId}' and action='grant_create_attempt';`));
     assert(auditCount >= 1 && auditCount <= 10, `unexpected grant audit count ${auditCount}`);
     assert((await psql(`select count(*) from public.support_grants where salon_id='${f.salonId}' and revoked_at is null and expires_at>now();`)) === "1");
   });

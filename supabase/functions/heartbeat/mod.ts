@@ -126,7 +126,7 @@ export class PostgRestHeartbeatDb implements HeartbeatDatabase {
   }
   async announcements(salonId: string, serverTime: string): Promise<Record<string, unknown>[]> {
     const at = encodeURIComponent(serverTime), salon = encodeURIComponent(salonId);
-    return await this.rows(`/announcements?is_active=eq.true&or=(target_salon_id.is.null,target_salon_id.eq.${salon})&starts_at=lte.${at}&or=(ends_at.is.null,ends_at.gt.${at})&select=id,title,body,target_salon_id,starts_at,ends_at&order=starts_at.desc`);
+    return await this.rows(`/announcements?is_active=eq.true&or=(target_salon_id.is.null,target_salon_id.eq.${salon})&starts_at=lte.${at}&or=(ends_at.is.null,ends_at.gt.${at})&select=id,title,body,target_salon_id,starts_at,ends_at&order=starts_at.desc&limit=50`);
   }
   async releases(platform: string, channel: string): Promise<Record<string, unknown>[]> {
     return await this.rows(`/app_releases?is_active=eq.true&platform=eq.${encodeURIComponent(platform)}&channel=eq.${encodeURIComponent(channel)}&select=platform,version,channel,min_required,release_notes,download_url,sha256,signature,rollout_percent,published_at&order=published_at.desc`);

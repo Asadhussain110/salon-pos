@@ -2235,3 +2235,39 @@ RED was 34 passed/5 failed (R4S-3/R4S-4/R4S-10/R4S-12 plus the shared canonical-
 | C4.8b-7 | LOW | Early count duplicates the reservation read and adds latency. | ACCEPTED: it avoids unnecessary code work after ten failures; atomic reservation remains the correctness authority. No security decision depends on the early read alone. |
 
 Code+test diff for this commit: **119 added / 24 removed lines** (SQL/docs/evidence excluded), inside the ~400 cap. No test assertion was lowered.
+
+## Remediation 4.8c — STEP 1 PLAN (remaining findings; about 400 code+test lines)
+1. R4S-2: inject final-audit failure after successful Auth+link; require the original 200 credential payload and a fixed counts-only fallback, with ADR-007 recovery semantics.
+2. R4S-8: map only recognized GoTrue duplicate-email responses to `AuthEmailConflict`/409; other Auth failures stay fixed 500 and never create a second credential.
+3. R4S-11: drop the entire malformed package when any item is invalid and return service/package dropped-row counts, including over-long service rows.
+4. R4S-13: version AES-GCM envelopes as v2 with AAD bound to the validated salon UUID; pass salon id through all three decrypt call sites and test copied-ciphertext refusal.
+5. R4S-14: bound announcements to newest 50 with existing filters/order; assert the real adapter query.
+6. R4S-9: rename pre-mutation grant audit action to `grant_create_attempt`, update honest assertions/ADR, and retain conflict behavior.
+7. R4R-1: scope cleanup to fixture salon/device and full release keys; R4R-3: GUID temp SQL copy deleted in `finally`; extend BOM fail-fast to `sql/migrations`.
+8. R4S-7 stays owned by slices 5/12 (new reset/reissue credential flow outside create-only STF-06); R4R-2 stays slice 14 optional harness bloat; R4-V1..V3 stay slice-4 DeepSeek re-check because no details/reproduction exist in the repo.
+9. Run RED probes, implement without lowering assertions, then full Deno/gates/self-critique and record actual code+test lines.
+10. Finish only after R4S-1/R4S-5/R4S-6 mutation checks, Deno x3, full .NET, scans/hashes/trace, graphify, docs/count corrections and final commit; no reviewer/tag/slice 5.
+
+## Remediation 4.8c — STEP 3 VERIFY + STEP 4/5 CRITIQUE/REFINE
+RED was 37 passed/5 failed for R4S-2/R4S-8/R4S-11/R4S-13/R4S-14. Final restored Deno suite is **42/42 three times (17/17/19 s)**; full .NET **281/281 (1 m 24 s)**. Migration BOM probe exits 1 before DB work; normal setup is green. Secret scan clean 479 files/15 rules; SQL/master hashes OK; trace 51 AUTO/80 later-slice UNCOVERED (expected exit 1); graphify 2428 nodes/6196 edges/137 communities. Full raw evidence is in TEST_EVIDENCE.md.
+
+| ID | Severity | Disposition / closing proof |
+|----|----------|-----------------------------|
+| R4S-2 | MEDIUM | FIXED: final `allowed` audit outage returns the original 200 credential after link and writes only `create_staff_login_audit_failure count=1` to operational fallback; ADR-007 updated. Failure-injection test green. |
+| R4S-8 | MEDIUM | FIXED: recognized `user_already_exists`/duplicate-email Auth responses map to 409; unrelated Auth failures remain 500. Real adapter-shaped 422 probe green; real GoTrue remains unverified. |
+| R4S-11 | MEDIUM | FIXED: any malformed item drops the whole package; malformed services/packages counted in `dropped_rows`. Real string-quantity and 101-character-name fixtures green; ADR-008 updated. |
+| R4S-13 | LOW | FIXED: v2 AES-GCM AAD binds the salon UUID through every decrypt path; copied ciphertext/wrong key/tamper refuse. ADR-011 requires human v1 re-encryption before deployment. |
+| R4S-14 | LOW | FIXED: heartbeat announcements query has `order=starts_at.desc&limit=50`; adapter assertion green. |
+| R4S-9 | LOW | FIXED: pre-mutation action is now `grant_create_attempt`; unit/real/concurrent audit assertions and ADR-009 updated. |
+| R4S-12 | LOW | FIXED in 4.8b: control/HTML-metacharacter names rejected before DB; portal output encoding remains slice 12. |
+| R4R-1 | LOW | FIXED: error-log cleanup is fixture-salon/device scoped; releases use per-run versions and full platform/version/channel/sha deletes. Mutation-run collision proved an unowned same-version row survives and no longer blocks new fixtures. |
+| R4R-3 | LOW | FIXED: BOM fail-fast now covers `sql/migrations`; strip path uses GUID and `finally` deletion. Real migration BOM probe exited 1; normal setup exited 0. |
+| C4.8c-1 | MEDIUM | FIXED: the R4S-1 mutation also revealed fixed release versions could collide with preserved unowned rows. Per-run versions fixed the fixture without broadening cleanup. Final 3/3 suites green. |
+| C4.8c-2 | LOW | ACCEPTED deployment duty: v1 salon-secret envelopes cannot be salon-bound retroactively by code. ADR-011 rejects them and assigns human re-encryption before any real rollout; local fixtures all use v2. |
+| R4S-7 | LOW | **OPEN — owners slices 5/12.** Lost successful 200 still cannot recover the one-time password; retry remains 409. A safe manager/owner reset/reissue flow is a new credential operation outside create-only STF-06 and this cap. ADR-007 states the exact runbook requirement. |
+| R4R-2 | LOW | **OPEN — owner slice 14.** `admin_audit_log` remains append-only and grows during tests. This is harness bloat, not correctness/security/data loss; production audit rows must not be silently deleted. Optional fixture-audit cleanup can be designed in hardening. |
+| R4-V1..R4-V3 | UNTRIAGED | **OPEN — owner slice-4 DeepSeek re-check.** Their details/reproductions were never committed; the repo says only “0 CRITICAL/HIGH” in that old scoped review. No honest code fix or severity count is possible until the reviewer supplies the source findings. R4-V4..V6 remain prior accepted known items. |
+
+Required mutations all failed their matching probes and were restored: R4S-1 consumed-code assertion; R4S-5 ten 200s; R4S-6 revoked fingerprint activated. Code+test diff for 4.8c: **115 added / 52 removed lines** (SQL/docs/evidence excluded). Across 4.8a/b/c: **367 added / 99 removed**, each commit individually below the ~400 cap. No assertion was lowered; no 01..04/master/framework/tag file changed.
+
+Local defect position after remediation: **0 CRITICAL / 0 HIGH / 4 MEDIUM / 18 LOW**, plus untriaged R4-V1..V3 whose old details are absent. This is not an independent exit approval. NEXT is exactly: **independent re-check of R4S-1..R4S-6 by DeepSeek, then tag slice-4-done once**.

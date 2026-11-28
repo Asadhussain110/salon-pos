@@ -70,8 +70,8 @@ RLS policies execute in Postgres and see `auth.uid()` from the JWT.
 
 ### Gates Affected
 - SEC-02 (RLS matrix): **VERIFIED** - real RLS in Postgres
-- STF-06 (create-staff-login): **NOT VERIFIED** - requires real GoTrue admin API
-- LIC-01 (activation): **PARTIAL** - activate EF not runnable; test token signing locally
+- STF-06 (create-staff-login): **PARTIAL** - Deno handler + SQL auth shim/link paths tested; real GoTrue admin API not verified
+- LIC-01 (activation): **PARTIAL** - Deno handler + real central PostgREST tested; deployed Edge runtime not verified
 - ADM-03 (onboarding): **PARTIAL** - requires real GoTrue user creation
 
 ## Implementation Notes
@@ -87,6 +87,9 @@ RLS policies execute in Postgres and see `auth.uid()` from the JWT.
 6. Insert seed fixtures via SQL script (already done by setup_harness.ps1)
 7. Start PostgREST instances (already done by setup_harness.ps1)
 8. Verify: run `tools/harness/test_rls.ps1` (14 checks through the real PostgREST)
+9. Run **one test run at a time**: close other agent sessions and never run Deno/.NET suites concurrently,
+   because the two databases and fixture rows are shared. Setup harness BOM fail-fast covers both
+   `tools/harness/*.sql` and `sql/migrations/*.sql`; any BOM-strip copy uses a GUID name and is deleted in `finally`.
 
 ## Alternatives Considered
 | Alternative | Rejected Because |

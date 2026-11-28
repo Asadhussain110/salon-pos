@@ -9,7 +9,7 @@
 | 1 | Salon.Core (money, discounts, bill math, normalization, till math, attendance math, license state machine, denominations) | done (tag slice-1-done) | 2 | 2026-11-18 |
 | 2 | Salon.Data (EF Core SQLite/SQLCipher, entities, outbox, device identity, bill counter, local mirrors) | done (tag slice-2-done at d6bdf6a, moved once 2026-11-22) | 8 | 2026-11-22 |
 | 3 | Salon.Sync (push, pull, cursors, failure classes, dead-letter, id remap, drift, status) | done (tag slice-3-done at 1d6ef29, created once 2026-11-25) | 11 | 2026-11-25 |
-| 4 | Edge Functions (activate, heartbeat, templates, create-staff-login, support-grant + token signing + migration 000/central migration 001) | in_progress | 10 | 2026-11-28 |
+| 4 | Edge Functions + central migrations 000/001/002/003 | in_progress (independent re-check required; no slice-4 tag) | 13 | 2026-11-28 |
 | 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | todo | 0 | - |
 | 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | todo | 0 | - |
 | 7 | Desktop till (open/close/approve, top-up, withdrawal, multi-PC late records) | todo | 0 | - |
@@ -22,59 +22,52 @@
 | 14 | Hardening (E1-E8, perf, a11y, installer, docs) | todo | 0 | - |
 
 ## Iteration Counter
-- Total iterations used: 31
+- Total iterations used: 34
 - Budget: 100
-- Slice 3-14 estimate: 48 iterations including the 3.2b dead-letter split and 3.6b fault-injection split (60 total including completed work), leaving 40 for remediation/final gate; breakdown in CRITIC_LOG slice-3 plan. (Slice 3 actual: 11. Slice 4 so far: 4.1, 4.2, 4.3, 4.4, 4.4b, 4.5, 4.6, 4.7 harness hardening, stabilisation 2, independent review = 10.)
+- Slice 4 actual: 13 (4.1, 4.2, 4.3, 4.4, 4.4b, 4.5, 4.6, 4.7 harness hardening, stabilisation 2, independent review, remediation 4.8a/b/c). Slice 5 has not started.
 
-## Requirement Coverage (trace.py output, 2026-11-28, slice-4 independent review)
+## Requirement Coverage (trace.py output, 2026-11-28, remediation 4.8)
 - Total REQ IDs: 131
-- Covered by automated test names/tags: 50 (new scoped coverage: ADM-05 real payment trigger/restoration; ADM-06 central block/unblock heartbeat/token claims)
+- Covered by automated test names/tags: 51
 - Covered by manual test: 0
-- Uncovered: 81 (later slices/iterations)
-- `trace.py` exits 1; EXPECTED before final project gate. Full output in TEST_EVIDENCE.md.
+- Uncovered: 80 (later slices/iterations)
+- `trace.py` exits 1; EXPECTED before the final project gate. Full output in TEST_EVIDENCE.md.
 
 ## Defect Counts by Severity (2026-11-28, see CRITIC_LOG.md)
-| Severity | Open | Closed |
-|----------|------|--------|
-| CRITICAL/BLOCKER | 0 | 2 (F1/F2) + R33-1/R33-2 + X3-1 + other historical |
-| HIGH/MAJOR | 0 | Iter1 all + F20 + C1-C4 + F21-F23 + F37/F38 + R32-1..R32-4 + R32-6 + R32b-1 + R33-3/R33-4 + R3R-1/R3R-2 + RC-1 (3.3s explicit order + real three-pull regression green) + FI-7 server-observed mid-send + X3-2/X3-3 + A44-1/A44-2 + A45-1 revoke guard |
-| MEDIUM | 4 (F29 slice 14; R3RR-5 bounded-backlog residual slice 14; X3-4 conditional post-remap field-convergence residual slice 14; X3-7 drift/status production wiring slice 5) | C6-C8 + F31 + F32 purchase-unit_cost payload + F42 local schema upgrades + F39/F40/F41 + R8-1 wrong-key typed error + outbox F25/F26 + F43 tag move executed + R32-5 + R32b-2 + R33-6 + R3R-3..R3R-7 + R3R-9 + R3RR-1..R3RR-4 + R3RR-6/R3RR-7 + R3R-8 + SC-1 + independent 3.6a pagination/targeted-pull/audit/mirror findings + FI-1 real external kills + FI-6 audit cleanup + FI-8..FI-11 + X3-5 pull insert-or-ignore + X3-6 documented/tested restart contract + A44-3..A44-5 + A45-2..A45-6 + A45-8 local singleton RPC |
-| LOW/MINOR | 19 (F10, F11 slice 13, F27, F28 slice 6, F30, F36 slice 5, R7-3 legacy-sim fidelity note, R3R-10..R3R-14, R3R-18, RC-2 cursor re-fetch cost, trigger now reduced since updates push, owner slice 14; X3-9 transient-response taxonomy slice 14; X3-10 SQLite busy classification slice 14; R4R-1 unowned-row cleanup scope, R4R-2 append-only admin_audit_log growth, R4R-3 fixed BOM temp filename - all harness hygiene) | 6 historical + C9 + F33/F34 + F44/F45/F46 + R32b-3 + FI-2..FI-4 + independent seed-reproducibility finding + X3-8 stale page-rollback comment + X3-11 line-count audit + A44-6/A44-7 + A45-7 |
+| Severity | Open | Closed in remediation 4.8 |
+|----------|------|---------------------------|
+| CRITICAL/BLOCKER | 0 | none |
+| HIGH/MAJOR | 0 | R4S-1 activation stranding |
+| MEDIUM | 4 (F29 slice 14; R3RR-5 slice 14; X3-4 slice 14; X3-7 slice 5) | R4S-2/R4S-3/R4S-4/R4S-5/R4S-6/R4S-8/R4S-10/R4S-11 |
+| LOW/MINOR | 18 (F10; F11; F27; F28; F30; F36; R7-3; R3R-10..R3R-14; R3R-18; RC-2; X3-9; X3-10; R4R-2 slice 14; R4S-7 slices 5/12) | R4S-9/R4S-12/R4S-13/R4S-14 + R4R-1/R4R-3 |
+| UNTRIAGED | R4-V1..R4-V3 (old details/reproductions absent; owner slice-4 DeepSeek re-check) | none |
 
-## Last Verification Summary (2026-11-28, slice-4 independent review — 3e78a33 + 32d35dc)
-- Scope: owner-directed review of ONLY the clock injection and cleanup changes in `3e78a33` and `32d35dc`. All other agent sessions were closed first; the suite was run strictly sequentially.
-- Verdict: **0 CRITICAL / 0 HIGH** in both commits. Clock injection is correct and deterministic (one captured instant drives request, handler, token, grant and verify clocks; the handler path has no real-clock read). Cleanup is correct for its intent. Three LOW findings logged: R4R-1 (cleanup deletes some unowned `error_logs`/`app_releases` rows), R4R-2 (`admin_audit_log` grows +83 rows per suite run, so central is not row-identical), R4R-3 (BOM-strip temp copy uses a fixed basename and is never deleted). R4-V1..R4-V6 known from the prior hardening review (0 CRITICAL/HIGH) and not repeated.
-- Probes: +1s drift injection made the exact line-138 assertion fail (`"4:-2"` vs `"4:-3"`), proving the oracle; unowned sentinels proved the cleanup ownership scope; BOM fail-fast exited 1 before DB work; psql 18 under WIN1252 reproduced the BOM failure (exit 3) and the strip fixed it (exit 0).
-- VERIFY: setup_harness **exit 0 twice** (7 s / 6 s); Deno suite **33/33 x3 before** probes (Deno 13/12/12 s) and **33/33 x3 after** (17/15/15 s) — **0 failures in 6/6**, no flakiness; central fixture tables all 0 after the suite (plans=3, schema_migrations=2 baseline) with `admin_audit_log` growing as recorded; salon DB clean (6 seed users/staff); trace 50 AUTO / 81 uncovered (exit 1 expected), secret scan clean 475 files/15 rules, SQL/master hashes OK.
-- Exit-gate position: these two commits are **approved** for the master-prompt 4.1 exit gate on clock-injection/cleanup grounds. NOT verified here: .NET suite (unaffected; last recorded 281/281), real Supabase/GoTrue/deployment, desktop/portal UI. No tag created or moved; `opencode.json` remains uncommitted.
-
-## Verification Summary (2026-11-28, slice-4 stabilisation 2 — deterministic heartbeat harness test)
-- Baseline on 528cb90: documented suite passed 33/33 ×5; heartbeat alone failed 1/10 with `Invalid license chronology`. Under four parallel psql CPU workers the exact line-135 assertion failed 3/5 (real test 29/8/8 s), proving the reported flake rather than guessing.
-- Cause: line 135 expected real `devices` health `"4:-2"`; `Date.now()+2s` request time raced the later handler clock, so >500 ms changed rounded drift to -3. Separate `Date.now()` calls also broke exact 14-day token chronology in heartbeat and support-grant. The assertion now prints expected and actual; one captured instant drives request/handler/token/grant/verify clocks, and fixture-specific announcement/release rows have owned names and fixed timestamps.
-- Performance evidence: every `psql()` repeated a PostgREST health request and spawned psql. Instrumented loaded create-staff-login took 29 s (health up to 5078 ms, spawn up to 5410 ms). Successful health checks are now memoised per database and failures evicted; comparable loaded real test was 12 s. No timeout or assertion changed.
-- VERIFY: post-fix loaded heartbeat **5/5 runs green** (real test 2/3/4/9/4 s), focused heartbeat+support **9/9**, documented task **33/33 ×5** (Deno 20/18/17/16/20 s), full .NET **281/281** (2 m 20 s), secret scan clean **475 files/15 rules**, SQL/master hashes OK, trace **50 AUTO / 81 uncovered** (expected exit 1). 46 changed code/test lines (cap ~100); full raw output in TEST_EVIDENCE.md.
-- STEP 4 was self-critique (six evidence-backed findings closed) because the owner requires commit BEFORE any reviewer. The 4.7 diff (32d35dc) was UNREVIEWED at that point (closed by the 2026-11-28 independent review above); this stabilisation diff and 4.7 were both handed to that review. No slice-exit/tag claim.
-- OPEN defects at that point: **0 CRITICAL / 0 HIGH / 4 MEDIUM / 16 LOW** (now 19 LOW after R4R-1..R4R-3; F29/R3RR-5/X3-4 → slice 14; X3-7 → slice 5). NOT verified: real Supabase/GoTrue/deployment and desktop/portal UI. No 01..04, master prompt, `global.json`, `Directory.Build.props` or tag changed; `opencode.json` remains uncommitted.
-
+## Last Verification Summary (2026-11-28, remediation 4.8a/b/c)
+- R4S-1: configuration and signing precede redemption; 15-minute same-code/same-fingerprint recovery returns the same device with a fresh token; different fingerprints and expired retry windows refuse generically (ADR-010, central migration 002).
+- R4S-5/R4S-6: per-salon advisory lock makes device count+insert atomic; revoked fingerprints never clear portal revocation. Reviewer probes were RED before fixes and GREEN afterward.
+- SEC-09: migration 003 atomically reserves failures; 20 parallel failures produce ten 400/ten 429/ten rows. IPv4, mapped IPv6 and equivalent IPv6 share canonical buckets; rightmost proxy-appended XFF is used; infrastructure failures are 500 with count-only fallback logs.
+- R4S-2/R4S-8/R4S-9/R4S-11/R4S-12/R4S-13/R4S-14 fixed as logged. R4S-7 remains owned by slices 5/12; R4R-2 by slice 14; R4-V1..V3 require the missing source findings.
+- Required mutation checks: each reverted R4S-1/R4S-5/R4S-6 fix made its matching probe FAIL; sources were restored in `finally`.
+- Restored Deno: **42/42 three times** (17/17/19 s), zero failures. Full .NET: **281/281** (1 m 24 s), zero skips. Baseline was Deno 33/33 and .NET 281/281.
+- Harness BOM probe in `sql/migrations` exited 1 before DB work; normal setup exited 0 with both PostgREST ports 200. Secret scan clean **479 files/15 rules**; SQL/master hashes OK; salon build includes only migration 000.
+- Graphify rebuilt: **2428 nodes, 6196 edges, 137 communities**. One pre-existing mobile Linux header parser warning; no slice-4 source parse failure.
+- Code+tests: 4.8a 133/23, 4.8b 119/24, 4.8c 115/52 added/removed lines; **367/99 total**, each below the ~400-line iteration cap (SQL/docs/evidence excluded).
+- Central migrations 002/003 are additive/idempotent/forward-only, applied twice only locally and listed HUMAN REVIEW REQUIRED in SQL_CHANGE_REQUESTS.md. No `/sql/01..04`, master prompt, `global.json`, `Directory.Build.props` or tag changed; `opencode.json` remains uncommitted.
+- NOT VERIFIED: real Supabase/GoTrue/Edge deployment, real ingress XFF behavior, production v1-secret re-encryption, desktop/portal UI. Slice 4 is not tagged pending independent re-check.
 
 ## Graphify (dev navigation tool - NEVER evidence)
 Rebuild after code changes (no LLM needed):
 ```
 & "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
 ```
-Last rebuild: 2398 nodes, 6151 edges, 141 communities (2026-11-28, slice-4 independent review; no code topology change). There is no `build`
-subcommand - `update <path>` for code, `/graphify --update` (assistant) for docs.
-(graphify-out/ is gitignored; excluded from scan + hash gate; `python -m graphify --help` for all commands)
+Last rebuild: 2428 nodes, 6196 edges, 137 communities (2026-11-28, remediation 4.8). `graphify-out/` is gitignored.
 
 ## NEXT ACTION
-slice 4 exit gate (master prompt 4.1); optional LOW harness hygiene R4R-1/R4R-2 may be fixed before or after the gate
-
+independent re-check of R4S-1..R4S-6 by DeepSeek, then tag slice-4-done once
 
 ## How to Resume (fresh session)
-1. Read /docs/PROGRESS.md (this file) - slice table + NEXT ACTION.
-2. Read /docs/CRITIC_LOG.md (slice 4 iterations 4.1-4.7, stabilisation 2, and the independent review of 3e78a33 + 32d35dc). The review found 0 CRITICAL / 0 HIGH in the clock-injection and cleanup changes and approved both commits for the 4.1 exit gate; it logged R4R-1..R4R-3 (LOW, harness hygiene) and treated R4-V1..R4-V6 as known from the prior hardening review. Evidence: Deno 33/33 x3 before and x3 after probes (0 failures in 6/6), setup_harness twice green, central fixture tables clean (append-only admin_audit_log grows +83/run). NEXT is exactly `slice 4 exit gate (master prompt 4.1)`. Open MEDIUMs: F29 + R3RR-5 + X3-4 residual owner slice 14, X3-7 owner slice 5. Deno command: `& .\tools\test_functions.ps1`; `opencode.json` stays uncommitted; do not create or move any tag.)
-3. Read /docs/TEST_EVIDENCE.md for what is proven vs not verified.
-4. Read only the master-prompt sections the current step needs (AGENTS.md SESSION START list).
-5. Query graphify (see commands above) before grepping big files; use docs/CONTRACT.md for schema facts.
-6. State one line: "Slice N, iteration M, STEP X of the loop."
-7. Harness is NOT a service: salon cluster (5433) dies on reboot - run tools\harness\setup_harness.ps1.
+1. Read this file, CRITIC_LOG.md remediation 4.8 and TEST_EVIDENCE.md final section. Run no test concurrently with another session.
+2. The exact NEXT ACTION is above: independent DeepSeek re-check of R4S-1..R4S-6, not slice 5. Create `slice-4-done` only once that re-check and master-prompt 4.1 approve it; never move an existing tag.
+3. Reviewer must also obtain/record the missing R4-V1..R4-V3 source details before those untriaged IDs can be dispositioned honestly.
+4. Deno command: `& .\tools\test_functions.ps1` (currently 42); full desktop: `dotnet test .\desktop\Salon.slnx --no-restore` (currently 281). Harness bootstrap: `& .\tools\harness\setup_harness.ps1`.
+5. `opencode.json` stays uncommitted. Central migrations 002/003 require human review before any real deployment. R4S-7 reset/reissue belongs to slices 5/12; R4R-2 optional audit-harness cleanup belongs to slice 14.

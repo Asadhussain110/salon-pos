@@ -17,6 +17,7 @@ const ownerStaff = "22222222-0000-0000-0000-000000000001";
 const serviceOne = "cccccccc-0000-0000-0000-0000000000a1";
 const serviceTwo = "cccccccc-0000-0000-0000-0000000000a2";
 const packageOne = "cccccccc-0000-0000-0000-0000000000b1";
+const longService = "cccccccc-0000-0000-0000-0000000000a4", brokenPackage = "cccccccc-0000-0000-0000-0000000000b3";
 const secretsKey = btoa(String.fromCharCode(...new Uint8Array(32).fill(9)));
 const payload: LicensePayload = {
   salon, device, plan: "pro", features: {}, display_name: "Test", paid_until: "2027-01-01T00:00:00Z",
@@ -24,6 +25,7 @@ const payload: LicensePayload = {
   issued_at: "2026-11-25T00:00:00Z", valid_until: "2026-12-09T00:00:00Z", kid: "templates-test",
 };
 const master: VendorMaster = {
+  dropped_rows: { services: 0, packages: 0 },
   categories: ["Hair", "Skin"],
   services: [
     { admin_template_id: serviceOne, category: "Hair", name: "Vendor Haircut", default_price: "700.00", duration_minutes: 30, sort_order: 1 },
@@ -109,14 +111,14 @@ Deno.test("ADM-11 SEC-01 bounded input rejects wrong method malformed values and
 Deno.test("ADM-11 D15 SEC-02 real harness returns only active vendor rows and no salon business data", async () => {
   const jwt = await serviceJwt(), pair = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]) as CryptoKeyPair;
   const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
-  const encrypted = await encryptSalonSecret(jwt, secretsKey);
+  const encrypted = await encryptSalonSecret(jwt, secretsKey, salon);
   const inactiveService = "cccccccc-0000-0000-0000-0000000000a3", inactivePackage = "cccccccc-0000-0000-0000-0000000000b2";
-  const cleanup = `delete from public.service_templates where id in ('${serviceOne}','${serviceTwo}','${inactiveService}'); delete from public.package_templates where id in ('${packageOne}','${inactivePackage}'); delete from public.error_logs where device_id='${device}'; delete from public.salons where id='${salon}';`;
+  const cleanup = `delete from public.service_templates where id in ('${serviceOne}','${serviceTwo}','${inactiveService}','${longService}'); delete from public.package_templates where id in ('${packageOne}','${inactivePackage}','${brokenPackage}'); delete from public.error_logs where device_id='${device}'; delete from public.salons where id='${salon}';`;
   await psql(cleanup);
   try {
     await psql(`insert into public.salons(id,code,name,display_name,supabase_url,supabase_anon_key,status) values('${salon}','templates-test','Test','Test','http://127.0.0.1:3001','test-public-anon','active'); insert into public.devices(id,salon_id,name,machine_fingerprint) values('${device}','${salon}','Test PC','${"f".repeat(64)}'); insert into public.salon_secrets(salon_id,service_role_key_encrypted) values('${salon}','${encrypted}');`);
-    await psql(`insert into public.service_templates(id,category,name,default_price,duration_minutes,sort_order,is_active) values('${serviceOne}','Hair','Vendor Haircut',700.00,30,1,true),('${serviceTwo}','Skin','Vendor Facial',2000.00,null,0,true),('${inactiveService}','Hair','Vendor Retired',100.00,10,2,false);`);
-    await psql(`insert into public.package_templates(id,name,description,price,items,is_active) values('${packageOne}','Vendor Bridal','Basic',9000.00,'[{"service_template_id":"${serviceOne}","quantity":2}]'::jsonb,true),('${inactivePackage}','Vendor Retired Pkg',null,500.00,'[]'::jsonb,false);`);
+    await psql(`insert into public.service_templates(id,category,name,default_price,duration_minutes,sort_order,is_active) values('${serviceOne}','Hair','Vendor Haircut',700.00,30,1,true),('${serviceTwo}','Skin','Vendor Facial',2000.00,null,0,true),('${inactiveService}','Hair','Vendor Retired',100.00,10,2,false),('${longService}','Hair',repeat('x',101),100.00,10,2,true);`);
+    await psql(`insert into public.package_templates(id,name,description,price,items,is_active) values('${packageOne}','Vendor Bridal','Basic',9000.00,'[{"service_template_id":"${serviceOne}","quantity":2}]'::jsonb,true),('${inactivePackage}','Vendor Retired Pkg',null,500.00,'[]'::jsonb,false),('${brokenPackage}','Broken Package',null,100.00,'[{"service_template_id":"${serviceOne}","quantity":"2"}]'::jsonb,true);`);
     const deps = {
       central: new PostgRestStaffLoginCentral("http://127.0.0.1:3000", jwt, fetch, ""),
       admin: (connection: SalonConnection, key: string) => new PostgRestStaffLoginAdmin(connection, key),
@@ -134,6 +136,7 @@ Deno.test("ADM-11 D15 SEC-02 real harness returns only active vendor rows and no
       assert(JSON.stringify(body.categories) === JSON.stringify(["Hair", "Skin"]));
       assert(body.services.length === 2 && body.services.every((row: { admin_template_id: string }) => row.admin_template_id !== inactiveService));
       assert(body.packages.length === 1 && body.packages[0].admin_template_id === packageOne && body.packages[0].items.length === 1);
+      assert(body.dropped_rows?.services === 1 && body.dropped_rows?.packages === 1, "R4S-11 malformed rows were not counted/dropped");
       assert(body.services.find((row: { admin_template_id: string }) => row.admin_template_id === serviceOne).default_price === "700");
       const text = JSON.stringify(body);
       for (const forbidden of ["Imran Qureshi", "Nadia Butt", "Salman Mir", "Ayesha Khan", "03211234567", "Hair Color", inactiveService, inactivePackage]) assert(!text.includes(forbidden));
