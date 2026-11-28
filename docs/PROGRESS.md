@@ -9,7 +9,7 @@
 | 1 | Salon.Core (money, discounts, bill math, normalization, till math, attendance math, license state machine, denominations) | done (tag slice-1-done) | 2 | 2026-11-18 |
 | 2 | Salon.Data (EF Core SQLite/SQLCipher, entities, outbox, device identity, bill counter, local mirrors) | done (tag slice-2-done at d6bdf6a, moved once 2026-11-22) | 8 | 2026-11-22 |
 | 3 | Salon.Sync (push, pull, cursors, failure classes, dead-letter, id remap, drift, status) | done (tag slice-3-done at 1d6ef29, created once 2026-11-25) | 11 | 2026-11-25 |
-| 4 | Edge Functions + central migrations 000/001/002/003/004 | in_progress (close-out green; slice-4 tag pending) | 14 | 2026-11-29 |
+| 4 | Edge Functions + central migrations 000/001/002/003/004 | done (tag slice-4-done at 44552bd, created once 2026-11-29) | 14 | 2026-11-29 |
 | 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | todo | 0 | - |
 | 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | todo | 0 | - |
 | 7 | Desktop till (open/close/approve, top-up, withdrawal, multi-PC late records) | todo | 0 | - |
@@ -52,7 +52,7 @@
 - R4-V1..R4-V3 closed record-only: original details never committed; mitigated by the BOM guard covering `sql/migrations` and the one-test-run-at-a-time rule. R4R-1's earlier FIXED and zero-row interpretations are explicitly corrected in CRITIC_LOG.md and TEST_EVIDENCE.md.
 - Code+test/scripts: **62 added / 8 removed lines** (SQL/docs/evidence excluded), below the ~100-line cap. No assertion was lowered; no `/sql/01..04`, master prompt, framework file or tag changed; `opencode.json` remains uncommitted.
 - NOT VERIFIED: real Supabase and GoTrue, the real Edge runtime, and migrations 000-004 awaiting human review before any deployment; real ingress XFF, production v1-secret re-encryption and desktop/portal UI also remain unverified.
-- Slice 4 close-out is green with 0 CRITICAL / 0 HIGH; tag creation is the only remaining exit action.
+- `slice-4-done` was created once at **44552bd** after the green close-out; the following tag-note/ledger commit contains no product changes.
 
 ## Slice 5 carry-forward (planning only; slice 5 not started)
 - **X3-7 (MEDIUM, owner slice 5):** finish wrong-clock drift handling and `device_sync_status` wiring in desktop sync/auth.
@@ -69,10 +69,10 @@ Rebuild after code changes (no LLM needed):
 Last rebuild: 2435 nodes, 6204 edges, 144 communities (2026-11-29, close-out). `graphify-out/` is gitignored.
 
 ## NEXT ACTION
-create `slice-4-done` exactly once on the verified close-out commit; do not start slice 5
+slice 5 iteration 5.1 planning (desktop auth, activation, licensing; Kimi), awaiting owner approval
 
 ## How to Resume (fresh session)
 1. Read this file, CRITIC_LOG.md close-out and TEST_EVIDENCE.md final section. Run no test concurrently with another session.
-2. The close-out is green with 0 CRITICAL / 0 HIGH. Create the one-time tag only on the verified close-out commit, then record its hash and replace this NEXT ACTION with the approved slice-5 planning handoff.
+2. Slice 4 is done at tag `slice-4-done` (44552bd). Do not start implementation: the exact NEXT ACTION is slice 5 iteration 5.1 planning (desktop auth, activation, licensing; Kimi), awaiting owner approval.
 3. Deno command: `& .\tools\test_functions.ps1` (currently 43 plus an 18-table central baseline assertion); full desktop: `dotnet test .\desktop\Salon.slnx --no-restore` (currently 281). Harness bootstrap: `& .\tools\harness\setup_harness.ps1`.
 4. `opencode.json` stays uncommitted. Central migrations 001-004 and shared migration 000 require human review before any real deployment. R4S-7 reset/reissue belongs to slices 5/12; R4R-2 optional audit-harness cleanup belongs to slice 14.

@@ -2439,3 +2439,9 @@ Independent re-check after refinement: **PASS**, all R4C-5..R4C-7 resolved, no r
 - **Quality YES:** tests were RED before each fix, required independent mutations were RED, sources/data were restored, three Deno runs plus full .NET are green, and evidence is pasted in TEST_EVIDENCE.md.
 
 Close-out defect position: **0 CRITICAL / 0 HIGH / 4 MEDIUM / 18 LOW / 0 UNTRIAGED**. NOT VERIFIED: real Supabase and GoTrue, the real Edge runtime, and migrations 000-004 awaiting human review before any deployment. Tag not yet created at this record checkpoint; `opencode.json` remains uncommitted and slice 5 has not started.
+
+## Tag record (2026-11-29)
+
+- **Tag:** `slice-4-done`
+- **Tagged commit:** `44552bdd2c61a48d126e4dcac363739e41662e21` (`slice-4 close-out: cleanup leaks, setup exit code, record corrections`)
+- **Reason:** master-prompt 4.1 is met by the committed evidence: build/unit/integration checks pass (43/43 Deno three times, 281/281 .NET), the fresh independent critique and re-check pass with 0 open CRITICAL/HIGH, every remaining MEDIUM has an owner/reason, and the claimed LIC-01/LIC-10 behavior has RED-before-fix and mutation evidence. The tag was created once without force on the verified close-out commit; this subsequent note/ledger commit changes no product code or tests.
