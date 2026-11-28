@@ -2057,3 +2057,120 @@ and logged; R4-V1..R4-V6 remain known from the prior hardening review. No tag cr
 NEXT ACTION: slice 4 exit gate (master prompt 4.1); R4R-1/R4R-2 are optional LOW harness-hygiene
 items that may be fixed before or after the gate.
 
+
+
+---
+
+# Independent end-of-slice review, slice 4
+
+**Date:** 2026-11-28
+**Reviewer stance:** fresh context, no authorship. The slice-4 plan, the iteration logs, PROGRESS.md, TEST_EVIDENCE.md and the ADRs were treated as claims to falsify against the code, the SQL and real harness runs. Findings only: no product code, test, SQL, master-prompt, framework file or tag was changed by this review. The 17 temporary probe tests were added, run, and deleted; the only file written by this review is this section.
+
+**Scope:** the whole of slice 4 (4.1 shared crypto/rate limit, 4.2 activate, 4.3 heartbeat, 4.4 create-staff-login, 4.4b templates, 4.5 support-grant/migration 000, 4.6 end-to-end, 4.7 harness hardening, stabilisation 2), not only the harness. The two commits already reviewed in this file (`3e78a33`, `32d35dc`) and the findings `R4-V1..R4-V6` / `R4R-1..R4R-3` are recorded here **by ID only** and are not repeated or re-litigated.
+
+## Known findings recorded by ID (not re-run, not repeated)
+
+- `R4-V1..R4-V6` - prior DeepSeek hardening review; reported 0 CRITICAL / 0 HIGH; details are not committed in this repo/session. Accepted as already known.
+- `R4R-1`, `R4R-2`, `R4R-3` - LOW harness-hygiene findings from the 2026-11-28 review above; accepted and not re-run here. `R4R-2` is referenced only where it explains the central audit-row growth.
+
+## Environment discipline
+
+- Process scan before the first run: no `deno`, `psql` test, `node`/opencode agent or other test process was running; only the harness `postgres` processes and an unrelated VS Code `dotnet` language server were present. All suite runs were strictly sequential.
+- Harness: central PostgREST `:3000` and salon PostgREST `:3001` both returned HTTP 200; Postgres `:5432` / `:5433` accepted connections.
+- Probes: 10 real-harness cases plus 7 stub-level cases, run only after the "before" suite, deleted before the "after" suite. The probe directory is removed; `git status --short` ends as ` M opencode.json` only.
+
+## Probe list (probes 1-13)
+
+The slice-4 list reviewed here is the functional surface of the slice, in this order:
+
+1. Harness boot, suite stability, and central/salon hygiene.
+2. Activation success, uppercase fingerprint, single use, expiry, unknown code, device limit.
+3. SEC-09 activation brute-force limit.
+4. Token signing/verification, claims, chronology, expiry and cross-language parity.
+5. Heartbeat authentication, revoked device, suspension and expired-token allowance.
+6. Heartbeat health writes, drift, backup bounds, announcements, releases and support status.
+7. Licence states, block/unblock and payment restoration (E3/E8).
+8. Templates vendor master (D15), roles, active-only rows and import contract.
+9. create-staff-login role matrix, CNIC/email validation, one-time password and conflict handling.
+10. Support-grant lifecycle, exact 24 h, singleton, audit and expiry/revoke gate.
+11. Migration 000/001, build inclusion/exclusion, idempotency and privileges.
+12. Secret and salon-business-data redaction in responses and logs.
+13. Database cleanliness and flakiness after the suite.
+
+## Verdict table
+
+| # | Probe / area | Verdict | Findings |
+|---|---|---|---|
+| 1 | Harness and suite stability | **PASS** - both ports 200; 33/33 three times before and three times after; 0 failures in 6/6; no flake. Central fixture tables return to 0 (`admin_audit_log` excepted, R4R-2). | none new |
+| 2 | Activation behaviour | **FAIL** - intended single-use/expiry/device-limit/fingerprint cases pass, but redemption is not atomic with the response, the device limit races, a revoked device is re-enabled, and the device name is not validated. | R4S-1, R4S-5, R4S-6, R4S-12 |
+| 3 | SEC-09 rate limit | **FAIL** - the 10/hour cap holds only sequentially; parallel requests exceed it and IP textual variants get separate buckets. | R4S-3, R4S-4, R4S-10 |
+| 4 | Token crypto and claims | **PASS** - Deno round trip, tamper/wrong-kid/wrong-algorithm/expiry, 59-day accept/61-day refuse, exact 14-day validity; unchanged C# NSec vector test 1/1. | none |
+| 5 | Heartbeat auth/refusal | **PASS** - revoked/unknown device refused before health writes, suspended salon signs `suspended=true`, 59/61-day boundary correct. | none |
+| 6 | Heartbeat health and content | **PASS with LOW residual** - drift `4:-2`, backup bounds, real announcements/releases/support status; announcements are returned without a cap. | R4S-14 |
+| 7 | Licence states and payments | **PASS** - active/due_soon/grace/read_only/locked, block/unblock and real `license_payments` restoration all green. | none |
+| 8 | Templates (D15) | **PASS for auth/active rows; FAIL for malformed item handling** - a valid package row survives with its malformed item silently removed. | R4S-11 |
+| 9 | create-staff-login | **PASS for role matrix/CNIC/conflict; FAIL for failure handling** - final audit failure strands the linked account, duplicate email is a 500, and the one-time password has no retry path. | R4S-2, R4S-7, R4S-8 |
+| 10 | Support grant and audit | **PASS for exact 24 h, singleton and expiry/revoke; LOW audit-name residual** - concurrent losers are logged as `grant_create`. | R4S-9 |
+| 11 | Migrations 000/001 | **PASS** - apply twice with one row, 001 excluded from the salon build, RPC authenticated call denied, service-role read allowed. | none |
+| 12 | Secret and business-data redaction | **PASS** - no token/JWT/code/IP/CNIC/password/fingerprint/service key in captured responses or real logs; repo scan clean. | none |
+| 13 | DB cleanliness and flakiness | **PASS with known R4R-2** - all fixture tables 0, 6 seed salon staff/auth users, no fixture audit rows in the review window; 0 flaky results. | none new |
+
+## Findings
+
+| ID | Severity | File:Line | What is wrong | REQ/D reference | Evidence (probe output) | Suggested fix / owner |
+|----|----------|-----------|---------------|-----------------|--------------------------|-----------------------|
+| **R4S-1** | **HIGH** | `supabase/functions/activate/mod.ts:47-62`; `sql/01_admin_control.sql:243-276` | `redeem_activation_code` commits `used_at` and the device insert in SQL, then the handler reads config and signs the token **outside** that transaction. Any config/sign failure returns 500 with the code already burned and the device already registered; a lost 200 response has the same effect. There is no compensation and no idempotency, so the salon cannot activate and the vendor must issue a new code. The existing `activate/mod_test.ts:87-90` already produces a 500 after a successful redemption without noticing the consumed code. | LIC-01, LIC-02, D13 | `P3 first 500 {"error":"internal_error"} state true:1 retry 400 {"error":"invalid_code"}`; `P10 first 200 retry 400 {"error":"invalid_code"} devices 1` | Read/validate config before redeeming, or add an idempotent `/activate` retry keyed to the device fingerprint and return the same token; alternatively add a compensating SQL release. Owner: 4.2 remediation, before 4.1 exit. |
+| **R4S-2** | **MEDIUM** | `supabase/functions/create-staff-login/mod.ts:53-57, 79-95`; `docs/ADR/007-create-staff-login.md:19` | The final `finish("allowed")` writes the central audit row **after** the Auth user is created and `staff.auth_user_id` is linked. If that last insert fails, the caller receives 500, the password exists only in the discarded response, and every retry returns 409. ADR-007 documents the 500/conflict sequence and asks production monitoring to reconcile it, but provides no recovery path; the account is unusable until an operator repairs Auth directly. | STF-06, D3, SEC-07 | `U1 first 500 {"error":"internal_error"} authCreated 1 linked new-auth-id audits 3 retry 409` | Return the successful payload even if the final audit write fails (record the audit failure separately), or add a manager/owner reset/reissue endpoint. Owner: slice 5 (desktop) / slice 12 (portal), with an explicit runbook now. |
+| **R4S-3** | **MEDIUM** | `supabase/functions/activate/mod.ts:39-40`; `supabase/functions/shared/activation_rate_limit.ts:17-22` | The count and the failure insert are separate operations with no lock or atomic insert. Twenty parallel requests all read fewer than 10 existing rows before any of them writes, so the stated 10-per-hour cap is exceeded. SEC-09 says "<= 10 failed attempts/hour per IP hash". | SEC-09 | `P4 statuses ... logged 15` (20 parallel requests from one IP hash; 15 attempts reached the code table) | Move count+insert into one SQL RPC with a per-IP advisory lock, or use an atomic insert-and-count / token bucket. Owner: 4.2 remediation. |
+| **R4S-4** | **MEDIUM** | `supabase/functions/activate/mod.ts:38`; `supabase/functions/shared/activation_rate_limit.ts:11-15` | The limiter takes the **first** `x-forwarded-for` entry and hashes the raw text. The same host in IPv4 and IPv4-mapped IPv6 form (`203.0.113.x` vs `::ffff:203.0.113.x`) produces two independent buckets; if a proxy appends rather than replaces the client header, the first entry is attacker-controlled. Either way the only brute-force control is bypassable by changing the textual IP. | SEC-09, SEC-02 | `P5 statuses ... 429 ... 429 logged v4:v6 10:10` (22 attempts from the same host) | Use the platform's trusted client IP (rightmost/proxy-provided header), normalize IPv4/IPv6 before hashing, and test the two forms. Owner: 4.2 remediation. |
+| **R4S-5** | **MEDIUM** | `sql/01_admin_control.sql:260-272` | `redeem_activation_code` counts active devices and then inserts, with no per-salon lock. Two valid codes activated concurrently can both see `count < max_devices` and both commit, exceeding the plan's device limit. The probe widened the real race with a probe-only 300 ms insert trigger on the test salon; without the delay the window is smaller but still present under load. | LIC-10, D2 | `P1 statuses 200,200 active devices 2 used codes 2` (`max_devices = 1`, two codes, same salon) | Wrap the count+insert in a per-salon `pg_advisory_xact_lock` (as migration 001 does for support grants) or enforce the limit with a constraint/trigger. Owner: 4.2 remediation. |
+| **R4S-6** | **MEDIUM** | `sql/01_admin_control.sql:268-272`; `supabase/functions/activate/mod.ts:47-52` | The device upsert on `(salon_id, machine_fingerprint)` sets `is_revoked=false, revoked_at=null`. A fresh activation code presented with a revoked device's fingerprint silently clears the revocation and returns a signed token for that device. This bypasses the portal's revoke/unrevoke action and LIC-10's "revoke a PC instantly". | LIC-10, ADM-08, SEC-07 | `P2 status 200 device false:null:<device-id>` (revoked row seeded, fresh code, same fingerprint) | Do not clear `is_revoked` on activation; require an explicit portal unrevoke, or reject a revoked fingerprint. Add an actor-attributed audit row for any unrevoke. Owner: 4.2 remediation / slice 12. |
+| **R4S-7** | **LOW** | `supabase/functions/create-staff-login/mod.ts:94`; `docs/ADR/007-create-staff-login.md:11` | The temporary password is returned exactly once. If the success response is lost in transit after the Auth user and link commit, a retry is 409 and the password cannot be recovered; the staff member cannot sign in. This is documented one-time semantics, but no operational reset/reissue path exists. | STF-06, D3 | `U3 first 200 password true retry 409 {"error":"conflict"} created 1` | Add a manager/owner "reset temporary password" operation (new one-time password) and document the lost-response runbook. Owner: slice 5/12. |
+| **R4S-8** | **MEDIUM** | `supabase/functions/create-staff-login/mod.ts:83-84, 159-167` | A duplicate Auth email (real GoTrue returns 4xx/422) is caught as a generic error and returned as HTTP 500 `internal_error`; the target stays unlinked and a retry repeats the 500. There is no conflict classification or pre-check, so an owner cannot tell "email already used" from a server fault. Real GoTrue is not verified in the harness, which is why the integration shim does not expose this. | STF-06, SEC-02 | `U2 500 {"error":"internal_error"} linked null audits [attempt,refused]` | Map Auth email conflicts to `conflict` (409) or pre-check Auth by email; keep the audit rows count-only. Owner: 4.4 remediation. |
+| **R4S-9** | **LOW** | `supabase/functions/support-grant/mod.ts:46-54`; `docs/ADR/009-support-grant-and-migration-000.md:13` | The audit row is written **before** the singleton RPC with action `grant_create`. In a parallel burst the losers also write `grant_create`, although no grant was created. ADR-009 says these rows record authorized requests (including failed operations), but the action name overstates the outcome and the E2E test accepts 1..10 audit rows for one grant. | ADM-13, SEC-07 | `P7 statuses 409,409,409,200,409 audit:grants 5:1`; `U5 500 audit ["grant_create"] grant inactive`; existing `e2e/mod_test.ts:185` allows 1..10 | Use `grant_create_attempt` / an outcome field, or write the audit after the RPC with an attempt row when the RPC fails. Keep audit-before-mutation for real mutations. Owner: 4.5 refinement. |
+| **R4S-10** | **MEDIUM** | `supabase/functions/activate/mod.ts:39-40`; `supabase/functions/shared/activation_rate_limit.ts:17-22` | The `catch` around `assertActivationAllowed` maps **every** error to HTTP 429 `rate_limited`. A PostgREST/DB outage, a malformed clock or a negative count therefore blocks legitimate activation and looks like abuse; no server error is logged and no retry/backoff is signalled. | SEC-09, SEC-01 | `U4 429 {"error":"rate_limited"} redemptions 0 logged 0` (count store rejects) | Return `internal_error` (500) for infrastructure failures and reserve 429 for a real count >= 10; log a fixed count-only server error. Owner: 4.2 remediation. |
+| **R4S-11** | **MEDIUM** | `supabase/functions/templates/mod.ts:46-60, 94-95`; `docs/ADR/008-templates.md:9,12` | `itemRow` returns null for a malformed package item (`quantity` as a string, non-finite, <= 0), and `filter` silently removes it while the package row survives. A package priced 100 with one malformed item becomes `items: []`; the client imports a priced package with no services. ADR-008 says malformed **rows** are dropped, but this is a malformed item inside an otherwise valid row. P9 also shows an over-long service name silently drops the whole service row, with no count or error. | ADM-11, D15, SEC-01 | `P6 package {"...","price":"100","items":[]}` (seeded `quantity:"2"`); `P9 long-name service present false returned services 0` | Fail the package row (or the whole response) if any item is invalid; include a dropped-row/error count, or return a validation error. Owner: 4.4b refinement / slice 5 import UI. |
+| **R4S-12** | **LOW** | `supabase/functions/activate/mod.ts:25`; `sql/01_admin_control.sql:195` | `device_name` is validated only as non-empty and <= 100 characters. `<img src=x onerror=...>` and a newline are stored verbatim in central `devices.name`; ADM-08 will display device names in the portal. This is a stored-XSS precondition and a data-quality issue, not a live exploit until the portal renders it. | SEC-01, checklist 3.2 "HTML/CSV injection in names"; ADM-08 | `P8 status 200 stored <img src=x onerror=alert(1)>\nsecond line` | Reject control characters and HTML metacharacters (or normalize) at activation; escape at render in the portal. Owner: 4.2/12. |
+| **R4S-13** | **LOW** | `supabase/functions/shared/salon_secrets.ts:2, 19-35` | The AES-GCM additional data is the constant `salon_secrets:v1`; the envelope is not bound to a `salon_id`. A ciphertext copied into another salon's `salon_secrets` row decrypts successfully with the global `SALON_SECRETS_KEY`. A central-DB write is required, so this is defense-in-depth, not an external break. | ADM-16, SEC-01 | `U6 envelope v1... decrypted service-role-key-of-salon-A hasSalonField false` | Bind the AAD to the salon UUID and version; pass the salon id through encrypt/decrypt and reject mismatches. Owner: 4.1/4.7 hardening. |
+| **R4S-14** | **LOW** | `supabase/functions/heartbeat/mod.ts:127-133` | The announcements query has no `limit`; every active global/salon announcement is returned on every heartbeat. The probe returned 5,000 rows (203 KB) in one response. A vendor can accidentally or deliberately bloat every desktop heartbeat; there is no pagination or `since` cursor. | LIC-09, D14, 2.5 performance | `U7 status 200 announcements 5000 bytes 203576` | Add a bounded limit (e.g. newest 50) and/or a `since`/`updated_at` cursor; keep the current date filters. Owner: 4.3 refinement / slice 14. |
+
+## Raw probe evidence (selected output)
+
+Temporary files `supabase/functions/r4probe/real_probe_test.ts` and `unit_probe_test.ts` were run once and deleted. The full logs are in the review session; the decisive lines are:
+
+```
+P1 statuses 200,200 active devices 2 used codes 2
+P2 status 200 device false:null:bcfb03c8-622c-422e-a696-77752297576b
+P3 first 500 {"error":"internal_error"} state true:1 retry 400 {"error":"invalid_code"}
+P4 statuses 429,400,400,400,429,400,400,400,400,400,400,429,429,400,400,400,429,400,400,400 logged 15
+P5 statuses 400,...,429,400,...,429 logged v4:v6 10:10
+P6 package {"admin_template_id":"...","name":"Probe Broken Package ...","description":"Probe","price":"100","items":[]}
+P7 statuses 409,409,409,200,409 audit:grants 5:1
+P8 status 200 stored <img src=x onerror=alert(1)>\nsecond line
+P9 long-name service present false returned services 0
+P10 first 200 retry 400 {"error":"invalid_code"} devices 1
+U1 first 500 {"error":"internal_error"} authCreated 1 linked new-auth-id audits 3 retry 409
+U2 500 {"error":"internal_error"} linked null audits [{"outcome":"attempt"},{"outcome":"refused"}]
+U3 first 200 password true retry 409 {"error":"conflict"} created 1
+U4 429 {"error":"rate_limited"} redemptions 0 logged 0
+U5 500 {"error":"internal_error"} audit ["grant_create"] grant {"active":false,"expiresAt":null}
+U6 envelope v1.9gG4dkpBb... decrypted service-role-key-of-salon-A hasSalonField false
+U7 status 200 announcements 5000 bytes 203576
+```
+
+P1 uses a probe-only `before insert` trigger with `pg_sleep(0.3)` on the test salon to widen the real count-then-insert window; the trigger and function were dropped in `finally` and a post-run query confirmed `pg_trigger`/`pg_proc` counts of 0. No product SQL was changed.
+
+## Verification summary
+
+- **Suite before probes:** 33/33 passed, 0 failed, three consecutive runs (`tools/test_functions.ps1`; Deno 13/12/12 s; wall 14/12/12 s).
+- **Suite after probes:** 33/33 passed, 0 failed, three consecutive runs (Deno 12/11/11 s; wall 13/12/12 s).
+- **Flakiness:** 0 failures in 6/6 full suite runs; no repeat of the earlier heartbeat/clock flake.
+- **Focused .NET vector:** `dotnet test ... --filter FullyQualifiedName~DenoLicenseToken` -> 1 passed / 0 failed (cross-language Deno vector accepted by unchanged NSec verifier).
+- **Gates:** `trace.py` 50 AUTO / 81 UNCOVERED, exit 1 (expected before the final project gate); `scan_secrets.ps1` clean (475 files, 15 rules); `check_sql_hashes.ps1` all OK (4 SQL files + master prompt); salon SQL build twice unchanged (`B9FBB1C5...C140C`).
+- **Central DB after cleanup:** salons, devices, licenses, activation_codes, salon_health, salon_secrets, support_grants, support_access_log, error_logs, announcements, app_releases, service_templates and package_templates = 0; `plans = 3` and `schema_migrations = 2` are the seed baseline. `admin_audit_log` went 5044 -> 5649 over six suite runs plus probe fixtures; this is the known append-only R4R-2, not a new finding. The 16 probe-created `error_logs` rows were removed by this review.
+- **Salon DB:** 6 seed staff and 6 Auth users, 0 fixture staff/CNIC/bills; `audit_log` has 0 rows in the review window (its 144,334 historical rows end at 2026-11-28 00:54, before this review).
+- **Not verified:** real Supabase/GoTrue/Edge deployment, the desktop/portal UI, portal diagnostic reads (slice 12), and the full .NET suite (focused vector only here; last recorded full run 281/281). Real GoTrue duplicate-email behaviour is simulated, as stated in R4S-8.
+
+## Exit-gate position
+
+On the evidence above slice 4 has **1 HIGH / 8 MEDIUM / 5 LOW** open findings in this review's numbering. Master-prompt 4.1 item 2 requires no open CRITICAL or HIGH, so **4.1 is not met at this commit** until R4S-1 is fixed or explicitly accepted by the owner with a recorded decision. R4S-2/R4S-3/R4S-5/R4S-6 are the next priorities because they undermine credential delivery, rate limiting, plan limits and revocation. No tag was created or moved; `opencode.json` remains uncommitted. The known `R4R-1..R4R-3` LOW harness items are unchanged and not re-opened here.
