@@ -2208,3 +2208,30 @@ RED was 33 passed/3 failed with the three exact reviewer behaviours reproduced. 
 | C4.8-6 | LOW | Baseline `redeem_activation_code` remains present for additive compatibility and retains its old behaviour. | ACCEPTED: immutable 01 cannot be edited; Edge adapter calls only v2, both new RPCs revoke public/anon/authenticated and grant only service_role. Human migration review must deploy 002 before the new Edge handler. |
 
 No CRITICAL/HIGH remains open in this items-1-3 diff on the evidence above. SEC-09 concurrency/IP normalization and R4S-2/later findings are deliberately not started before this commit.
+
+## Remediation 4.8b — STEP 1 PLAN (SEC-09 and activation input; about 400 code+test lines)
+1. Add real probes for 20 parallel invalid activations and IPv4/IPv4-mapped-IPv6 bucketing; add unit vectors for equivalent IPv6 spellings and R4S-10 count-store outage; retain every existing assertion.
+2. Add R4S-12 hostile device-name probe (`<img...>` plus newline) requiring generic refusal before prepare/redemption.
+3. Run the supported suite RED and record counts before production changes (defence-in-depth test-first beyond the mandatory HIGH/R4S-5/R4S-6 rule).
+4. Add additive central migration 003 `reserve_activation_failure`: per-IP-message advisory transaction lock, hourly count and warning insert in one transaction, boolean allowance.
+5. Keep the early count as a fast refusal, but make atomic reservation authoritative on failure; reservation losers return 429 and infrastructure failures return fixed 500, with a count-only error log attempt.
+6. Normalize IPv4, dotted/hex IPv4-mapped IPv6 and URL-canonical equivalent IPv6 forms before SHA-256; take only the rightmost X-Forwarded-For entry as the proxy-appended client IP.
+7. Document in ADR-010 that earlier XFF entries are untrusted and deployment proxy must append/overwrite the trusted client IP; local harness explicitly supplies the header.
+8. Reject control characters and HTML metacharacters in device names before any database call; portal output encoding remains a slice-12 duty.
+9. Apply 003 twice only locally, exclude it from salon build, update SQL_CHANGE_REQUESTS/CONTRACT/REQUIREMENTS and verify migration privileges through real activation paths.
+10. Run full Deno + required gates, self-critique at least five points, record actual lines/evidence and commit before create-staff-login or other findings.
+
+## Remediation 4.8b — STEP 3 VERIFY + STEP 4/5 CRITIQUE/REFINE
+RED was 34 passed/5 failed (R4S-3/R4S-4/R4S-10/R4S-12 plus the shared canonical-IP vector). Final supported suite: **39/39 (33 s)**. Migration 003 applies twice; salon build remains migration 000 only. Secret scan clean 478 files/15 rules; SQL/master hashes OK; trace 51 AUTO/80 later-slice UNCOVERED (expected exit 1).
+
+| ID | Severity | Finding / evidence | Disposition |
+|----|----------|--------------------|-------------|
+| R4S-3 | MEDIUM | Separate count+insert admitted 13 invalid attempts in a 20-way burst. | FIXED: migration 003 advisory-locked count+insert; final real burst exactly ten 400/ten 429/ten rows. |
+| R4S-4 | MEDIUM | Raw first XFF entry and textual IP forms bypassed buckets; mapped-IP probe RED. | FIXED: rightmost XFF only; canonical IPv4/dotted+hex mapped IPv6/IPv6. Real v4/mapped bucket and shared equivalent-IPv6 vectors green. |
+| R4S-10 | MEDIUM | Count-store outage returned 429 instead of 500. | FIXED: distinct rate-limit exception; infrastructure returns 500 and fixed count-only error log. Both count and reservation outage tests green. |
+| R4S-12 | LOW | HTML/control device name reached redemption. | FIXED: reject `<>&` and Unicode control chars before prepare; existing hostile probe green; portal output encoding still slice 12. |
+| C4.8b-5 | MEDIUM | Initial fix logged pre-check outages but not atomic-reservation outages. | FIXED: `failed()` also makes best-effort fixed count-only log; injected reservation outage test green. |
+| C4.8b-6 | MEDIUM | Rightmost-XFF behavior and reserve RPC privilege were not directly asserted. | FIXED: two-entry XFF probe remains in the same ten-failure bucket; authenticated reserve RPC HTTP 401/403 assertion green. |
+| C4.8b-7 | LOW | Early count duplicates the reservation read and adds latency. | ACCEPTED: it avoids unnecessary code work after ten failures; atomic reservation remains the correctness authority. No security decision depends on the early read alone. |
+
+Code+test diff for this commit: **119 added / 24 removed lines** (SQL/docs/evidence excluded), inside the ~400 cap. No test assertion was lowered.

@@ -10,12 +10,12 @@ const config: ActivationConfig = {
   plan: "pro", features: { barcode: true }, paidUntil: "2027-01-01T00:00:00Z",
   readOnlyAfter: "2027-01-08T00:00:00Z", lockAfter: "2027-01-15T00:00:00Z", suspended: false,
 };
-const request = (code = "ABCDE-12345", ip = "203.0.113.10", fingerprint = "f".repeat(64)) => new Request("http://localhost/activate", {
+const request = (code = "ABCDE-12345", ip = "203.0.113.10", fingerprint = "f".repeat(64), deviceName = "Front PC") => new Request("http://localhost/activate", {
   method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ip },
-  body: JSON.stringify({ code, device_name: "Front PC", machine_fingerprint_hash: fingerprint, platform: "windows" }),
+  body: JSON.stringify({ code, device_name: deviceName, machine_fingerprint_hash: fingerprint, platform: "windows" }),
 });
 function fixture(kind: ActivationError["kind"] = "invalid_code", alwaysFail = false) {
-  const rows: { level: "warning"; message: string }[] = [];
+  const rows: { level: "warning" | "error"; message: string }[] = [];
   const logs: ActivationErrorLogs = {
     count: (message) => Promise.resolve(rows.filter((row) => row.message === message).length),
     insert: (row) => { rows.push(row); return Promise.resolve(); },
@@ -45,7 +45,8 @@ async function signer() {
 async function realActivationFixture(codes: string[], ip: string) {
   await ensureCentralMigrations();
   const salon = crypto.randomUUID(), failureMessage = `activation_failed ip_sha256=${await hashActivationIp(ip)}`;
-  const cleanup = `delete from public.error_logs where message='${failureMessage}'; delete from public.salons where id='${salon}';`;
+  const mappedFailureMessage = `activation_failed ip_sha256=${await hashActivationIp(`::ffff:${ip}`)}`;
+  const cleanup = `delete from public.error_logs where message in ('${failureMessage}','${mappedFailureMessage}'); delete from public.salons where id='${salon}';`;
   await psql(cleanup);
   const values = codes.map((code) => `('${salon}',encode(extensions.digest('${code}','sha256'),'hex'),now()+interval '72 hours')`).join(",");
   await psql(`insert into public.salons(id,code,name,display_name,supabase_url,supabase_anon_key,status) values('${salon}','r4s-${salon.slice(0,8)}','R4S','R4S Salon','http://127.0.0.1:3001','test-public-anon','active'); insert into public.licenses(salon_id,plan_id,paid_until,max_devices) select '${salon}',id,'2027-01-01T00:00:00Z',1 from public.plans where code='basic'; insert into public.activation_codes(salon_id,code_hash,expires_at) values ${values};`);
@@ -92,6 +93,8 @@ Deno.test("SEC-09 eleventh failed activation is 429 before the code table is tou
   const calls = f.redemptions();
   const blocked = await activate(request("ELEVENTH"), deps);
   assert(blocked.status === 429 && await blocked.text() === '{"error":"rate_limited"}');
+  const forwarded = await activate(new Request(request("TWELFTH"), { headers: { "content-type": "application/json", "x-forwarded-for": "192.0.2.1, 203.0.113.10" } }), deps);
+  assert(forwarded.status === 429, "rightmost proxy-appended XFF entry was not used");
   assert(f.rows.length === 10 && f.redemptions() === calls);
 });
 
@@ -107,6 +110,46 @@ Deno.test("SEC-01 activation transport and configuration failures return fixed s
   missing.db.config = () => Promise.resolve({ ...config, anonKey: "" });
   const response = await activate(request(), { ...deps, db: missing.db, logs: missing.logs });
   assert(response.status === 500 && await response.text() === '{"error":"internal_error"}');
+  const hostile = fixture();
+  const rejectedName = await activate(request("HOSTILE-NAME", "203.0.113.10", "f".repeat(64), '<img src=x onerror=alert(1)>\nsecond line'), { ...deps, db: hostile.db, logs: hostile.logs });
+  assert(rejectedName.status === 400 && await rejectedName.text() === '{"error":"invalid_code"}' && hostile.redemptions() === 0, "R4S-12 hostile device name reached redemption");
+});
+
+Deno.test("SEC-09 R4S-10 limiter infrastructure failure is 500 with a count-only error", async () => {
+  const f = fixture(), sign = await signer();
+  f.logs.count = () => Promise.reject(new Error("test-only count-store outage"));
+  const response = await activate(request(), { db: f.db, logs: f.logs, clock: now, kid: "test-key", sign: sign.sign });
+  assert(response.status === 500 && await response.text() === '{"error":"internal_error"}' && f.redemptions() === 0);
+  assert(f.rows.some((row) => row.level === "error" && row.message === "activation_rate_limit_error count=1"));
+  const reservation = fixture("invalid_code", true);
+  reservation.logs.reserve = () => Promise.reject(new Error("test-only reservation outage"));
+  const reserveFailed = await activate(request(), { db: reservation.db, logs: reservation.logs, clock: now, kid: "test-key", sign: sign.sign });
+  assert(reserveFailed.status === 500 && await reserveFailed.text() === '{"error":"internal_error"}');
+  assert(reservation.rows.some((row) => row.level === "error" && row.message === "activation_rate_limit_error count=1"));
+});
+
+Deno.test("SEC-09 R4S-3 twenty parallel failures reserve exactly ten hourly attempts", async () => {
+  const ip = "203.0.113.84", f = await realActivationFixture(["PARALLEL-VALID"], ip), sign = await signer();
+  try {
+    const responses = await Promise.all(Array.from({ length: 20 }, (_, i) => activate(request(`PARALLEL-BAD-${i}`, ip), f.deps(sign.sign))));
+    assert(responses.filter((response) => response.status === 400).length === 10, responses.map((response) => response.status).join(","));
+    assert(responses.filter((response) => response.status === 429).length === 10);
+    assert((await psql(`select count(*) from public.error_logs where message='activation_failed ip_sha256=${await hashActivationIp(ip)}';`)) === "10");
+    const authenticated = await serviceJwt(undefined, "authenticated");
+    const denied = await fetch("http://127.0.0.1:3000/rpc/reserve_activation_failure", { method: "POST", headers: { authorization: `Bearer ${authenticated}`, apikey: authenticated, "content-type": "application/json" }, body: JSON.stringify({ p_message: `activation_failed ip_sha256=${await hashActivationIp(ip)}`, p_since: new Date(Date.now() - 3600000).toISOString(), p_limit: 10 }) });
+    await denied.text();
+    assert([401, 403].includes(denied.status), `authenticated reserve RPC HTTP ${denied.status}`);
+  } finally { await psql(f.cleanup); }
+});
+
+Deno.test("SEC-09 R4S-4 IPv4 and IPv4-mapped IPv6 share one real hourly bucket", async () => {
+  const ip = "203.0.113.85", f = await realActivationFixture(["MAPPED-VALID"], ip), sign = await signer();
+  try {
+    for (let i = 0; i < 10; i++) assert((await activate(request(`MAPPED-BAD-${i}`, ip), f.deps(sign.sign))).status === 400);
+    const mapped = await activate(request("MAPPED-BAD-11", `::ffff:${ip}`), f.deps(sign.sign));
+    assert(mapped.status === 429 && await mapped.text() === '{"error":"rate_limited"}');
+    assert((await psql(`select count(*) from public.error_logs where message like 'activation_failed ip_sha256=%' and message in ('activation_failed ip_sha256=${await hashActivationIp(ip)}','activation_failed ip_sha256=${await hashActivationIp(`::ffff:${ip}`)}');`)) === "10");
+  } finally { await psql(f.cleanup); }
 });
 
 Deno.test("LIC-01 LIC-02 SEC-09 real PostgREST redeems once verifies token and limits failures", async () => {

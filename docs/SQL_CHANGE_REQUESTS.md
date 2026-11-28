@@ -98,3 +98,10 @@
 - **Client mitigation**: ADR-010 validates configuration/signs before mutation, allows same-code/same-fingerprint recovery for 15 minutes, and preserves generic refusal for other fingerprints and revoked devices.
 - **Implemented for human review**: `/sql/migrations/002_activation_recovery_central.sql` — ADDITIVE, IDEMPOTENT, FORWARD-ONLY, CENTRAL-ONLY; **HUMAN REVIEW REQUIRED before any real project**. Adds `prepare_activation_code` and `redeem_activation_code_v2`, service-role execute only; per-salon advisory transaction lock makes count+insert atomic. Applied twice only to the local central harness; excluded from salon builds.
 - **Severity**: HIGH (R4S-1) closed locally with 36/36 Deno tests; MEDIUM R4S-5/R4S-6 closed locally with real revocation and ten-way concurrency probes. Production deployment remains pending human SQL review.
+
+## SEC-09: Activation failure count/insert is not atomic
+- **Scenario**: Twenty parallel failures could pass the separate count check and exceed ten hourly records; textual IP variants created separate buckets (R4S-3/R4S-4).
+- **Evidence**: RED probes produced 13 HTTP 400s plus seven 429s in one 20-request burst, and the mapped-IPv6 request bypassed a full IPv4 bucket. Exact output is in TEST_EVIDENCE.md.
+- **Client mitigation**: IPv4, IPv4-mapped IPv6 and equivalent IPv6 spellings are canonicalized before hashing; only the rightmost proxy-appended XFF entry is trusted (ADR-010). Count-store outages now return 500 rather than a false 429.
+- **Implemented for human review**: `/sql/migrations/003_activation_rate_limit_central.sql` — ADDITIVE, IDEMPOTENT, FORWARD-ONLY, CENTRAL-ONLY; **HUMAN REVIEW REQUIRED before any real project**. `reserve_activation_failure` takes a per-message advisory transaction lock and performs hourly count+insert atomically, service-role execute only. Applied twice only to the local central harness; excluded from salon builds.
+- **Severity**: MEDIUM; closed locally by 20-way real concurrency (ten 400/ten 429/ten rows), mapped-IP and equivalent-IPv6 tests. Production deployment and real ingress XFF behavior remain pending human review.

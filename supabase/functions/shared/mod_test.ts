@@ -90,7 +90,7 @@ Deno.test("SEC-01 ADM-16 salon secret AES-GCM rejects tamper and wrong key witho
 });
 
 Deno.test("SEC-09 activation failures are IP-hashed and the eleventh hourly attempt is blocked", async () => {
-  const rows: { level: "warning"; message: string }[] = [];
+  const rows: { level: "warning" | "error"; message: string }[] = [];
   let countedSince = "";
   const logs: ActivationErrorLogs = {
     count: (message, since) => {
@@ -102,6 +102,9 @@ Deno.test("SEC-09 activation failures are IP-hashed and the eleventh hourly atte
   const ip = "203.0.113.10";
   const ipHash = await hashActivationIp(ip);
   assert(/^[a-f0-9]{64}$/.test(ipHash) && !activationFailureMessage(ipHash).includes(ip));
+  assert(await hashActivationIp("1.2.3.4") === await hashActivationIp("::ffff:1.2.3.4"), "R4S-4 mapped IPv4 has a separate bucket");
+  assert(await hashActivationIp("1.2.3.4") === await hashActivationIp("::ffff:102:304"), "R4S-4 hex-mapped IPv4 has a separate bucket");
+  assert(await hashActivationIp("2001:0db8:0:0:0:0:0:1") === await hashActivationIp("2001:db8::1"), "R4S-4 equivalent IPv6 has a separate bucket");
   await recordActivationFailure(logs, ip);
   assert(rows.length === 1 && rows[0].level === "warning" && !rows[0].message.includes(ip));
   const now = new Date("2026-11-25T12:00:00Z");

@@ -4240,3 +4240,45 @@ python .\tools\trace.py
 > EXIT=1 (expected before the final project gate; 51 AUTO / 80 UNCOVERED)
 ```
 
+## R4S-3/R4S-4/R4S-10/R4S-12 — RED then GREEN
+
+```
+& .\tools\test_functions.ps1  (before fixes)
+> SEC-01 activation transport and configuration failures return fixed safe errors ... FAILED
+> error: Error: R4S-12 hostile device name reached redemption
+> SEC-09 R4S-10 limiter infrastructure failure is 500 with a count-only error ... FAILED
+> SEC-09 R4S-3 twenty parallel failures reserve exactly ten hourly attempts ... FAILED
+> error: Error: 429,400,400,400,400,400,400,400,400,429,429,429,429,429,400,400,400,400,400,429
+> SEC-09 R4S-4 IPv4 and IPv4-mapped IPv6 share one real hourly bucket ... FAILED
+> SEC-09 activation failures are IP-hashed and the eleventh hourly attempt is blocked ... FAILED
+> error: Error: R4S-4 mapped IPv4 has a separate bucket
+> FAILED | 34 passed | 5 failed (16s)
+> EXIT=1
+
+& .\tools\test_functions.ps1  (after migration 003 + handler fixes)
+> SEC-09 R4S-10 limiter infrastructure failure is 500 with a count-only error ... ok
+> SEC-09 R4S-3 twenty parallel failures reserve exactly ten hourly attempts ... ok
+> SEC-09 R4S-4 IPv4 and IPv4-mapped IPv6 share one real hourly bucket ... ok
+> SEC-01 activation transport and configuration failures return fixed safe errors ... ok
+> SEC-09 activation failures are IP-hashed and the eleventh hourly attempt is blocked ... ok
+> ok | 39 passed | 0 failed (23s)
+> EXIT=0
+> Migration 003 applied twice by ensureCentralMigrations; salon migration list remains ['000_schema_migrations.sql'].
+```
+
+Post-critique refinement (reservation-outage log, rightmost-XFF and RPC privilege assertions):
+```
+& .\tools\test_functions.ps1
+> ok | 39 passed | 0 failed (33s)
+> EXIT=0
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (478 files scanned, 15 rules)
+> EXIT=0
+& .\tools\check_sql_hashes.ps1
+> All SQL file hashes verified.
+> EXIT=0
+python .\tools\trace.py
+> FAIL: 80 requirement(s) not covered by any test
+> EXIT=1 (expected; 51 AUTO / 80 UNCOVERED)
+```
+

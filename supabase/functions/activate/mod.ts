@@ -1,4 +1,4 @@
-import { assertActivationAllowed, type ActivationErrorLogs, hashActivationIp, recordActivationFailure } from "../shared/activation_rate_limit.ts";
+import { assertActivationAllowed, ActivationRateLimitError, type ActivationErrorLogs, hashActivationIp, recordActivationFailure } from "../shared/activation_rate_limit.ts";
 import { errorResponse, jsonResponse } from "../shared/http.ts";
 import { type LicensePayload } from "../shared/license_token.ts";
 
@@ -23,32 +23,40 @@ function input(value: unknown): ActivationRequest {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new ActivationError("invalid_code");
   const row = value as Record<string, unknown>;
   if (typeof row.code !== "string" || !row.code.trim() || row.code.length > 64 ||
-    typeof row.device_name !== "string" || !row.device_name.trim() || row.device_name.length > 100 ||
+    typeof row.device_name !== "string" || !row.device_name.trim() || row.device_name.length > 100 || /[<>&\p{Cc}]/u.test(row.device_name) ||
     typeof row.machine_fingerprint_hash !== "string" || !/^[a-f0-9]{64}$/i.test(row.machine_fingerprint_hash) ||
     typeof row.platform !== "string" || !["windows", "android", "ios", "web"].includes(row.platform)) throw new ActivationError("invalid_code");
   return { code: row.code, device_name: row.device_name.trim(), machine_fingerprint_hash: row.machine_fingerprint_hash.toLowerCase(), platform: row.platform };
 }
-async function failed(logs: ActivationErrorLogs, ip: string, kind: ActivationError["kind"] = "invalid_code") {
-  try { await recordActivationFailure(logs, ip); }
-  catch { return errorResponse("internal_error", 500); }
+async function failed(deps: ActivationDeps, ip: string, kind: ActivationError["kind"] = "invalid_code") {
+  try {
+    if (!await recordActivationFailure(deps.logs, ip, deps.clock())) return errorResponse("rate_limited", 429);
+  } catch {
+    await deps.logs.insert({ level: "error", message: "activation_rate_limit_error count=1" }).catch(() => undefined);
+    return errorResponse("internal_error", 500);
+  }
   return kind === "device_limit"
     ? jsonResponse({ error: kind, message: "Device limit reached for this plan" }, 403)
     : jsonResponse({ error: kind }, 400);
 }
 export async function activate(request: Request, deps: ActivationDeps): Promise<Response> {
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
+  const ip = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || "unknown";
   try { await assertActivationAllowed(deps.logs, await hashActivationIp(ip), deps.clock()); }
-  catch { return errorResponse("rate_limited", 429); }
+  catch (error) {
+    if (error instanceof ActivationRateLimitError) return errorResponse("rate_limited", 429);
+    await deps.logs.insert({ level: "error", message: "activation_rate_limit_error count=1" }).catch(() => undefined);
+    return errorResponse("internal_error", 500);
+  }
   let body: ActivationRequest;
   try {
     if (request.method !== "POST") throw new ActivationError("invalid_code");
     body = input(await request.json());
-  } catch { return await failed(deps.logs, ip); }
+  } catch { return await failed(deps, ip); }
   let prepared: { salonId: string; deviceId: string | null };
   try {
     prepared = await deps.db.prepare({ code: body.code, fingerprint: body.machine_fingerprint_hash });
   } catch (error) {
-    if (error instanceof ActivationError) return await failed(deps.logs, ip, error.kind);
+    if (error instanceof ActivationError) return await failed(deps, ip, error.kind);
     return errorResponse("internal_error", 500);
   }
   let c: ActivationConfig;
@@ -71,7 +79,7 @@ export async function activate(request: Request, deps: ActivationDeps): Promise<
   try {
     redeemed = await deps.db.redeem({ code: body.code, deviceId: proposedDeviceId, deviceName: body.device_name, fingerprint: body.machine_fingerprint_hash, platform: body.platform });
   } catch (error) {
-    if (error instanceof ActivationError) return await failed(deps.logs, ip, error.kind);
+    if (error instanceof ActivationError) return await failed(deps, ip, error.kind);
     return errorResponse("internal_error", 500);
   }
   try {
@@ -136,8 +144,15 @@ export class PostgRestActivationDb implements ActivationDatabase, ActivationErro
     if (!response.ok || !match) throw new Error("Activation rate-limit count failed");
     return Number(match[1]);
   }
-  async insert(row: { level: "warning"; message: string }): Promise<void> {
+  async insert(row: { level: "warning" | "error"; message: string }): Promise<void> {
     const response = await this.call("/error_logs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(row) });
     if (!response.ok) throw new Error("Activation failure logging failed");
+  }
+  async reserve(message: string, sinceUtc: string): Promise<boolean> {
+    const response = await this.call("/rpc/reserve_activation_failure", { method: "POST", body: JSON.stringify({ p_message: message, p_since: sinceUtc, p_limit: 10 }) });
+    if (!response.ok) throw new Error("Activation rate-limit reservation failed");
+    const allowed = await response.json();
+    if (typeof allowed !== "boolean") throw new Error("Activation rate-limit reservation failed");
+    return allowed;
   }
 }
