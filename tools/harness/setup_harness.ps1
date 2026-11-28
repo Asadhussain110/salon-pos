@@ -51,8 +51,15 @@ function Invoke-Psql {
     param([string]$Port, [string]$Db, [string]$File)
     $loadPath = Get-SqlLoadPath $File
     try {
-        & $psql -U postgres -h localhost -p $Port -w -d $Db -v ON_ERROR_STOP=1 -f $loadPath
-        if ($LASTEXITCODE -ne 0) { throw "psql failed: $File on port $Port db $Db" }
+        $previousPreference = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = 'Continue'
+            & $psql -U postgres -h localhost -p $Port -w -d $Db -v ON_ERROR_STOP=1 -f $loadPath 2>&1
+            $psqlExit = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $previousPreference
+        }
+        if ($psqlExit -ne 0) { throw "psql failed: $File on port $Port db $Db" }
     } finally {
         if ($loadPath -ne $File) { Remove-Item -LiteralPath $loadPath -Force -ErrorAction SilentlyContinue }
     }

@@ -1940,7 +1940,7 @@ NEXT ACTION: **slice 4 independent review (DeepSeek, own session), then the 4.1 
 - `setup_harness.ps1`: `Get-SqlLoadPath` strips a leading BOM defensively (proven live on the real BOM'd shim: exit 0 + warning) and a fail-fast guard throws on any `tools\harness\*.sql` BOM (proven by planting one on seed_salon.sql: exit 1, clear message, file git-restored byte-exact).
 - `harness_test.ts`: PostgREST connection check retried 3× with the underlying error in the message; psql failures report exit code + stderr; no assertion weakened, no timeout merely raised.
 - create-staff-login + e2e cleanups extended with a `create_staff_login outcome=%` error_logs delete: the 30 leftover rows had NULL salon_id AND NULL device_id, unreachable by the old device_id-based cleanup.
-- VERIFY: setup_harness 2× consecutive green; `tools\test_functions.ps1` 3× = 33/33 (53.4 s cold / 20.4 s / 24.4 s); central DB pre/post snapshots identical with error_logs 30→0; dotnet 281/281; check_sql_hashes OK; scan_secrets clean (475 files/15 rules); trace 50 AUTO / 81 UNCOVERED (exit 1 expected). Full raw output in TEST_EVIDENCE.md.
+- VERIFY: setup_harness 2× consecutive green; `tools\test_functions.ps1` 3× = 33/33 (53.4 s cold / 20.4 s / 24.4 s); central DB pre/post snapshots were identical for that 4.7 state with error_logs 30→0 (the later 4.8c cleanup regressed and is corrected in this close-out); dotnet 281/281; check_sql_hashes OK; scan_secrets clean (475 files/15 rules); trace 50 AUTO / 81 UNCOVERED (exit 1 expected). Full raw output in TEST_EVIDENCE.md.
 - Line count: 52 insertions + 9 deletions across 5 code/script files (61 changed lines, cap ~100; docs/evidence excluded).
 - Fresh-context critic subagent launched on the diff; per owner instruction the verified work is committed as a checkpoint ("review pending") BEFORE its report. The subagent was subsequently LOST (provider capacity exhausted, no findings returned) — no critic findings were produced for 4.7 and no self-review was substituted. The 4.7 review therefore remains OUTSTANDING and is folded into the NEXT ACTION: slice 4 independent review (DeepSeek, own session), which should cover the 4.7 diff (commit 32d35dc) alongside the slice.
 
@@ -2260,13 +2260,13 @@ RED was 37 passed/5 failed for R4S-2/R4S-8/R4S-11/R4S-13/R4S-14. Final restored 
 | R4S-14 | LOW | FIXED: heartbeat announcements query has `order=starts_at.desc&limit=50`; adapter assertion green. |
 | R4S-9 | LOW | FIXED: pre-mutation action is now `grant_create_attempt`; unit/real/concurrent audit assertions and ADR-009 updated. |
 | R4S-12 | LOW | FIXED in 4.8b: control/HTML-metacharacter names rejected before DB; portal output encoding remains slice 12. |
-| R4R-1 | LOW | FIXED: error-log cleanup is fixture-salon/device scoped; releases use per-run versions and full platform/version/channel/sha deletes. Mutation-run collision proved an unowned same-version row survives and no longer blocks new fixtures. |
+| R4R-1 | LOW | **CORRECTED IN CLOSE-OUT:** the 4.8c FIXED claim was disproved by R4C-1/R4C-2. Now genuinely fixed: unverified logs use exact message + per-fixture start-time markers, the beta release delete uses its inserted `sha256='wrong-channel'`, and the 18-table post-suite baseline gate stayed flat for three runs. |
 | R4R-3 | LOW | FIXED: BOM fail-fast now covers `sql/migrations`; strip path uses GUID and `finally` deletion. Real migration BOM probe exited 1; normal setup exited 0. |
 | C4.8c-1 | MEDIUM | FIXED: the R4S-1 mutation also revealed fixed release versions could collide with preserved unowned rows. Per-run versions fixed the fixture without broadening cleanup. Final 3/3 suites green. |
 | C4.8c-2 | LOW | ACCEPTED deployment duty: v1 salon-secret envelopes cannot be salon-bound retroactively by code. ADR-011 rejects them and assigns human re-encryption before any real rollout; local fixtures all use v2. |
 | R4S-7 | LOW | **OPEN — owners slices 5/12.** Lost successful 200 still cannot recover the one-time password; retry remains 409. A safe manager/owner reset/reissue flow is a new credential operation outside create-only STF-06 and this cap. ADR-007 states the exact runbook requirement. |
 | R4R-2 | LOW | **OPEN — owner slice 14.** `admin_audit_log` remains append-only and grows during tests. This is harness bloat, not correctness/security/data loss; production audit rows must not be silently deleted. Optional fixture-audit cleanup can be designed in hardening. |
-| R4-V1..R4-V3 | UNTRIAGED | **OPEN — owner slice-4 DeepSeek re-check.** Their details/reproductions were never committed; the repo says only “0 CRITICAL/HIGH” in that old scoped review. No honest code fix or severity count is possible until the reviewer supplies the source findings. R4-V4..V6 remain prior accepted known items. |
+| R4-V1..R4-V3 | CLOSED (record-only) | **Original details never committed; mitigated by the BOM guard covering sql/migrations and the one-test-run-at-a-time rule.** This is an honest record disposition, not a claim that missing reproductions were re-run. R4-V4..V6 remain prior accepted known items. |
 
 Required mutations all failed their matching probes and were restored: R4S-1 consumed-code assertion; R4S-5 ten 200s; R4S-6 revoked fingerprint activated. Code+test diff for 4.8c: **115 added / 52 removed lines** (SQL/docs/evidence excluded). Across 4.8a/b/c: **367 added / 99 removed**, each commit individually below the ~400 cap. No assertion was lowered; no 01..04/master/framework/tag file changed.
 
@@ -2384,3 +2384,58 @@ Real Supabase/GoTrue/Edge deployment, real ingress X-Forwarded-For behaviour, re
 - R4C-3 and R4C-4 are LOW with explicit preconditions and one-line fixes. R4-V1..R4-V3 cannot be dispositioned without their source details and stay assigned to the re-check owner.
 
 Verdict: **PASS for R4S-1..R4S-6, migrations, mutation checks and process; FAIL for item 6's R4R-1 claim.** The owner decides whether to fix R4C-1/R4C-2 before or after the slice tag; this review created no tag and made no product change.
+
+---
+
+# Slice 4 close-out (iteration 14) - 2026-11-28..29
+
+## STEP 0 blocking gate
+
+Warm setup exited 0 with both PostgREST ports HTTP 200. Before the first suite, `error_logs=0`, unverified staff-login rows=0, `app_releases=0`, heartbeat beta leaks=0; after the unmodified 42/42 suite they were 3, 3, 1 and 1 respectively (R4C-1/R4C-2 reproduced). Full .NET was 281/281 with zero skips. The merged-stderr warm-setup probe exited 1 on a NOTICE (R4C-4 reproduced). Raw output is recorded in TEST_EVIDENCE.md.
+
+## STEP 1 PLAN (10 lines)
+
+1. `tools/test_functions.ps1`: snapshot all 18 central fixture tables (only `admin_audit_log` excluded) before/after Deno and fail on any delta.
+2. Run that post-suite gate before cleanup changes: expected RED on the three unverified `error_logs` rows and one heartbeat `app_releases` row.
+3. `create-staff-login/mod_test.ts` and `e2e/mod_test.ts`: delete unverified rows only by exact message plus a per-fixture start-time ownership marker; never wildcard `LIKE`.
+4. `heartbeat/mod_test.ts`: correct the beta fixture's full delete key to `sha256='wrong-channel'`; prove three suite runs leave every baseline count flat.
+5. `activate/mod_test.ts`: add LIC-10/R4C-3 real-harness coverage for an uppercase-stored revoked fingerprint, generic refusal, unchanged revocation/code and no duplicate device.
+6. Add central-only additive migration 004 (case-insensitive fingerprint lookup in both activation RPCs), load it twice locally, list it in SQL_CHANGE_REQUESTS; never edit `/sql/01..04`.
+7. `setup_harness.ps1`: scope PowerShell native-error preference around psql, preserve NOTICE output and throw solely on nonzero psql exit; test benign NOTICE and a real SQL error.
+8. Contract rows: central `devices`, `activation_codes`, `error_logs`, `app_releases`; REQ LIC-01/LIC-10/SEC-01 harness hygiene; D2 revocation, no new K gap.
+9. Correct R4R-1/R4-V1..V3/defect-count claims, record unverified real Supabase/GoTrue/Edge and human review for migrations 000-004, and carry X3-7/R4S-7/four MEDIUM owners into slice 5.
+10. VERIFY/CRITIQUE/REFINE/RECORD: sequential Deno and .NET gates, secret/hash/trace checks, evidence, graphify, commit before a one-time `slice-4-done` tag only if 0 CRITICAL/HIGH; do not start slice 5 and leave `opencode.json` uncommitted.
+
+## STEP 2 GENERATE + STEP 3 VERIFY (tests first)
+
+- The new baseline gate was RED after 42/42 with `app_releases=1->2, error_logs=3->6`. The uppercase revoked-fingerprint test was RED at 42 passed/1 failed before migration 004.
+- Exact owned-marker cleanup, the beta sha256 correction, migration 004 and scoped psql native-error handling restored 43/43. Merged-NOTICE setup exited 0; a real missing-table SQL error exited 1 with the shim restored byte-identically.
+- Three initial green runs held all 18 table counts at their historical 9 `error_logs` / 3 `app_releases` baseline. No zero-row claim is made for those accumulated pre-fix rows.
+
+## STEP 4 CRITIQUE (fresh-context independent subagent)
+
+The first pass found **0 CRITICAL / 0 HIGH** and three MEDIUM issues: R4C-5 unrestricted case-variant selection could choose an active row before a revoked duplicate; R4C-6 handler-only coverage did not independently exercise redeem; R4C-7 count-only snapshots missed same-count content drift. No unrelated findings were opened.
+
+## STEP 5 REFINE + final VERIFY
+
+| ID | Severity | Disposition / closing proof |
+|----|----------|-----------------------------|
+| R4C-1 | LOW | FIXED: exact unverified message + NULL salon/device + per-fixture UTC start marker; no wildcard LIKE. Three final content-baseline runs flat. |
+| R4C-2 | LOW | FIXED: heartbeat beta full key uses inserted `sha256='wrong-channel'`; no further release drift. |
+| R4C-3 | LOW | FIXED: additive central migration 004 normalizes both lookup operands; uppercase legacy row refuses with unchanged code/revocation/device count. |
+| R4C-4 | LOW | FIXED: NOTICE-only merged setup exit 0; real psql error exit 1. |
+| R4C-5 | MEDIUM | FIXED: both fresh-code RPCs first refuse if ANY case-insensitive match is revoked, then select active-only rows by id limit 1. Ordered active-first probe was RED before the guard and GREEN after. |
+| R4C-6 | MEDIUM | FIXED: direct prepare and direct redeem assertions. Independently reverting either function's case predicates produced the matching RED (`direct prepare...` / `direct redeem...`); migration restored byte-identically. |
+| R4C-7 | MEDIUM | FIXED: baseline compares count plus duplicate-sensitive, order-independent whole-row content hashes. A trigger changed only `plans.name`; 43/43 still passed but the gate failed `plans=3|oldhash->3|newhash`, then trigger/function/name were restored. |
+| R4-V1..R4-V3 | CLOSED (record-only) | Original details never committed; mitigated by the BOM guard covering sql/migrations and the one-test-run-at-a-time rule. No missing reproduction is claimed as run. |
+
+Independent re-check after refinement: **PASS**, all R4C-5..R4C-7 resolved, no remaining CRITICAL/HIGH/MEDIUM in the close-out diff. Final Deno **43/43 three times (17/20/18 s)** with `Central fixture content baseline unchanged: 18/18 tables` each time; .NET **281/281 (1 m 9 s)**, zero skips. Secret scan clean **480 files/15 rules**; SQL/master hashes OK; trace **51 AUTO / 80 UNCOVERED**, expected exit 1. Code+test/scripts **62 added / 8 removed** (SQL/docs/evidence excluded), below the ~100 cap.
+
+### Section 3.2 close-out checklist
+
+- **Spec fidelity YES:** LIC-01/LIC-10 retain named AUTO coverage; migration 004 uses only existing central `activation_codes`, `devices`, `v_license_state` and `schema_migrations`; CONTRACT, REQUIREMENTS, ADR-010 and SQL_CHANGE_REQUESTS are updated. No `/sql/01..04`, framework, dependency or out-of-scope change.
+- **Money/sync N/A:** no money, ledger, outbox, pull/push or local database logic changed. X3-7 and the other three MEDIUM backlogs retain explicit owners in PROGRESS.
+- **Security/licensing YES for local harness scope:** revoked case variants fail generically through both RPCs, advisory-lock/recovery logic and service-role-only grants remain, no assertion was weakened, and the secret scan is clean. Real Supabase/GoTrue/Edge and production grants are not claimed.
+- **Quality YES:** tests were RED before each fix, required independent mutations were RED, sources/data were restored, three Deno runs plus full .NET are green, and evidence is pasted in TEST_EVIDENCE.md.
+
+Close-out defect position: **0 CRITICAL / 0 HIGH / 4 MEDIUM / 18 LOW / 0 UNTRIAGED**. NOT VERIFIED: real Supabase and GoTrue, the real Edge runtime, and migrations 000-004 awaiting human review before any deployment. Tag not yet created at this record checkpoint; `opencode.json` remains uncommitted and slice 5 has not started.

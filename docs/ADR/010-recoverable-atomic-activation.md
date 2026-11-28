@@ -4,7 +4,7 @@
 Accepted (slice 4, remediation 4.8)
 
 ## Decision
-Activation uses additive central migration `002_activation_recovery_central.sql`; the immutable baseline `redeem_activation_code` is not changed and is no longer called by the Edge Function.
+Activation uses additive central migration `002_activation_recovery_central.sql`; additive migration `004_activation_fingerprint_case_central.sql` additionally makes both fingerprint lookups case-insensitive for legacy stored rows. The immutable baseline `redeem_activation_code` is not changed and is no longer called by the Edge Function. Both migrations are local-only pending human review.
 
 1. `prepare_activation_code` validates the code and fingerprint without mutating either table. For an unused code it returns the salon and any existing active device for that fingerprint. For the same code and fingerprint redeemed within the last 15 minutes it returns the original device; any other fingerprint, an expired retry window, or a revoked device receives the existing generic `invalid_code` response.
 2. The handler reads and validates salon configuration and signs the token **before** fresh redemption. A configuration, clock, or signing failure therefore consumes no code and creates no device. The Edge handler generates the proposed device UUID so it can sign before the SQL mutation.

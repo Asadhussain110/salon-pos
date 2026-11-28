@@ -144,10 +144,11 @@ Deno.test("STF-06 SEC-05 SEC-06 bounded input and injection strings fail before 
 
 Deno.test("STF-06 SEC-01 SEC-02 SEC-06 SEC-07 real harness owner manager helper conflict forged and cross salon", async () => {
   const jwt = await serviceJwt(), pair = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]) as CryptoKeyPair;
+  const runStarted = new Date().toISOString(), unverifiedMessage = "create_staff_login outcome=refused count=1 actor_staff_id=unverified";
   const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
   const encrypted = await encryptSalonSecret(jwt, secretsKey, salon);
   const central = new PostgRestStaffLoginCentral("http://127.0.0.1:3000", jwt, fetch, "");
-  const cleanupCentral = `delete from public.error_logs where salon_id='${salon}' or device_id='${device}'; delete from public.salons where id='${salon}';`;
+  const cleanupCentral = `delete from public.error_logs where salon_id='${salon}' or device_id='${device}' or (salon_id is null and device_id is null and message='${unverifiedMessage}' and created_at>='${runStarted}'); delete from public.salons where id='${salon}';`;
   const cleanupSalon = `delete from public.staff where id in ('${targetManager}','${otherManager}','${targetHelper}'); delete from auth.users where email like 'staff-login-%@example.test'; delete from public.audit_log where record_id in ('${targetManager}','${otherManager}','${targetHelper}');`;
   await psql(cleanupCentral); await psql(cleanupSalon, "salon");
   try {

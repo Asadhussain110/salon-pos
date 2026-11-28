@@ -13,6 +13,7 @@ const secretsKey = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
 let sequence = 0;
 async function setup() {
   await ensureSupportGrantMigration();
+  const runStarted = new Date().toISOString(), unverifiedMessage = "create_staff_login outcome=refused count=1 actor_staff_id=unverified";
   assert(!(await Deno.readTextFile("sql/build/02_salon_template.full.sql")).includes("create_support_grant_singleton"));
   const n = ++sequence, salonId = crypto.randomUUID(), staffId = crypto.randomUUID();
   const code = `E2E-${salonId.slice(0, 8).toUpperCase()}`, ip = `198.51.100.${n}`, fingerprint = salonId.replaceAll("-", "").padEnd(64, "a");
@@ -23,7 +24,7 @@ async function setup() {
   const failureMessage = `activation_failed ip_sha256=${await hashActivationIp(ip)}`;
   const sign = (payload: LicensePayload) => signLicenseToken(payload, pair.privateKey);
   const central = new PostgRestStaffLoginCentral(centralUrl, jwt, fetch, "");
-  const cleanupCentral = `delete from public.error_logs where salon_id='${salonId}' or message='${failureMessage}'; delete from public.salons where id='${salonId}';`;
+  const cleanupCentral = `delete from public.error_logs where salon_id='${salonId}' or message='${failureMessage}' or (salon_id is null and device_id is null and message='${unverifiedMessage}' and created_at>='${runStarted}'); delete from public.salons where id='${salonId}';`;
   const cleanupSalon = `delete from public.staff where id='${staffId}'; delete from public.audit_log where record_id='${staffId}'; delete from auth.users where email='${email}';`;
   await psql(cleanupCentral); await psql(cleanupSalon, "salon");
   await psql(`insert into public.salons(id,code,name,display_name,supabase_url,supabase_anon_key,status) values('${salonId}','e2e-${n}','E2E','E2E Salon','http://127.0.0.1:3001','test-public-anon','active'); insert into public.licenses(salon_id,plan_id,paid_until,features) select '${salonId}',id,now()+interval '30 days','{"barcode":true}' from public.plans where code='basic'; insert into public.activation_codes(salon_id,code_hash,expires_at) values('${salonId}',encode(extensions.digest('${code}','sha256'),'hex'),now()+interval '72 hours'); insert into public.salon_secrets(salon_id,service_role_key_encrypted) values('${salonId}','${encrypted}');`);

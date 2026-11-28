@@ -227,6 +227,35 @@ Deno.test("LIC-10 ADM-08 R4S-6 fresh code cannot clear portal revocation", async
   } finally { await psql(f.cleanup); }
 });
 
+Deno.test("LIC-10 R4C-3 uppercase and case-variant revoked fingerprints cannot be bypassed", async () => {
+  const ip = "203.0.113.86", code = "REVOKE-CASE", duplicateCode = "REVOKE-DUP", orderedCode = "REVOKE-ORDER", fingerprint = "c".repeat(64), f = await realActivationFixture([code, duplicateCode, orderedCode], ip), sign = await signer();
+  const device = crypto.randomUUID();
+  try {
+    await psql(`insert into public.devices(id,salon_id,name,machine_fingerprint,platform,is_revoked,revoked_at) values('${device}','${f.salon}','Legacy Revoked PC','${fingerprint.toUpperCase()}','windows',true,'2026-11-01T00:00:00Z');`);
+    let prepareRefused = false;
+    try { await f.db.prepare({ code, fingerprint }); }
+    catch (error) { prepareRefused = error instanceof ActivationError && error.kind === "invalid_code"; }
+    assert(prepareRefused, "direct prepare bypassed the uppercase-stored revoked fingerprint");
+    const response = await activate(request(code, ip, fingerprint), f.deps(sign.sign));
+    assert(response.status === 400 && await response.text() === '{"error":"invalid_code"}', "uppercase-stored revoked fingerprint was bypassed");
+    let directRefused = false;
+    try { await f.db.redeem({ code, deviceId: crypto.randomUUID(), deviceName: "Direct PC", fingerprint, platform: "windows" }); }
+    catch (error) { directRefused = error instanceof ActivationError && error.kind === "invalid_code"; }
+    assert(directRefused, "direct redeem bypassed the uppercase-stored revoked fingerprint");
+    assert((await psql(`select is_revoked and revoked_at='2026-11-01T00:00:00Z' from public.devices where id='${device}';`)) === "t");
+    assert(await codeState(f.salon, code) === "t" && (await psql(`select count(*) from public.devices where salon_id='${f.salon}';`)) === "1");
+    await psql(`insert into public.devices(id,salon_id,name,machine_fingerprint,platform) values('${crypto.randomUUID()}','${f.salon}','Active Case Variant','${fingerprint}','windows');`);
+    const duplicate = await activate(request(duplicateCode, ip, fingerprint), f.deps(sign.sign));
+    assert(duplicate.status === 400 && await duplicate.text() === '{"error":"invalid_code"}', "active case-variant hid a revoked fingerprint");
+    assert(await codeState(f.salon, duplicateCode) === "t" && (await psql(`select count(*) from public.devices where salon_id='${f.salon}';`)) === "2");
+    const orderedFingerprint = "e".repeat(64);
+    await psql(`insert into public.devices(id,salon_id,name,machine_fingerprint,platform) values('${crypto.randomUUID()}','${f.salon}','Active Uppercase','${orderedFingerprint.toUpperCase()}','windows'); insert into public.devices(id,salon_id,name,machine_fingerprint,platform,is_revoked,revoked_at) values('${crypto.randomUUID()}','${f.salon}','Revoked Lowercase','${orderedFingerprint}','windows',true,'2026-11-01T00:00:00Z');`);
+    const ordered = await activate(request(orderedCode, ip, orderedFingerprint), f.deps(sign.sign));
+    assert(ordered.status === 400 && await ordered.text() === '{"error":"invalid_code"}', "first active row hid a later revoked case-variant");
+    assert(await codeState(f.salon, orderedCode) === "t" && (await psql(`select count(*) from public.devices where salon_id='${f.salon}';`)) === "4");
+  } finally { await psql(f.cleanup); }
+});
+
 Deno.test("LIC-10 R4S-5 ten parallel activations leave one active device on a one-device plan", async () => {
   const ip = "203.0.113.83", codes = Array.from({ length: 10 }, (_, i) => `RACE-${i}`), f = await realActivationFixture(codes, ip), sign = await signer();
   try {

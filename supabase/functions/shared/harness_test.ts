@@ -56,11 +56,11 @@ let centralMigrations: Promise<void> | null = null;
 export function ensureCentralMigrations(): Promise<void> {
   return centralMigrations ??= (async () => {
     await psql(await Deno.readTextFile("sql/migrations/000_schema_migrations.sql"));
-    for (const file of ["001_support_grant_singleton_central.sql", "002_activation_recovery_central.sql", "003_activation_rate_limit_central.sql"]) {
+    for (const file of ["001_support_grant_singleton_central.sql", "002_activation_recovery_central.sql", "003_activation_rate_limit_central.sql", "004_activation_fingerprint_case_central.sql"]) {
       const sql = await Deno.readTextFile(`sql/migrations/${file}`);
       await psql(sql); await psql(sql);
     }
-    assert(await psql("select count(*) from public.schema_migrations where version in ('001_support_grant_singleton_central','002_activation_recovery_central','003_activation_rate_limit_central');") === "3");
+    assert(await psql("select count(*) from public.schema_migrations where version in ('001_support_grant_singleton_central','002_activation_recovery_central','003_activation_rate_limit_central','004_activation_fingerprint_case_central');") === "4");
     await psql("notify pgrst, 'reload schema';");
     const jwt = await serviceJwt();
     for (let attempt = 0; attempt < 20; attempt++) {

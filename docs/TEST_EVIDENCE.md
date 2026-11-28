@@ -3845,7 +3845,8 @@ Proven locally: committed BOM removed with content otherwise untouched; every .s
 loads is BOM-free; setup_harness strips any leading BOM defensively (proven on the real BOM'd
 shim) and fails fast with a clear message on harness .sql BOMs (proven by planting one); the
 Deno connection check retries and surfaces the underlying error instead of a generic "harness
-not running"; the suite leaves central pristine (identical pre/post snapshots, error_logs 30→0);
+not running"; the 4.7 run left central pristine from that baseline (identical pre/post snapshots, error_logs 30→0).
+The later 4.8c cleanup regressed (R4C-1/R4C-2); the close-out below supersedes any reading of this as a current zero-row invariant;
 33/33 Deno three times in a row; 281/281 .NET.
 
 NOT verified / boundary: the original flaky 3-failure run was NOT reproduced in this session
@@ -4375,4 +4376,183 @@ python -m graphify update .
 ```
 
 NOT VERIFIED: real Supabase/GoTrue/Edge deployment, real ingress XFF behavior, production v1-secret re-encryption, desktop/portal UI. No real credentials/projects were touched. `opencode.json` remains uncommitted; no tag was created or moved.
+
+---
+
+# Slice 4 close-out (2026-11-28..29) — R4C-1..R4C-7 and exit gates
+
+All commands ran sequentially on PowerShell 5.1 with other test sessions closed. The historical 4.7 `error_logs 30→0` output above is not a claim about the later 4.8c code; this section records the independent re-check's leaks and the new baseline invariant.
+
+## STEP 0 baseline and leak reproduction
+
+```
+& .\tools\harness\setup_harness.ps1
+> central schema already loaded - skipping 01
+> salon schema already loaded - skipping 02 and seed
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+> SETUP_EXIT=0
+
+Central counts BEFORE the unmodified suite:
+> error_logs|0
+> unverified_error_logs|0
+> app_releases|0
+> heartbeat_beta_leaks|0
+
+& .\tools\test_functions.ps1
+> ok | 42 passed | 0 failed (26s)
+
+Central counts AFTER that one suite:
+> error_logs|3
+> unverified_error_logs|3
+> app_releases|1
+> heartbeat_beta_leaks|1
+> ...|windows|93.0.0-19307808|beta|wrong-channel|wrong-sig
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed:     0, Passed:   281, Skipped:     0, Total:   281, Duration: 1 m 47 s - Salon.Tests.dll (net10.0)
+```
+
+R4C-4 was also reproduced before the fix by merging stderr exactly as CI does:
+```
+powershell -NoProfile -Command "& { & '.\tools\harness\setup_harness.ps1' 2>&1 | Tee-Object -Variable captured }"
+> psql.exe : ... NOTICE: schema "auth" already exists, skipping
+> NativeCommandError at setup_harness.ps1:54
+> MERGED_NOTICE_SETUP_EXIT=1
+```
+
+## Tests first — both new guards RED
+
+The new 18-table post-suite baseline assertion ran with the old cleanup and failed after an otherwise green suite:
+```
+> ok | 42 passed | 0 failed (18s)
+> Central fixture rows leaked (admin_audit_log excluded): app_releases=1->2, error_logs=3->6
+> EXIT=1
+```
+
+The new uppercase-stored revoked-fingerprint test ran before migration 004:
+```
+> LIC-10 R4C-3 uppercase-stored revoked fingerprint cannot be bypassed ... FAILED
+> error: Error: uppercase-stored revoked fingerprint was bypassed
+> FAILED | 42 passed | 1 failed (18s)
+> EXIT=1
+```
+
+## Fixes and R4C-4 adversarial verification
+
+- Unverified staff-login audit rows are deleted by exact full message plus `created_at >=` the owning fixture's UTC start marker and NULL salon/device keys; no wildcard `LIKE` was introduced.
+- The heartbeat beta delete now uses the inserted full key including `sha256='wrong-channel'` (signature remains `wrong-sig`).
+- Additive central migration 004 applies case-insensitive lookup to both activation RPCs and is loaded twice by the harness.
+- psql invokes with native-error preference `Continue` only inside `Invoke-Psql`; its real exit code is checked after restoration of the caller preference.
+
+```
+Merged-NOTICE setup after the fix:
+> ... NOTICE: schema "auth" already exists, skipping
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+> MERGED_NOTICE_SETUP_EXIT=0
+
+Real psql error probe (temporary missing-table SELECT appended to the shim, restored in finally):
+> psql:...supabase_shim.sql:130: ERROR: relation "public.r4c4_table_that_does_not_exist" does not exist
+> psql failed: ...supabase_shim.sql on port 5432 db central
+> REAL_SQL_ERROR_SETUP_EXIT=1
+> SHIM_RESTORED=True
+```
+
+## Independent critique refinement — R4C-5/R4C-6/R4C-7
+
+The fresh-context critic found no CRITICAL/HIGH but required any-revoked duplicate handling, direct coverage of both RPCs, and whole-content baselines. These cases were also proven RED before refinement:
+
+```
+Ordered active-uppercase row followed by revoked-lowercase case variant:
+> error: Error: first active row hid a later revoked case-variant
+> FAILED | 42 passed | 1 failed (17s)
+
+Prepare-only case-predicate reversion:
+> error: Error: direct prepare bypassed the uppercase-stored revoked fingerprint
+> PREPARE_CASE_MUTATION_EXIT=1
+
+Redeem-only case-predicate reversion:
+> error: Error: direct redeem bypassed the uppercase-stored revoked fingerprint
+> REDEEM_CASE_MUTATION_EXIT=1
+> MIGRATION_RESTORED=True
+
+Same-count content mutation (temporary salons INSERT trigger changes only plans.name):
+> ok | 43 passed | 0 failed (19s)
+> Central fixture baseline drift (admin_audit_log excluded):
+> plans=3|d2d64398384486371597ad35c0cbd22c->3|1bec93b6cab86bf23de02ce8e29baf31
+> CONTENT_DRIFT_PROBE_EXIT=1
+
+Restore check:
+> basic|Basic
+> drift trigger count|0
+> drift function count|0
+```
+
+Migration 004 now refuses when any case-insensitive match is revoked, then deterministically selects active-only rows. The baseline compares each table's count and an order-independent aggregate of per-row hashes, including duplicates. The independent re-check returned PASS with no remaining CRITICAL/HIGH/MEDIUM in the close-out diff.
+
+## Final restored regression — three Deno runs, flat fixture baselines
+
+Before the first green run, the three earlier RED/reproduction suites had left `error_logs=9`, `app_releases=3`. Those historical rows were deliberately not broadly deleted; the gate proves no further drift and never claims the database is zero.
+
+```
+RUN 1: ok | 43 passed | 0 failed (17s)
+       Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded). EXIT=0
+RUN 2: ok | 43 passed | 0 failed (20s)
+       Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded). EXIT=0
+RUN 3: ok | 43 passed | 0 failed (18s)
+       Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded). EXIT=0
+
+Each run also printed:
+> Salon SQL build twice unchanged: B9FBB1C51A6F07552EEFA6E4148A3155BAE5E56244370F703EECF2FD6B0C140C
+> Migrations included: ['000_schema_migrations.sql']
+> LIC-10 R4C-3 uppercase and case-variant revoked fingerprints cannot be bypassed ... ok
+
+Central counts after all three green runs (unchanged from their 9/3 baseline):
+> error_logs|9
+> unverified_error_logs|9
+> app_releases|3
+> heartbeat_beta_leaks|3
+> 004_activation_fingerprint_case_central
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed:     0, Passed:   281, Skipped:     0, Total:   281, Duration: 1 m 9 s - Salon.Tests.dll (net10.0)
+```
+
+The 18 asserted tables are all central fixture tables from CONTRACT.md: activation_codes, admin_users, announcements, app_releases, devices, error_logs, license_payments, licenses, package_templates, plans, reminders_log, salon_health, salon_secrets, salons, service_templates, support_access_log, support_grants and template_pushes. Only admin_audit_log is excluded as requested; schema_migrations is migration metadata, not a fixture table.
+
+## Required gates
+
+```
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (480 files scanned, 15 rules)
+> EXIT=0
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+> EXIT=0
+
+python .\tools\trace.py
+> Found 131 requirement IDs
+> LIC-01: AUTO test in supabase\functions\activate\mod_test.ts
+> LIC-10: AUTO test in supabase\functions\activate\mod_test.ts
+> FAIL: 80 requirement(s) not covered by any test
+> TRACE_EXIT=1 (EXPECTED before the final project gate; 51 AUTO / 80 UNCOVERED)
+
+python -m graphify update .
+> AST extraction: 34/34 uncached files (100%) [12 workers]
+> warning: 1 file(s) had syntax errors ... mobile/linux/runner/my_application.h (pre-existing)
+> [graphify watch] Rebuilt: 2435 nodes, 6204 edges, 144 communities
+> graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+> EXIT=0
+```
+
+NOT VERIFIED: real Supabase and GoTrue, the real Edge runtime, and real deployment/ingress behavior. Migrations 000, 001, 002, 003 and 004 are local-only and await human review before any deployment. No `/sql/01..04` or master-prompt file changed; `opencode.json` remains uncommitted.
 
