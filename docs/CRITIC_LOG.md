@@ -2271,3 +2271,116 @@ RED was 37 passed/5 failed for R4S-2/R4S-8/R4S-11/R4S-13/R4S-14. Final restored 
 Required mutations all failed their matching probes and were restored: R4S-1 consumed-code assertion; R4S-5 ten 200s; R4S-6 revoked fingerprint activated. Code+test diff for 4.8c: **115 added / 52 removed lines** (SQL/docs/evidence excluded). Across 4.8a/b/c: **367 added / 99 removed**, each commit individually below the ~400 cap. No assertion was lowered; no 01..04/master/framework/tag file changed.
 
 Local defect position after remediation: **0 CRITICAL / 0 HIGH / 4 MEDIUM / 18 LOW**, plus untriaged R4-V1..V3 whose old details are absent. This is not an independent exit approval. NEXT is exactly: **independent re-check of R4S-1..R4S-6 by DeepSeek, then tag slice-4-done once**.
+
+---
+
+# Independent re-check, slice 4 remediation 4.8
+
+**Date:** 2026-11-28 · **Reviewer stance:** fresh context, no authorship, findings only.
+**Scope:** the 4.8 remediation diff `43cdaff..HEAD` (`f6a40bb` 4.8a, `57b519b` 4.8b, `117d92e` 4.8c), the review section "Independent end-of-slice review, slice 4" (R4S-1..R4S-14), ADR-010/ADR-011, migrations 002/003, and every MEDIUM/LOW disposition. This re-check did **not** change product code, tests, SQL, the master prompt, framework files or any tag; it did not start slice 5. `opencode.json` remains uncommitted.
+
+## Environment discipline
+
+- Before the first run: no `deno`, `psql` test, or other agent session held the databases (only my own `opencode` tree and an unrelated VS Code `dotnet` language server). All runs were strictly sequential; every probe file was inside `supabase/functions/r4recheck/` and the directory is deleted.
+- Harness: PostgREST `:3000`/`:3001` HTTP 200, Postgres `:5432`/`:5433` up.
+- Final `git status --short`: ` M opencode.json` only. `sql/01..04` hashes OK, `docs/MASTER_PROMPT.md` OK.
+
+## STEP 0 blocking gate (reproduced)
+
+| Run | Result |
+|---|---|
+| `tools/harness/setup_harness.ps1` #1 | exit **0**, both PostgREST ports HTTP 200, `central/salon schema already loaded` |
+| `tools/harness/setup_harness.ps1` #2 | exit **0**, idempotent, both ports HTTP 200 |
+| `tools/test_functions.ps1` #1 | **42 passed / 0 failed** (29 s) |
+| `tools/test_functions.ps1` #2 | **42 passed / 0 failed** (23 s) |
+| `tools/test_functions.ps1` #3 | **42 passed / 0 failed** (24 s) |
+| `dotnet test .\desktop\Salon.slnx --no-restore` | **281 passed / 0 failed / 0 skipped** (1 m 47 s) |
+
+All expected counts met. Probes were then run, deleted, and the suites re-run: **42/42 twice post-probe (20 s, 24 s)** and **281/281 post-probe (1 m 56 s)**, which proves the suites are unchanged by the probes.
+
+## Probe results (13 real-harness cases + 1 finding probe, temporary and deleted)
+
+| # | Probe | Result |
+|---|---|---|
+| 1 | R4S-1 config failure: 500, code still unused, no device, retry 200 | **PASS** |
+| 2 | R4S-1 lost 200: same code/fingerprint retry → same `device_id`, fresh token, exactly one device | **PASS** |
+| 3 | R4S-1 different fingerprint on used code → `{"error":"invalid_code"}` 400, one device | **PASS** |
+| 4 | R4S-1 window abuse: revoked → 400, deleted → 400, 16-minute window → 400, another salon's same-fingerprint device never returned, device count unchanged | **PASS** |
+| 5 | R4S-6 fresh code + revoked fingerprint, request case/whitespace/unicode variants → all 400; `revoked_at` byte-identical; no code consumed; one device | **PASS** |
+| 6 | R4S-5 20 parallel valid codes on `max_devices=1` with a 250 ms insert trigger → exactly one 200, one active device, one used code, zero waiting/held advisory locks | **PASS** |
+| 7 | R4S-5 lock after a crash: holder backend terminated mid-transaction → advisory locks held 1 → **0** | **PASS** |
+| 8 | R4S-3 30 parallel failures → admitted 400s ≤ 10, rest 429, `error_logs` rows == admitted | **PASS** |
+| 9 | R4S-4 `1.2.3.4`, `::ffff:1.2.3.4`, `::ffff:c000:22c`, padded IPv4 share one hash; 10 failures then mapped/hex-mapped → 429; `2001:db8::44` vs `2001:0db8:0:0:0:0:0:44` share one bucket; leftmost XFF spoof (`192.0.2.199, <real>`) → 429 and creates no second bucket | **PASS** |
+| 10 | R4S-2 final `allowed` audit outage after a **real** Auth create + real `staff.auth_user_id` link → HTTP 200 with the original credential, staff linked, fallback exactly `create_staff_login_audit_failure count=1`, no password/token/JWT/CNIC/email in logs or fallback, retry 409 | **PASS** |
+| 11 | Migrations 002/003 applied twice again → one `schema_migrations` row each, baseline `redeem_activation_code` still present, anon+authenticated `has_function_privilege` = false for all three RPCs, service_role = true, real PostgREST anon/authenticated `redeem_activation_code_v2` → 401/403 | **PASS** |
+| 12 | Adversarial: two valid codes + one fingerprint in parallel → 2×200, exactly **one** device, both responses report the same `device_id` | **PASS** |
+| 13 | Adversarial: salon A code with salon B's same-fingerprint device → salon A's own device returned, salon B's row untouched | **PASS** |
+| 14 | Adversarial: 65-char, 63-char, non-hex, unicode and whitespace fingerprint → all 400, code unused, no device; replay at 14 m 55 s → 200, at 15 m 05 s → 400 | **PASS** |
+| 15 | **Finding probe:** revoked device stored with an **uppercase** fingerprint + lowercase request → **HTTP 200 + signed token; a duplicate active device is created** (see R4C-3) | **FAIL (finding)** |
+
+## Mutation checks (each fix reverted once, probe must fail, exact restore)
+
+| Fix | Mutation applied | Probe result | Restore proof |
+|---|---|---|---|
+| R4S-1 idempotent recovery | removed the used-code recovery branch from `prepare_activation_code` and `redeem_activation_code_v2` | **RED** – `lost-response retry HTTP 400`, `same-code retry did not return the original device` (2 passed / 2 failed) | file SHA-256 `03F1FE45…9E0B`, `md5(prosrc)` `600402bc…` / `fb95f408…`, 4/4 green |
+| R4S-5 salon lock | removed `pg_advisory_xact_lock(hashtextextended(salon,0))` from `redeem_activation_code_v2` | **RED** – twenty-way statuses `200,403,403,403,200,403,403,200,200,200,200,403,403,403,200,200,200,403,200,403` (10 devices on a one-device plan) | same hashes, 1/1 green |
+| R4S-6 revoked refusal | removed both `if found and v_dev.is_revoked then raise …` guards | **RED** – `lower variant activated a revoked device` | same hashes, 1/1 green |
+| R4S-3 atomic reservation | removed the per-message advisory lock from `reserve_activation_failure` | **RED** – 30-way burst admitted **12** failures (limit 10) | file `F8C32768…FB80`, `md5(prosrc)` `f03ebdc5…`, 1/1 green |
+
+No mutation, probe file or test residue remains; no assertion was weakened for any of these runs.
+
+## Verdict per requested item
+
+| Item | Verdict | Evidence |
+|---|---|---|
+| 1. R4S-1 signing/config failure retryable; lost 200 same fingerprint same device; different fingerprint generic; window cannot be abused (revoked/deleted/expired/another salon) | **PASS** | Probes 1-4; permanent signing-failure test re-run in the 42/42 suites; the 16-minute refusal and authenticated `prepare` denial in the permanent test |
+| 2. R4S-6 fresh code with revoked fingerprint (case, whitespace, unicode) stays refused and device stays revoked | **PASS** (one residual, R4C-3) | Probe 5: all request variants 400, `is_revoked`/`revoked_at` unchanged, code unused, one device. Stored-hex-case legacy rows are a separate precondition (R4C-3) |
+| 3. R4S-5 20 parallel activations on `max_devices=1` leave exactly 1 active; no deadlock or leaked lock after a crash | **PASS** | Probe 6 (one 200, one active, one used code, 0 advisory locks left) and probe 7 (crashed holder releases the lock). Lock order is always code-row → salon advisory; support-grant takes only the salon advisory lock, so no cycle exists |
+| 4. R4S-3/R4S-4 30 parallel failures ≤ 10 allowed; `1.2.3.4`, `::ffff:1.2.3.4`, equivalent IPv6 share one bucket; XFF trust rule cannot be spoofed to dodge the limit | **PASS** | Probe 8 (≤10 admitted, exact row count) and probe 9 (hash equality, mapped bucket 429, expanded/compressed IPv6 429, leftmost spoof 429 with no second bucket). The rightmost-entry rule itself is ADR-010 deployment duty and remains unverified against a real proxy |
+| 5. R4S-2 audit failure after a successful staff link leaves a recoverable state and no credential leak | **PASS** | Probe 10 against real central+salon PostgREST and a real link; fallback fixed text; retry 409 |
+| 6. Every MEDIUM/LOW claimed fixed proven; every backlogged one has owner + reason; BOM guard covers `sql/migrations`; "one test run at a time" documented in AGENTS.md and ADR-001; what became of R4-V1..V3 and R4R-1..R4R-3 | **FAIL** | All fixed MEDIUM/LOW items are proven (R4S-2/3/4/5/6/8/9/10/11/12/13/14 green in the 42/42 runs and probes; R4R-3's GUID+`finally` and the `sql/migrations` BOM guard are live — a BOM'd `sql/migrations/zz_bom_probe.sql` made setup exit **1** with the clear message before any DB work, then the probe file was deleted). "One test run at a time" is present in AGENTS.md (lines 57-58) and ADR-001 (§9). **R4R-1's "FIXED" claim is not true**: the rewritten cleanups leak rows every run (R4C-1, R4C-2). R4S-7 and R4R-2 are open with named owners and reasons (OK). R4-V1..R4-V3 remain UNTRIAGED with no source details anywhere in the repo; R4-V4..R4-V6 are also undocumented, and the docs disagree on the range (V1..V6 in the end-of-slice review, V1..V3 here) |
+| 7. Migrations 002/003 idempotent, additive, grants, listed in SQL_CHANGE_REQUESTS, local harness only, `sql/01..04` unchanged | **PASS** | Probe 11 + code read: only `create or replace function`, `revoke`/`grant`, `insert … on conflict do nothing`; no drop/alter/truncate; central-only and excluded by `build_salon_sql.py` (`*_central.sql`); service-role execute only, proven in SQL and through PostgREST; `SQL_CHANGE_REQUESTS.md` lines 95-107; `check_sql_hashes.ps1` OK; `git diff` touches no `sql/0[1-4]` |
+| 8. Four own adversarial probes on the activation path | **PASS** | Probes 12-14: two valid codes + one fingerprint in parallel (one device), cross-salon device (never returned), oversized/unicode/whitespace fingerprints + replay window boundary. A fifth (legacy uppercase row) exposed R4C-3 |
+| 9. Mutate R4S-1/R4S-5/R4S-6/R4S-3 once each; their tests must fail; restore | **PASS** | Mutation table above: 4/4 RED with the exact expected failures, 4/4 restored to identical file hashes and `prosrc` md5 |
+| 10. Process: line counts, no test removed/weakened/skipped, no invented SQL identifiers, no dependency without a DEPENDENCIES row, every "0 open HIGH" claim | **PASS** (with item-6 caveat) | `git show --numstat`: 4.8a **133/23**, 4.8b **119/24**, 4.8c **115/52** = **367/99** – exactly as claimed. Removed `assert` lines are all replaced by equal/stronger assertions; 42 `Deno.test` declarations = 42 runs; no `ignore:`, `.skip`, `.only`. Every migration identifier exists in `/sql/01` (`activation_codes`, `devices`, `v_license_state.max_devices`, `error_logs`, `schema_migrations`). No `DEPENDENCIES.md` change and only relative Deno imports, so no new dependency. No CRITICAL/HIGH found by this re-check, so the local "0 open HIGH" claim holds |
+
+## Findings from this re-check
+
+| ID | Severity | File:Line | What is wrong | Evidence | Suggested fix / owner |
+|----|----------|-----------|---------------|----------|-----------------------|
+| **R4C-1** | LOW | `supabase/functions/e2e/mod_test.ts:26`; `supabase/functions/create-staff-login/mod_test.ts:150` | The R4R-1 rewrite scopes `error_logs` cleanup to `salon_id`/`device_id`, but refused audits emitted **before** salon/device are known (`outcome=refused count=1 actor_staff_id=unverified`) have both columns NULL, so they are unreachable. The 4.7 fix deleted exactly these by message; 4.8c removed that predicate, so 3 rows leak into central `error_logs` on every suite run. | `error_logs=0` before a suite → `3` after; second run → `6`; 30 rows had accumulated from earlier runs (3/run). Rows: `create_staff_login outcome=refused count=1 actor_staff_id=unverified`, `salon_id NULL`, `device_id NULL`. This contradicts the 4.8c/PROGRESS "central DB returns to 0 / error_logs 30→0" statement. | Re-add a run-scoped marker (e.g. a per-run `actor_staff_id='unverified:'||run_tag` or delete by `created_at >= run_start and message like 'create_staff_login%'`); owner: slice-4 harness cleanup (R4R-1 follow-up) |
+| **R4C-2** | LOW | `supabase/functions/heartbeat/mod_test.ts:135` (cleanup tuple) vs `:164` (insert) | The heartbeat cleanup deletes the beta release by `(platform,version,channel,sha256) = ('windows', '93.0.0-<tag>', 'beta', 'wrong-sig')`, but the inserted row is `(…, 'beta', 100, 'wrong-channel', 'wrong-sig', …)` – `sha256` is `wrong-channel`, `signature` is `wrong-sig`. The delete matches nothing, so one `app_releases` fixture row leaks per suite run (and the leftover rows are visible to later rollout queries). | `app_releases` 9 → 10 → 11 over two runs; leftover `93.0.0-<tag>|windows|beta|wrong-channel|wrong-sig`; also one pre-4.8c `93.0.0` row that the old `version in (…)` cleanup used to remove. | Use `sha256='wrong-channel'` (or delete by the per-run version only); owner: slice-4 harness cleanup |
+| **R4C-3** | LOW | `sql/migrations/002_activation_recovery_central.sql:28,37,76,89` | Fingerprint lookups compare `machine_fingerprint = p_machine_fingerprint` exactly. The Edge handler has lowercased since A42-1, so current code cannot create a non-lowercase row, but a row written before that fix (or by hand/portal) with an uppercase fingerprint is not matched by `prepare`/`redeem`; a fresh code then inserts a **second active device** for the same PC and issues a token, while the old row stays revoked. Precondition: a non-canonical stored fingerprint; the harness currently has **0** such rows and slice 4 is not deployed. | Finding probe: uppercase-stored revoked device + lowercase request → `HTTP 200 {"…","device_id":"8c19306b-…"}`; two device rows for the salon; original row still `is_revoked=true`. | Add `lower(machine_fingerprint) = p_machine_fingerprint` (or `.toLowerCase()` on write + a one-off normalization check) and keep the revoked guard; owner: 4.8 follow-up / slice-12 data audit. Severity would rise to MEDIUM if any pre-4.2 device rows exist in a real project |
+| **R4C-4** | LOW | `tools/harness/setup_harness.ps1:54` | With `$ErrorActionPreference = 'Stop'`, PS 5.1 turns psql's benign stderr NOTICEs on a warm harness (`schema "auth" already exists, skipping`) into a terminating `NativeCommandError`. The documented command therefore exits **1** whenever its output is captured/merged (`& .\tools\harness\setup_harness.ps1 2>&1 \| Tee-Object …`), i.e. exactly how agents and CI log it. A plain console run exits 0. | `& setup_harness.ps1 2>&1 \| Tee-Object …` → exit **1** at line 54 with the NOTICE; plain `powershell -NoProfile -Command "& setup_harness.ps1"` → exit **0** twice. `tools/test_functions.ps1` under the same `2>&1 \| Tee-Object` stays green (42/42). | Set `$ErrorActionPreference='Continue'` around the psql call (rely on `$LASTEXITCODE`) or redirect psql stderr to a variable and print it; owner: slice-4 harness (same area as 4.7) |
+
+## Process checks (detail)
+
+- Line counts reproduced exactly from `git show --numstat` (code/tests only): 4.8a 133/23, 4.8b 119/24, 4.8c 115/52, total **367 added / 99 removed**, each commit under the ~400 cap.
+- No test removed or weakened: every deleted `assert` line has an equal-or-stronger replacement in the same diff (`salon_secrets` v2 + copied-ciphertext assertion, `grant_create_attempt` rename, bound-announcements test, per-run release versions); 42 test declarations, 42 executed, no `ignore`/`skip`/`only`.
+- SQL identifiers in migrations 002/003 all exist in `/sql/01`; no new table/column/function name is invented. `support_access_log.action` is free text, so the `grant_create_attempt` rename is server-legal.
+- `docs/DEPENDENCIES.md` unchanged; changed Deno modules import only existing relative modules and Web Crypto. No new dependency.
+- Gates: `trace.py` **51 AUTO / 80 UNCOVERED**, exit 1 (expected); `scan_secrets.ps1` clean **479 files / 15 rules**; `check_sql_hashes.ps1` OK for 01-04 + master prompt.
+- `opencode.json` remains the only working-tree change at the end; no tag was created or moved.
+
+## Not verified here
+
+Real Supabase/GoTrue/Edge deployment, real ingress X-Forwarded-For behaviour, real GoTrue duplicate-email responses (R4S-8 remains adapter-shaped), production v1→v2 secret re-encryption (ADR-011), desktop/portal UI, and graphify numbers.
+
+## Defect position after this re-check
+
+| Severity | Open | Change from this re-check |
+|---|---|---|
+| CRITICAL | **0** | none |
+| HIGH | **0** | R4S-1 verified genuinely closed |
+| MEDIUM | **4** (F29, R3RR-5, X3-4 → slice 14; X3-7 → slice 5) | 0 new |
+| LOW | **22** (previous 18 + R4C-1, R4C-2, R4C-3, R4C-4) | +4 |
+| UNTRIAGED | **R4-V1..R4-V3** (details absent; docs also mention R4-V4..R4-V6) | unchanged |
+
+## Overall verdict
+
+- The 4.8 fixes themselves are **real and load-bearing**: every R4S probe reproduces, every one of the four required mutations turns its probe red, and the unmodified suites stay at 42/42 and 281/281.
+- **0 CRITICAL / 0 HIGH** in this re-check, so master-prompt 4.1 item 2 is satisfied on this evidence and R4S-1 no longer blocks a slice-4 exit.
+- **One record claim fails** (item 6): R4R-1 is marked FIXED but the rewritten cleanup still leaks 3 `error_logs` rows and 1 `app_releases` row per suite run (R4C-1, R4C-2), and the "central DB returns to 0" statements are untrue for those tables. That is harness hygiene/record accuracy, not a product defect, but it must be corrected rather than left as a false green.
+- R4C-3 and R4C-4 are LOW with explicit preconditions and one-line fixes. R4-V1..R4-V3 cannot be dispositioned without their source details and stay assigned to the re-check owner.
+
+Verdict: **PASS for R4S-1..R4S-6, migrations, mutation checks and process; FAIL for item 6's R4R-1 claim.** The owner decides whether to fix R4C-1/R4C-2 before or after the slice tag; this review created no tag and made no product change.
