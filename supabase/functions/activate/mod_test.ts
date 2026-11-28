@@ -1,7 +1,7 @@
 import { activate, ActivationError, PostgRestActivationDb, type ActivationConfig, type ActivationDatabase } from "./mod.ts";
 import { type ActivationErrorLogs, hashActivationIp } from "../shared/activation_rate_limit.ts";
 import { type LicensePayload, signLicenseToken, verifyLicenseToken } from "../shared/license_token.ts";
-import { psql, serviceJwt } from "../shared/harness_test.ts";
+import { psql, serviceJwt, ensureCentralMigrations } from "../shared/harness_test.ts";
 
 function assert(value: unknown, message = "assertion failed"): asserts value { if (!value) throw new Error(message); }
 const now = () => new Date("2026-11-25T00:00:00Z");
@@ -20,11 +20,19 @@ function fixture(kind: ActivationError["kind"] = "invalid_code", alwaysFail = fa
     count: (message) => Promise.resolve(rows.filter((row) => row.message === message).length),
     insert: (row) => { rows.push(row); return Promise.resolve(); },
   };
-  let redemptions = 0;
+  let redemptions = 0, usedCode: string | null = null, usedDevice: string | null = null;
+  const salonId = "11111111-1111-1111-1111-111111111111";
   const db: ActivationDatabase = {
-    redeem: () => { redemptions++; return alwaysFail || kind === "device_limit" || redemptions > 1
-      ? Promise.reject(new ActivationError(kind))
-      : Promise.resolve({ salonId: "11111111-1111-1111-1111-111111111111", deviceId: "22222222-2222-2222-2222-222222222222" }); },
+    prepare: ({ code }) => {
+      if (alwaysFail || kind === "device_limit" || (usedCode !== null && usedCode !== code)) return Promise.reject(new ActivationError(kind));
+      return Promise.resolve({ salonId, deviceId: usedDevice });
+    },
+    redeem: (input) => {
+      redemptions++;
+      if (alwaysFail || kind === "device_limit" || (usedCode !== null && usedCode !== input.code)) return Promise.reject(new ActivationError(kind));
+      usedCode = input.code; usedDevice = input.deviceId;
+      return Promise.resolve({ salonId, deviceId: input.deviceId });
+    },
     config: () => Promise.resolve(config),
   };
   return { rows, logs, db, redemptions: () => redemptions };
@@ -34,6 +42,17 @@ async function signer() {
   const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
   return { publicKey, sign: (payload: LicensePayload) => signLicenseToken(payload, pair.privateKey) };
 }
+async function realActivationFixture(codes: string[], ip: string) {
+  await ensureCentralMigrations();
+  const salon = crypto.randomUUID(), failureMessage = `activation_failed ip_sha256=${await hashActivationIp(ip)}`;
+  const cleanup = `delete from public.error_logs where message='${failureMessage}'; delete from public.salons where id='${salon}';`;
+  await psql(cleanup);
+  const values = codes.map((code) => `('${salon}',encode(extensions.digest('${code}','sha256'),'hex'),now()+interval '72 hours')`).join(",");
+  await psql(`insert into public.salons(id,code,name,display_name,supabase_url,supabase_anon_key,status) values('${salon}','r4s-${salon.slice(0,8)}','R4S','R4S Salon','http://127.0.0.1:3001','test-public-anon','active'); insert into public.licenses(salon_id,plan_id,paid_until,max_devices) select '${salon}',id,'2027-01-01T00:00:00Z',1 from public.plans where code='basic'; insert into public.activation_codes(salon_id,code_hash,expires_at) values ${values};`);
+  const db = new PostgRestActivationDb("http://127.0.0.1:3000", await serviceJwt());
+  return { salon, db, cleanup, deps: (sign: (payload: LicensePayload) => Promise<string>) => ({ db, logs: db, clock: () => new Date(), kid: "test-key", sign }) };
+}
+const codeState = (salon: string, code: string) => psql(`select used_at is null from public.activation_codes where salon_id='${salon}' and code_hash=encode(extensions.digest('${code}','sha256'),'hex');`);
 
 Deno.test("LIC-01 LIC-02 activate returns config and a handler-signed token without secrets", async () => {
   const f = fixture(), sign = await signer();
@@ -91,6 +110,7 @@ Deno.test("SEC-01 activation transport and configuration failures return fixed s
 });
 
 Deno.test("LIC-01 LIC-02 SEC-09 real PostgREST redeems once verifies token and limits failures", async () => {
+  await ensureCentralMigrations();
   const salon = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", ip = "203.0.113.77";
   const failureMessage = `activation_failed ip_sha256=${await hashActivationIp(ip)}`;
   const cleanup = `delete from public.error_logs where message='${failureMessage}'; delete from public.salons where id='${salon}';`;
@@ -119,4 +139,59 @@ Deno.test("LIC-01 LIC-02 SEC-09 real PostgREST redeems once verifies token and l
     assert((await activate(request("UNKNOWN-11", ip), deps)).status === 429);
     assert((await psql(`select count(*) from public.error_logs where message='${failureMessage}' and created_at>=now()-interval '1 hour';`)) === "10");
   } finally { await psql(cleanup); }
+});
+
+Deno.test("LIC-01 LIC-02 R4S-1 signing failure leaves code retryable and lost response recovers one device", async () => {
+  const ip = "203.0.113.81", code = "SIGN-FAIL", fingerprint = "a".repeat(64), f = await realActivationFixture([code], ip), sign = await signer();
+  try {
+    const failed = await activate(request(code, ip, fingerprint), { ...f.deps(sign.sign), sign: () => Promise.reject(new Error("test-only signing failure")) });
+    assert(failed.status === 500 && await failed.text() === '{"error":"internal_error"}');
+    assert(await codeState(f.salon, code) === "t", "signing failure consumed the activation code");
+    const retried = await activate(request(code, ip, fingerprint), f.deps(sign.sign));
+    const retriedText = await retried.text();
+    assert(retried.status === 200, `retry after signing failure: ${retried.status} ${retriedText}`);
+    const first = JSON.parse(retriedText);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const recovered = await activate(request(code, ip, fingerprint), f.deps(sign.sign));
+    const recoveredText = await recovered.text();
+    assert(recovered.status === 200, `lost-response retry: ${recovered.status} ${recoveredText}`);
+    const second = JSON.parse(recoveredText);
+    assert(second.device_id === first.device_id && second.token !== first.token, "retry did not return a fresh token for the same device");
+    assert((await psql(`select count(*) from public.devices where salon_id='${f.salon}';`)) === "1");
+    const other = await activate(request(code, ip, "b".repeat(64)), f.deps(sign.sign));
+    assert(other.status === 400 && await other.text() === '{"error":"invalid_code"}');
+    assert((await psql(`select count(*) from public.devices where salon_id='${f.salon}';`)) === "1");
+    const authenticated = await serviceJwt(undefined, "authenticated");
+    const denied = await fetch("http://127.0.0.1:3000/rpc/prepare_activation_code", { method: "POST", headers: { authorization: `Bearer ${authenticated}`, apikey: authenticated, "content-type": "application/json" }, body: JSON.stringify({ p_code: code, p_machine_fingerprint: fingerprint }) });
+    assert([401, 403].includes(denied.status), `authenticated prepare RPC HTTP ${denied.status}`);
+    await psql(`update public.activation_codes set used_at=now()-interval '16 minutes' where salon_id='${f.salon}';`);
+    const expiredRetry = await activate(request(code, ip, fingerprint), f.deps(sign.sign));
+    assert(expiredRetry.status === 400 && await expiredRetry.text() === '{"error":"invalid_code"}');
+    assert((await psql(`select count(*) from public.devices where salon_id='${f.salon}';`)) === "1");
+  } finally { await psql(f.cleanup); }
+});
+
+Deno.test("LIC-10 ADM-08 R4S-6 fresh code cannot clear portal revocation", async () => {
+  const ip = "203.0.113.82", code = "REVOKE-FRESH", fingerprint = "d".repeat(64), f = await realActivationFixture([code], ip), sign = await signer();
+  const device = crypto.randomUUID();
+  try {
+    await psql(`insert into public.devices(id,salon_id,name,machine_fingerprint,platform,is_revoked,revoked_at) values('${device}','${f.salon}','Revoked PC','${fingerprint}','windows',true,'2026-11-01T00:00:00Z');`);
+    const response = await activate(request(code, ip, fingerprint), f.deps(sign.sign));
+    assert(response.status === 400 && await response.text() === '{"error":"invalid_code"}', "revoked fingerprint was activated");
+    assert((await psql(`select is_revoked and revoked_at='2026-11-01T00:00:00Z' from public.devices where id='${device}';`)) === "t", "portal revocation changed");
+    assert(await codeState(f.salon, code) === "t" && (await psql(`select count(*) from public.devices where salon_id='${f.salon}';`)) === "1");
+    assert((await activate(request(code, ip, fingerprint), f.deps(sign.sign))).status === 400);
+  } finally { await psql(f.cleanup); }
+});
+
+Deno.test("LIC-10 R4S-5 ten parallel activations leave one active device on a one-device plan", async () => {
+  const ip = "203.0.113.83", codes = Array.from({ length: 10 }, (_, i) => `RACE-${i}`), f = await realActivationFixture(codes, ip), sign = await signer();
+  try {
+    await psql(`create or replace function public.r4s5_activation_delay() returns trigger language plpgsql as $$ begin perform pg_sleep(0.3); return new; end; $$; drop trigger if exists r4s5_activation_delay on public.devices; create trigger r4s5_activation_delay before insert on public.devices for each row when (new.salon_id='${f.salon}') execute function public.r4s5_activation_delay();`);
+    const responses = await Promise.all(codes.map((code, i) => activate(request(code, ip, i.toString(16).padStart(64, "0")), f.deps(sign.sign))));
+    assert(responses.filter((response) => response.status === 200).length === 1, responses.map((response) => response.status).join(","));
+    for (const response of responses) if (response.status !== 200) assert(response.status === 403 && (await response.text()).includes("Device limit reached"));
+    assert((await psql(`select count(*) from public.devices where salon_id='${f.salon}' and not is_revoked;`)) === "1");
+    assert((await psql(`select count(*) from public.activation_codes where salon_id='${f.salon}' and used_at is not null;`)) === "1");
+  } finally { await psql(`drop trigger if exists r4s5_activation_delay on public.devices; drop function if exists public.r4s5_activation_delay();`); await psql(f.cleanup); }
 });

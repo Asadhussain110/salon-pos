@@ -91,3 +91,10 @@
 - **Client mitigation**: `support-grant` calls the additive central RPC `create_support_grant_singleton`; its per-salon advisory transaction lock closes the check/insert race while preserving the existing 409 response
 - **Implemented for human review**: `/sql/migrations/001_support_grant_singleton_central.sql` — ADDITIVE, IDEMPOTENT, FORWARD-ONLY, CENTRAL-ONLY; **HUMAN REVIEW REQUIRED before any real project**. Applied twice only to the local central harness; service-role execute only; 10 parallel creates produce exactly one active row
 - **Severity**: CLOSED locally in 4.6 (real concurrent test green); production deployment remains pending human SQL review
+
+## LIC-01/LIC-10: Activation recovery, device-limit race, and revocation bypass
+- **Scenario**: A post-redemption signing/config failure or lost 200 stranded a salon; concurrent codes could exceed `max_devices`; a fresh code cleared portal revocation (R4S-1/R4S-5/R4S-6).
+- **Evidence**: Permanent reviewer probes failed before the fix: signing failure consumed the code, revoked fingerprint activated, and ten delayed parallel redemptions returned ten 200s on a one-device plan. RED output is in TEST_EVIDENCE.md.
+- **Client mitigation**: ADR-010 validates configuration/signs before mutation, allows same-code/same-fingerprint recovery for 15 minutes, and preserves generic refusal for other fingerprints and revoked devices.
+- **Implemented for human review**: `/sql/migrations/002_activation_recovery_central.sql` — ADDITIVE, IDEMPOTENT, FORWARD-ONLY, CENTRAL-ONLY; **HUMAN REVIEW REQUIRED before any real project**. Adds `prepare_activation_code` and `redeem_activation_code_v2`, service-role execute only; per-salon advisory transaction lock makes count+insert atomic. Applied twice only to the local central harness; excluded from salon builds.
+- **Severity**: HIGH (R4S-1) closed locally with 36/36 Deno tests; MEDIUM R4S-5/R4S-6 closed locally with real revocation and ten-way concurrency probes. Production deployment remains pending human SQL review.

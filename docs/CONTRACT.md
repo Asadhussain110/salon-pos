@@ -31,7 +31,8 @@
 |----------|---------|--------|---------|
 | is_admin(allowed[]) | Check admin role | All policies | ADM-01 |
 | create_activation_code(salon, hours) | Generate code | C (super_admin) | LIC-01, ADM-08 |
-| redeem_activation_code(code, name, fingerprint, platform) | Activate device | D (activate EF) | LIC-01 |
+| prepare_activation_code(code, fingerprint) | Validate activation and return recovery device without mutation (migration 002, central only) | D (activate EF) | LIC-01, LIC-10 |
+| redeem_activation_code_v2(code, device_id, name, fingerprint, platform) | Advisory-locked atomic redeem/register with 15-minute same-fingerprint recovery (migration 002, central only) | D (activate EF) | LIC-01, LIC-10 |
 | license_payment_extends() | Trigger: extend paid_until | Auto | ADM-05 |
 | v_license_state | License state machine view | C, D (heartbeat) | LIC-03, ADM-02 |
 | has_support_grant(salon) | Check active grant | C, D (support-grant) | ADM-13 |

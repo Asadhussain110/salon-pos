@@ -2174,3 +2174,37 @@ P1 uses a probe-only `before insert` trigger with `pg_sleep(0.3)` on the test sa
 ## Exit-gate position
 
 On the evidence above slice 4 has **1 HIGH / 8 MEDIUM / 5 LOW** open findings in this review's numbering. Master-prompt 4.1 item 2 requires no open CRITICAL or HIGH, so **4.1 is not met at this commit** until R4S-1 is fixed or explicitly accepted by the owner with a recorded decision. R4S-2/R4S-3/R4S-5/R4S-6 are the next priorities because they undermine credential delivery, rate limiting, plan limits and revocation. No tag was created or moved; `opencode.json` remains uncommitted. The known `R4R-1..R4R-3` LOW harness items are unchanged and not re-opened here.
+
+---
+
+# Slice 4, remediation 4.8 (iteration 11)
+
+## STEP 0 baseline
+`setup_harness.ps1` exited 0 with both PostgREST ports 200; Deno baseline 33/33; full .NET baseline 281/281. Raw counts are in TEST_EVIDENCE.md. One test run at a time; no other session.
+
+## STEP 1 PLAN (items 1-3 first; about 400 code+test lines)
+1. Add permanent real-harness reviewer probes to `activate/mod_test.ts` before production changes: R4S-1 signing failure/retry and lost-response/different-fingerprint retry; R4S-6 revoked fingerprint; R4S-5 ten-way `max_devices=1` race.
+2. Run the supported `tools/test_functions.ps1` once and paste decisive RED output; do not change probe assertions to make them pass.
+3. Add ADR-010: prepare code/config first, sign before fresh redemption, make same-code/same-fingerprint retry idempotent for 15 minutes, and keep redemption/device registration last.
+4. Add additive central-only migration 002 with prepare/redeem-v2 functions; generated device UUID is supplied by the Edge handler, redemption returns the persisted id for recovery.
+5. In redemption-v2 take a per-salon advisory transaction lock before counting active devices and inserting, closing R4S-5 without changing baseline `redeem_activation_code`.
+6. Both prepare and redeem refuse revoked fingerprints with the existing generic `invalid_code`; activation never clears `is_revoked`/`revoked_at`, closing R4S-6.
+7. Update only activation handler/PostgREST adapter and shared migration loader needed by the real tests; leave `/sql/01..04`, desktop framework files and tags untouched.
+8. Apply migration 002 twice only to the local central harness, exercise anonymous denial/service-role success, and list it HUMAN REVIEW REQUIRED in SQL_CHANGE_REQUESTS.md and CONTRACT.md.
+9. VERIFY focused through the supported full Deno script, then mutation-check each of R4S-1/R4S-5/R4S-6 by reverting only its fix, requiring its probe to fail, and restoring.
+10. CRITIQUE the diff, record GREEN/evidence/actual line count, commit items 1-3 before starting SEC-09 concurrency or later findings; slice 5 is not started and no slice-done tag is created.
+
+## STEP 3 VERIFY (items 1-3)
+RED was 33 passed/3 failed with the three exact reviewer behaviours reproduced. After the production fix and two test-harness corrections (Postgres row-trigger syntax and reading each response body once; no assertion weakened), the supported suite is 36/36. Migration 002 applies twice, authenticated prepare is denied, salon build still includes only migration 000, secret scan is clean (477 files/15 rules), SQL/master hashes are OK, and trace is 51 AUTO/80 later-slice UNCOVERED (expected exit 1). Raw output is in TEST_EVIDENCE.md.
+
+## STEP 4 CRITIQUE + STEP 5 REFINE (self-critique before any reviewer)
+| ID | Severity | Finding and reproduction | Disposition |
+|----|----------|--------------------------|-------------|
+| R4S-1 | HIGH | Signing after SQL burned the code; RED `signing failure consumed the activation code`. Lost 200 retry was 400. | FIXED: ADR-010; config+sign precede mutation, 15-minute same-code/fingerprint recovery returns same device/fresh token, other fingerprint generic 400. Passing test `LIC-01 LIC-02 R4S-1...`; 16-minute retry also refused. |
+| R4S-5 | MEDIUM | Count/insert race produced ten 200s under the reviewer's delay on `max_devices=1`. | FIXED: migration 002 per-salon advisory transaction lock surrounds count+insert. Passing ten-way test leaves one active device and one used code. |
+| R4S-6 | MEDIUM | Fresh code returned 200 and cleared the seeded revocation. | FIXED: prepare and redeem both reject revoked fingerprints; v2 never updates revocation fields. Passing test preserves exact `revoked_at`, code and one revoked device. |
+| C4.8-4 | MEDIUM | Initial remediation proved service-role success but did not prove new RPC privilege denial or retry-window expiry. | FIXED: same R4S-1 real probe asserts authenticated prepare HTTP 401/403 and 16-minute same-fingerprint retry generic 400; suite green. |
+| C4.8-5 | LOW | In-memory fixture initially returned a different synthetic device id on retry than its first redemption, unlike the required contract. | FIXED: fixture retains `usedDevice`; no production assertion changed. Real recovery test independently checks same id. |
+| C4.8-6 | LOW | Baseline `redeem_activation_code` remains present for additive compatibility and retains its old behaviour. | ACCEPTED: immutable 01 cannot be edited; Edge adapter calls only v2, both new RPCs revoke public/anon/authenticated and grant only service_role. Human migration review must deploy 002 before the new Edge handler. |
+
+No CRITICAL/HIGH remains open in this items-1-3 diff on the evidence above. SEC-09 concurrency/IP normalization and R4S-2/later findings are deliberately not started before this commit.

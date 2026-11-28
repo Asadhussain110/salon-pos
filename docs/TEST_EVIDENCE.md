@@ -4162,3 +4162,81 @@ check_sql_hashes.ps1: OK sql/01, sql/02, sql/03, sql/04, docs/MASTER_PROMPT.md; 
 .NET suite (these diffs do not touch it; last recorded 281/281), real Supabase/GoTrue/deployment,
 desktop/portal UI. No tag; `opencode.json` remains uncommitted.
 
+---
+
+# Slice 4 remediation 4.8 — STEP 0 baseline (2026-11-28)
+
+All other sessions were closed; commands ran strictly one at a time on PowerShell 5.1.
+
+```
+& .\tools\harness\setup_harness.ps1
+> central schema already loaded - skipping 01
+> salon schema already loaded - skipping 02 and seed
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+> EXIT=0
+
+& .\tools\test_functions.ps1
+> Built: sql\build\02_salon_template.full.sql
+> Migrations included: ['000_schema_migrations.sql']
+> Salon SQL build twice unchanged: B9FBB1C51A6F07552EEFA6E4148A3155BAE5E56244370F703EECF2FD6B0C140C
+> ok | 33 passed | 0 failed (13s)
+> EXIT=0
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed! - Failed: 0, Passed: 281, Skipped: 0, Total: 281, Duration: 1 m 19 s - Salon.Tests.dll (net10.0)
+> EXIT=0
+```
+
+## Reviewer probes committed as tests — RED before fixes
+
+The R4S-5 probe uses the reviewer's test-only 300 ms row-trigger delay to widen the real count/insert race; it is dropped in `finally`.
+
+```
+& .\tools\test_functions.ps1
+> LIC-01 LIC-02 R4S-1 signing failure leaves code retryable and lost response recovers one device ... FAILED
+> error: Error: signing failure consumed the activation code
+> LIC-10 ADM-08 R4S-6 fresh code cannot clear portal revocation ... FAILED
+> error: Error: revoked fingerprint was activated
+> LIC-10 R4S-5 ten parallel activations leave one active device on a one-device plan ... FAILED
+> error: Error: 200,200,200,200,200,200,200,200,200,200
+> FAILED | 33 passed | 3 failed (14s)
+> EXIT=1
+```
+
+## R4S-1/R4S-5/R4S-6 fixed — GREEN and gates
+
+```
+& .\tools\test_functions.ps1
+> LIC-01 LIC-02 R4S-1 signing failure leaves code retryable and lost response recovers one device ... ok
+> LIC-10 ADM-08 R4S-6 fresh code cannot clear portal revocation ... ok
+> LIC-10 R4S-5 ten parallel activations leave one active device on a one-device plan ... ok
+> ok | 36 passed | 0 failed (16s)
+> EXIT=0
+> Migration 002 applied twice by ensureCentralMigrations; authenticated prepare RPC refused (401/403 assertion).
+> Salon SQL build twice unchanged and migration list remains ['000_schema_migrations.sql'].
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (477 files scanned, 15 rules)
+> EXIT=0
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+> EXIT=0
+
+python .\tools\trace.py
+> Found 131 requirement IDs
+> ADM-08: AUTO test in supabase\functions\activate\mod_test.ts
+> LIC-01: AUTO test in supabase\functions\activate\mod_test.ts
+> LIC-10: AUTO test in supabase\functions\activate\mod_test.ts
+> SEC-09: AUTO test in supabase\functions\activate\mod_test.ts
+> FAIL: 80 requirement(s) not covered by any test
+> EXIT=1 (expected before the final project gate; 51 AUTO / 80 UNCOVERED)
+```
+

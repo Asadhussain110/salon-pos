@@ -7,7 +7,8 @@ export type ActivationConfig = {
   features: Record<string, boolean>; paidUntil: string; readOnlyAfter: string; lockAfter: string; suspended: boolean;
 };
 export interface ActivationDatabase {
-  redeem(input: { code: string; deviceName: string; fingerprint: string; platform: string }): Promise<{ salonId: string; deviceId: string }>;
+  prepare(input: { code: string; fingerprint: string }): Promise<{ salonId: string; deviceId: string | null }>;
+  redeem(input: { code: string; deviceId: string; deviceName: string; fingerprint: string; platform: string }): Promise<{ salonId: string; deviceId: string }>;
   config(salonId: string): Promise<ActivationConfig>;
 }
 export class ActivationError extends Error {
@@ -43,21 +44,38 @@ export async function activate(request: Request, deps: ActivationDeps): Promise<
     if (request.method !== "POST") throw new ActivationError("invalid_code");
     body = input(await request.json());
   } catch { return await failed(deps.logs, ip); }
+  let prepared: { salonId: string; deviceId: string | null };
+  try {
+    prepared = await deps.db.prepare({ code: body.code, fingerprint: body.machine_fingerprint_hash });
+  } catch (error) {
+    if (error instanceof ActivationError) return await failed(deps.logs, ip, error.kind);
+    return errorResponse("internal_error", 500);
+  }
+  let c: ActivationConfig;
+  try { c = await deps.db.config(prepared.salonId); }
+  catch { return errorResponse("internal_error", 500); }
+  const issueToken = async (deviceId: string) => {
+    const issued = deps.clock();
+    if (!Number.isFinite(issued.getTime()) || !c.salonUrl || !c.anonKey) throw new Error("Invalid activation configuration");
+    return await deps.sign({
+      salon: prepared.salonId, device: deviceId, plan: c.plan, features: c.features, display_name: c.displayName,
+      paid_until: c.paidUntil, read_only_after: c.readOnlyAfter, lock_after: c.lockAfter, suspended: c.suspended,
+      issued_at: issued.toISOString(), valid_until: new Date(issued.getTime() + 14 * 86400000).toISOString(), kid: deps.kid,
+    });
+  };
+  const proposedDeviceId = prepared.deviceId ?? crypto.randomUUID();
+  let token: string;
+  try { token = await issueToken(proposedDeviceId); }
+  catch { return errorResponse("internal_error", 500); }
   let redeemed: { salonId: string; deviceId: string };
   try {
-    redeemed = await deps.db.redeem({ code: body.code, deviceName: body.device_name, fingerprint: body.machine_fingerprint_hash, platform: body.platform });
+    redeemed = await deps.db.redeem({ code: body.code, deviceId: proposedDeviceId, deviceName: body.device_name, fingerprint: body.machine_fingerprint_hash, platform: body.platform });
   } catch (error) {
     if (error instanceof ActivationError) return await failed(deps.logs, ip, error.kind);
     return errorResponse("internal_error", 500);
   }
   try {
-    const c = await deps.db.config(redeemed.salonId), issued = deps.clock();
-    if (!Number.isFinite(issued.getTime()) || !c.salonUrl || !c.anonKey) throw new Error("Invalid activation configuration");
-    const token = await deps.sign({
-      salon: redeemed.salonId, device: redeemed.deviceId, plan: c.plan, features: c.features, display_name: c.displayName,
-      paid_until: c.paidUntil, read_only_after: c.readOnlyAfter, lock_after: c.lockAfter, suspended: c.suspended,
-      issued_at: issued.toISOString(), valid_until: new Date(issued.getTime() + 14 * 86400000).toISOString(), kid: deps.kid,
-    });
+    if (redeemed.deviceId !== proposedDeviceId) token = await issueToken(redeemed.deviceId);
     return jsonResponse({ salon_url: c.salonUrl, anon_key: c.anonKey, branding: { display_name: c.displayName, logo_url: c.logoUrl }, features: c.features, token, device_id: redeemed.deviceId });
   } catch { return errorResponse("internal_error", 500); }
 }
@@ -69,9 +87,22 @@ export class PostgRestActivationDb implements ActivationDatabase, ActivationErro
       ...init.headers, authorization: `Bearer ${this.serviceRoleKey}`, apikey: this.serviceRoleKey, "content-type": "application/json",
     } });
   }
-  async redeem(value: { code: string; deviceName: string; fingerprint: string; platform: string }) {
-    const response = await this.call("/rpc/redeem_activation_code", { method: "POST", body: JSON.stringify({
-      p_code: value.code, p_device_name: value.deviceName, p_machine_fingerprint: value.fingerprint, p_platform: value.platform,
+  async prepare(value: { code: string; fingerprint: string }) {
+    const response = await this.call("/rpc/prepare_activation_code", { method: "POST", body: JSON.stringify({
+      p_code: value.code, p_machine_fingerprint: value.fingerprint,
+    }) });
+    if (!response.ok) {
+      const body = await response.json().catch(() => null) as { message?: string } | null;
+      if (body?.message === "invalid or expired code") throw new ActivationError("invalid_code");
+      throw new Error("Activation preparation failed");
+    }
+    const rows = await response.json() as { r_salon_id: string; r_device_id: string | null }[];
+    if (rows.length !== 1) throw new Error("Activation preparation failed");
+    return { salonId: rows[0].r_salon_id, deviceId: rows[0].r_device_id };
+  }
+  async redeem(value: { code: string; deviceId: string; deviceName: string; fingerprint: string; platform: string }) {
+    const response = await this.call("/rpc/redeem_activation_code_v2", { method: "POST", body: JSON.stringify({
+      p_code: value.code, p_device_id: value.deviceId, p_device_name: value.deviceName, p_machine_fingerprint: value.fingerprint, p_platform: value.platform,
     }) });
     if (!response.ok) {
       const body = await response.json().catch(() => null) as { message?: string } | null;
