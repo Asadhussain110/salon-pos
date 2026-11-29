@@ -60,3 +60,5 @@ Run the full loop `PLAN → GENERATE → VERIFY → CRITIQUE → REFINE → RECO
   PostgREST ports, resolves `SALON_HARNESS_PSQL` (or PostgreSQL 18/`Get-Command psql` exactly like
   the harness), and grants `--allow-net`, `--allow-env`, `--allow-read`, plus `--allow-run` only to
   that resolved binary. A bare `deno test` is not the supported test command.
+
+Never run git push or change remotes; the owner pushes.
