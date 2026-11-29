@@ -2532,3 +2532,32 @@ Only the pre-existing `opencode.json` modification was present. Harness setup su
 8. Deliberately hand off scheduler/backoff/overlap (2), ViewModel idle tracking (5), production drift/ack/`device_sync_status` composition/X3-7 (6), and announcement/release banner data (7) to **5.2b** because robust implementations plus tests cannot fit honestly with the primary fail-closed work in ~400 lines.
 9. Record that deletion is fail-closed after explicit initialization: only first activation may call `InitializeAsync`; startup/state evaluation may only `ObserveAsync`, which refuses a missing file. This API separation prevents automatic recreation after deletion.
 10. VERIFY: focused RED then green, rollback-guard mutation RED/restore, one full .NET and one Deno run, build/scan/hash/trace, evidence, graphify, commit before independent critique, then refine/re-run as needed. No SQL/master/framework/vector/tag change; `opencode.json` stays uncommitted.
+
+## STEP 4 independent critique (pre-review commit `2125759`)
+
+The fresh-context reviewer returned five findings from targeted inspection; the first broad review attempt returned no verdict and was resumed with a bounded diff. All HIGH findings were then reproduced as failing tests before product changes.
+
+| ID | Severity | Finding | STEP 5 disposition / closing evidence |
+|----|----------|---------|----------------------------------------|
+| A52-1 | HIGH | Refreshed token was not bound to the activated salon. | `LIC02_WrongSalon_PreservesGoodActivation` RED (no exception, old code saved), then GREEN after signed current-salon comparison and zero-save preservation. |
+| A52-2 | HIGH | Older active signed token could replay over newer suspension; re-critique also found differing equal-time tokens. | Older and equal-time `LIC03_OlderTokenReplay_PreservesSuspension` cases were RED (no exception), then GREEN: older `issued_at` refuses, and equal time permits only the ordinal byte-identical token for idempotent retry. Wrong-salon oracle uses a later issuance to remain independent. |
+| A52-3 | HIGH | Concurrent read/modify/write could decrease `max_seen_utc`. | Barrier-controlled two-store `LIC06_ConcurrentObservations_RemainMonotonic` RED: expected `2026-11-25T14:00:02Z`, actual `12:04:02Z`. GREEN after per-path OS file-lock serialization across instances/processes. |
+| A52-4 | MEDIUM | Client did not reject backup timestamps over five minutes ahead. | Exact-old/exact-five-minute accepted and six-minute refused theory; six-minute case RED before validation, all GREEN after. |
+| A52-5 | MEDIUM | Refresh test used identical old/new token and did not prove replacement. | Test now starts with a distinct older signed token and asserts request=old, persisted=committed Deno refreshed token, old != new. |
+| A52R-1 | MEDIUM | Persistent lock acquisition errors could retry forever. | `LIC06_PersistentLockFailure_DoesNotHang` was RED with TaskCanceledException after three seconds, then GREEN with bounded 50-delay acquisition and exact ClockStateException. Full-suite parallel load required raising only the test's outer cancellation to 15 seconds; retry bound/assertion unchanged. |
+
+Focused pre-fix adversarial run: **4 failed / 27 passed** (A52-1/2/3/4). Post-fix focused: **31/31 passed**. Second re-critique reproduced equal-time replay and unbounded-lock findings at **2 failed / 31 passed**; final focused **33/33**. Final full .NET **335/335**, Deno **43/43**, central baseline **18/18**, build **0/0**, secret scan clean **488 files/15 rules**, SQL/master hashes OK, trace **51 AUTO / 80 expected UNCOVERED**. One interrupted run and one salon-cluster-down run (58 connection failures) were recovered with real HTTP-200 harness health before the final green run; all output is in TEST_EVIDENCE.md.
+
+Final independent re-critique closed A52-1..A52-5 and A52R-1 with **0 open CRITICAL/HIGH/MEDIUM/LOW** and explicitly approved the cap-first handoff to 5.2b.
+
+### Section 3.2 checklist (5.2 cap-first scope)
+
+- **Spec fidelity YES:** LIC-02/LIC-03/LIC-06/SEC-01/SEC-03 have named AUTO tests. D14 sends exactly nine token/version/platform/count/clock/backup fields and no business content; K10 remains token-as-credential. No SQL identifier, 1.9 feature, SQL/master/framework/vector/dependency edit. LIC-05 idle orchestration, LIC-09 desktop notices and SYN-07 production wiring are explicitly not claimed and remain 5.2b.
+- **Money N/A:** no money/bill/payment/ledger code changed.
+- **Sync/offline YES for scoped state:** stored signed tokens compute all five states plus suspension and D2 stale +14/+30 restrictions offline. Heartbeat drift is returned as data, but acknowledgement/status composition remains 5.2b; X3-7 stays OPEN with that owner.
+- **Security/licensing YES:** refreshed tokens bind salon/device/branding/features/state, reject older and differing equal-time replay, and persist only after NSec verification. Invalid responses perform zero saves. Real Windows DPAPI max_seen is monotonic across instances/processes, bounded on lock failure, atomic per write, and tamper/deletion fail-closed; errors/results contain no token, key or fingerprint.
+- **Quality YES with recorded cap variance:** rollback-skip mutation produced **3 failed / 66 passed**, exact restore green. A52 regressions were RED before fixes; final independent re-critique has zero findings and all final gates pass. Code+tests = **528 changed lines** (522 new-file lines + 3 added/3 removed helper lines), 32% over ~400 after seven reviewer findings/remediations. Cohesive HIGH defects were fixed rather than handed off.
+
+## STEP 6 RECORD
+
+Cap-first items **1, 3, 4 and 8** are complete; **2, 5, 6 and 7** move intact to **5.2b**, including X3-7 production drift/`device_sync_status` composition. Slice 5 remains `in_progress`; no slice is tagged and no tag was created/moved. `opencode.json` remains uncommitted. Pre-review commit: `2125759`; final remediation/record commit follows the approved re-critique. NEXT ACTION is **slice 5 iteration 5.2b: scheduler, idle license/drift status wiring and notices**, after which 5.3 per-actor sessions begins.

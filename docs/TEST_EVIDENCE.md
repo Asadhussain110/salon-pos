@@ -78,6 +78,71 @@ dotnet build .\desktop\Salon.slnx --no-restore
 - Code + tests only: **414 changed lines** (HeartbeatClient.cs 102 + StoredLicenseState.cs 105 + HeartbeatClientTests.cs 207), 3.5% over the ~400 guide; docs/evidence excluded. No existing product/test line changed. The mutation edit to Core was exactly restored.
 - Cap-first handoff to **5.2b**: scheduler/backoff/no-overlap, ViewModel idle orchestration, production drift acknowledgement and counts-only `device_sync_status` composition (X3-7), and announcements/release banner data. These are NOT VERIFIED and are not claimed complete. Hosted Edge/GoTrue/proxy interop and activation/heartbeat UI also remain unverified.
 
+## Slice 5, Iteration 5.2 — STEP 5 REFINE / final VERIFY (2026-11-30)
+```
+A52 regression run before product fixes:
+> Failed! - Failed: 4, Passed: 27, Skipped: 0, Total: 31, Duration: 459 ms
+> RED: A52-1 wrong salon, A52-2 older-token replay, A52-3 concurrent max_seen decrease,
+> A52-4 six-minute-future backup. A52-5 distinct old/new token replacement assertions were added.
+[signed salon + monotonic issued_at binding, per-path OS lock, backup-time guard implemented]
+> Passed! - Failed: 0, Passed: 31, Skipped: 0, Total: 31, Duration: 3 s - Salon.Tests.dll (net10.0)
+
+Second re-critique kept A52-2 OPEN for a differing token at the same issued_at and added A52R-1 for unbounded lock retries.
+New regressions before their fixes:
+> Failed! - Failed: 2, Passed: 31, Skipped: 0, Total: 33, Duration: 3 s
+> Same-time suspended->active replay was accepted; persistent lock contention ended in TaskCanceledException, not ClockStateException.
+[equal-time tokens must be byte-identical; lock retries bounded to 50]
+> Passed! - Failed: 0, Passed: 33, Skipped: 0, Total: 33, Duration: 1 s
+First full run of this refinement: Failed 1 / Passed 334 because the persistent-lock test's 3-second outer cancellation
+fired under full-suite parallel load. Only that outer timeout was raised to 15 seconds; the ClockStateException assertion stayed exact.
+> Focused rerun: Passed 33/33 (2 s).
+
+First post-fix full attempt was interrupted with exit 0x40010004 and no test summary. The retry then reported
+> Failed! - Failed: 58, Passed: 275, Skipped: 0, Total: 333, Duration: 4 m 1 s
+> Every failure was Npgsql "Failed to connect to 127.0.0.1:5433" after the salon cluster stopped while the session was suspended.
+Harness recovery was run until both real health checks passed:
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed! - Failed: 0, Passed: 335, Skipped: 0, Total: 335, Duration: 1 m 47 s - Salon.Tests.dll (net10.0)
+
+& .\tools\test_functions.ps1
+> Salon SQL build twice unchanged: B9FBB1C51A6F07552EEFA6E4148A3155BAE5E56244370F703EECF2FD6B0C140C
+> heartbeat/mod_test.ts: 6/6 passed, including real PostgREST refreshed/59-day/61-day/revoked/suspended coverage.
+> ok | 43 passed | 0 failed (24s)
+> Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded. 0 Warning(s) 0 Error(s)
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (488 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+> Found 131 requirement IDs
+> LIC-03/LIC-06: AUTO test in desktop\Salon.Tests\HeartbeatClientTests.cs
+> FAIL: 80 requirement(s) not covered by any test - exit 1 EXPECTED before the final project gate
+> Coverage remains 51 AUTO / 80 UNCOVERED.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
+> Rebuilt: 2644 nodes, 6752 edges, 146 communities
+> One pre-existing mobile/linux runner header syntax warning; no LLM used.
+```
+
+- Final code + tests: **528 changed lines** from the 5.1 handoff: 522 lines in the three new files plus 3 added/3 removed lines in the existing token-test helper. This is 32% over the ~400 guide because independent critique/re-critique added salon/replay/concurrency/backup/bounded-lock regressions and real remediation; docs/evidence excluded.
+- Final independent re-critique: A52-1..A52-5 and A52R-1 all CLOSED, **0 open CRITICAL/HIGH/MEDIUM/LOW**, cap-first handoff to 5.2b APPROVED.
+- A52-3 coverage uses two independent store instances and forced interleaving; the broken implementation persisted the lower `12:04:02` instead of `14:00:02`, and the OS-locked implementation preserves the maximum. The file lock is per path and cross-process; temp+flush+replace remains the value-write crash boundary.
+
 ## Slice 5, Iteration 5.1 (2026-11-29) — STEP 0 blocking gate
 ```
 git status --short

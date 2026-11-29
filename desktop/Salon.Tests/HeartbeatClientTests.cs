@@ -17,14 +17,15 @@ public sealed class HeartbeatClientTests : IDisposable
     [Fact(DisplayName = "LIC-06 D14 SEC-01: heartbeat sends counts only and persists verified Deno token")]
     public async Task LIC06_Heartbeat_PersistsVerifiedDenoResponse()
     {
-        var store = new MemoryStore(State(Token(), "Heartbeat Salon"));
+        var original = DenoSalonToken(Now.AddDays(-1));
+        var store = new MemoryStore(State(original, "Heartbeat Salon"));
         var handler = new StubHandler(Response(Token()));
         var client = Client(handler, store);
         var result = await client.SendAsync(new HeartbeatHealth(4, 3, 42.5, Now.AddHours(-11), "success"), CancellationToken.None);
         using var request = JsonDocument.Parse(handler.Body!);
         var root = request.RootElement;
         Assert.Equal(9, root.EnumerateObject().Count());
-        Assert.Equal(Token(), root.GetProperty("token").GetString());
+        Assert.Equal(original, root.GetProperty("token").GetString());
         Assert.Equal("1.2.3", root.GetProperty("app_version").GetString());
         Assert.Equal("windows", root.GetProperty("platform").GetString());
         Assert.Equal(4, root.GetProperty("pending_sync_count").GetInt32());
@@ -35,7 +36,9 @@ public sealed class HeartbeatClientTests : IDisposable
         Assert.Equal(Now.AddHours(-11), root.GetProperty("last_backup_at").GetDateTimeOffset());
         Assert.Equal(TimeSpan.FromSeconds(-2), result.ServerMinusLocal);
         Assert.Equal(1, store.SaveCount);
-        Assert.Equal("Heartbeat Salon", store.Current!.DisplayName);
+        Assert.NotEqual(original, store.Current!.Token);
+        Assert.Equal(Token(), store.Current.Token);
+        Assert.Equal("Heartbeat Salon", store.Current.DisplayName);
         Assert.DoesNotContain(Token(), result.ToString());
     }
 
@@ -56,7 +59,7 @@ public sealed class HeartbeatClientTests : IDisposable
         var body = kind switch
         {
             "forged" => Response(ChangePlan(Token())),
-            "wrong-device" => Response(LicenseStateMachineTests.ValidToken(), "Test Salon"),
+            "wrong-device" => Response(LicenseStateMachineTests.ValidToken(), "Test Salon").Replace("\"state\":\"active\"", "\"state\":\"due_soon\""),
             "branding" => Response(Token(), "Other Salon"),
             "features" => Response(Token()).Replace("true", "false"),
             "state" => Response(Token()).Replace("active", "locked"),
@@ -70,6 +73,72 @@ public sealed class HeartbeatClientTests : IDisposable
         Assert.Equal(0, store.SaveCount);
         Assert.DoesNotContain(Token(), error.ToString());
         Assert.DoesNotContain("test-public-anon", error.ToString());
+    }
+
+    [Fact(DisplayName = "LIC-02 A52-1: a signed token for another salon cannot replace activation")]
+    public async Task LIC02_WrongSalon_PreservesGoodActivation() => await ReplayRefused(
+        LicenseStateMachineTests.ValidToken(issuedAt: Now.AddDays(-1)),
+        LicenseStateMachineTests.ValidToken(issuedAt: Now, salon: "salon-B"));
+
+    [Theory(DisplayName = "LIC-03 A52-2: older or equal-time active token cannot replay over suspension")]
+    [InlineData(-2)]
+    [InlineData(-1)]
+    public async Task LIC03_OlderTokenReplay_PreservesSuspension(int issuedDays) => await ReplayRefused(
+        LicenseStateMachineTests.ValidToken(issuedAt: Now.AddDays(-1), suspended: true),
+        LicenseStateMachineTests.ValidToken(issuedAt: Now.AddDays(issuedDays)));
+
+    private async Task ReplayRefused(string current, string refreshed)
+    {
+        var original = State(current, "Test Salon", "device-1");
+        var store = new MemoryStore(original);
+        var handler = new StubHandler(Response(refreshed, "Test Salon").Replace("\"state\":\"active\"", "\"state\":\"due_soon\""));
+        await Assert.ThrowsAsync<HeartbeatException>(() => Client(handler, store).SendAsync(Health(), CancellationToken.None));
+        Assert.Same(original, store.Current);
+        Assert.Equal(0, store.SaveCount);
+    }
+
+    [Theory(DisplayName = "LIC-06 D14 A52-4: backup clock may not exceed server allowance")]
+    [InlineData(-1440, true)]
+    [InlineData(5, true)]
+    [InlineData(6, false)]
+    public async Task LIC06_BackupTimestamp_ValidatesFutureAllowance(int minutes, bool accepted)
+    {
+        var handler = new StubHandler(Response(Token()));
+        var store = new MemoryStore(State(Token(), "Heartbeat Salon"));
+        var send = Client(handler, store).SendAsync(new HeartbeatHealth(0, 0, 1, Now.AddMinutes(minutes), "success"), CancellationToken.None);
+        if (accepted) await send;
+        else await Assert.ThrowsAsync<HeartbeatException>(() => send);
+        Assert.Equal(accepted ? 1 : 0, store.SaveCount);
+        Assert.Equal(accepted, handler.Body is not null);
+    }
+
+    [Fact(DisplayName = "LIC-06 SEC-03 A52-3: concurrent observations cannot decrease max_seen")]
+    public async Task LIC06_ConcurrentObservations_RemainMonotonic()
+    {
+        var path = Path.Combine(_directory, "clock.dpapi");
+        var blocking = new BlockingProtector();
+        var low = new DpapiMaxSeenUtcStore(path, blocking);
+        await low.InitializeAsync(Now, CancellationToken.None);
+        var lowTask = low.ObserveAsync(Now.AddMinutes(4), CancellationToken.None).AsTask();
+        await blocking.Started.Task;
+        var high = new DpapiMaxSeenUtcStore(path, new XorProtector());
+        var highTask = high.ObserveAsync(Now.AddHours(2), CancellationToken.None).AsTask();
+        await Task.Delay(100);
+        blocking.Release.SetResult();
+        await Task.WhenAll(lowTask, highTask);
+        var observed = await new DpapiMaxSeenUtcStore(path, new XorProtector()).ObserveAsync(Now, CancellationToken.None);
+        Assert.Equal(Now.AddHours(2), observed);
+    }
+
+    [Fact(DisplayName = "LIC-06 SEC-03 A52R-1: persistent lock failure is bounded and fails closed")]
+    public async Task LIC06_PersistentLockFailure_DoesNotHang()
+    {
+        var path = Path.Combine(_directory, "clock.dpapi");
+        var store = new DpapiMaxSeenUtcStore(path, new XorProtector());
+        await store.InitializeAsync(Now, CancellationToken.None);
+        using var held = new FileStream(path + ".lock", FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await Assert.ThrowsAsync<ClockStateException>(() => store.ObserveAsync(Now.AddMinutes(1), cancel.Token).AsTask());
     }
 
     [Theory(DisplayName = "LIC-06 D14: invalid health counts fail before transport")]
@@ -167,6 +236,9 @@ public sealed class HeartbeatClientTests : IDisposable
     private static ActivationState State(string token, string display, string? device = null) => new("http://127.0.0.1:3001", "test-public-anon", display, null,
         new Dictionary<string, bool> { ["barcode"] = true }, token, device ?? "22222222-2222-2222-2222-222222222222");
     private static string Token() => Vector.RootElement.GetProperty("heartbeat_token").GetString()!;
+    private static string DenoSalonToken(DateTimeOffset issued) => LicenseStateMachineTests.ValidToken(
+        Now.AddDays(30), Now.AddDays(40), Now.AddDays(50), issued, salon: "11111111-1111-1111-1111-111111111111",
+        device: "22222222-2222-2222-2222-222222222222", displayName: "Heartbeat Salon");
     private static string Response(string token, string? display = null) => JsonSerializer.Serialize(new
     {
         token, server_time = "2026-11-25T12:00:00.000Z", branding = new { display_name = display ?? "Heartbeat Salon", logo_url = (string?)null },
@@ -197,6 +269,18 @@ public sealed class HeartbeatClientTests : IDisposable
         public int SaveCount { get; private set; }
         public ValueTask SaveAsync(ActivationState state, CancellationToken cancellationToken) { Current = state; SaveCount++; return ValueTask.CompletedTask; }
         public ValueTask<ActivationState?> LoadAsync(CancellationToken cancellationToken) => ValueTask.FromResult(Current);
+    }
+    private sealed class BlockingProtector : ILocalKeyProtector
+    {
+        private int _calls;
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public byte[] Protect(byte[] plaintext)
+        {
+            if (Interlocked.Increment(ref _calls) == 2) { Started.SetResult(); Release.Task.GetAwaiter().GetResult(); }
+            return plaintext.Select(b => (byte)(b ^ 0xa5)).ToArray();
+        }
+        public byte[] Unprotect(byte[] protectedBytes) => protectedBytes.Select(b => (byte)(b ^ 0xa5)).ToArray();
     }
     private sealed class XorProtector : ILocalKeyProtector
     {

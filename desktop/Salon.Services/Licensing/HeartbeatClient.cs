@@ -21,8 +21,9 @@ public sealed class HeartbeatClient(HttpClient http, IActivationStore store,
         try
         {
             var current = await store.LoadAsync(cancellationToken) ?? throw new HeartbeatException();
-            Validate(health, appVersion);
+            var currentPayload = LicenseStateMachine.VerifyToken(current.Token, publicKeysByKid);
             var sentAt = clock.GetUtcNow();
+            Validate(health, appVersion, sentAt);
             var request = JsonSerializer.Serialize(new
             {
                 token = current.Token, app_version = appVersion, platform = "windows",
@@ -39,7 +40,7 @@ public sealed class HeartbeatClient(HttpClient http, IActivationStore store,
             var receivedAt = clock.GetUtcNow();
             if (!response.IsSuccessStatusCode) throw new HeartbeatException();
             using var json = await ParseBounded(response.Content, cancellationToken);
-            var result = await Validated(json.RootElement, current, sentAt, receivedAt, cancellationToken);
+            var result = await Validated(json.RootElement, current, currentPayload, sentAt, receivedAt, cancellationToken);
             return result;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
@@ -47,7 +48,7 @@ public sealed class HeartbeatClient(HttpClient http, IActivationStore store,
         catch { throw new HeartbeatException(); }
     }
 
-    private async Task<HeartbeatResult> Validated(JsonElement root, ActivationState current,
+    private async Task<HeartbeatResult> Validated(JsonElement root, ActivationState current, LicensePayload currentPayload,
         DateTimeOffset sentAt, DateTimeOffset receivedAt, CancellationToken cancellationToken)
     {
         var token = Text(root, "token");
@@ -63,18 +64,21 @@ public sealed class HeartbeatClient(HttpClient http, IActivationStore store,
         var payload = LicenseStateMachine.VerifyToken(token, publicKeysByKid);
         var expectedState = LicenseStateMachine.StateFromTokenDates(payload, serverTime).ToString().ToLowerInvariant();
         if (expectedState == "duesoon") expectedState = "due_soon";
-        if (payload.Device != current.DeviceId || payload.DisplayName != displayName || !SameFeatures(payload.Features, features) ||
+        if (payload.Device != current.DeviceId || payload.Salon != currentPayload.Salon || payload.IssuedAt < currentPayload.IssuedAt ||
+            (payload.IssuedAt == currentPayload.IssuedAt && !string.Equals(token, current.Token, StringComparison.Ordinal)) ||
+            payload.DisplayName != displayName || !SameFeatures(payload.Features, features) ||
             payload.ValidUntil <= serverTime || Text(root, "state") != expectedState) throw new HeartbeatException();
         var updated = current with { Token = token, DisplayName = displayName, LogoUrl = logo.GetString(), Features = features };
         await store.SaveAsync(updated, cancellationToken);
         return new HeartbeatResult(updated, serverTime, ClockDrift.FromServerTime(serverTime, sentAt, receivedAt) ?? throw new HeartbeatException());
     }
 
-    private static void Validate(HeartbeatHealth health, string version)
+    private static void Validate(HeartbeatHealth health, string version, DateTimeOffset now)
     {
         if (health.PendingSyncCount is < 0 or > 1_000_000_000 || health.ErrorCount24h is < 0 or > 1_000_000_000 ||
             !double.IsFinite(health.LocalDbSizeMb) || health.LocalDbSizeMb is < 0 or > 1_000_000_000 ||
             health.LastBackupStatus is not ("success" or "failed" or null) || health.LastBackupAt.HasValue != (health.LastBackupStatus is not null) ||
+            health.LastBackupAt > now.AddMinutes(5) ||
             string.IsNullOrEmpty(version) || version.Length > 32 || !char.IsAsciiLetterOrDigit(version[0]) ||
             version.Skip(1).Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-'))) throw new HeartbeatException();
     }

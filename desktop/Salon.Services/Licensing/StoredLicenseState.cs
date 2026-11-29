@@ -21,6 +21,7 @@ public sealed class DpapiMaxSeenUtcStore(string path, ILocalKeyProtector protect
     {
         try
         {
+            using var gate = await AcquireAsync(cancellationToken);
             if (File.Exists(path)) { await ReadAsync(cancellationToken); return; }
             await WriteAsync(now, cancellationToken);
         }
@@ -33,6 +34,7 @@ public sealed class DpapiMaxSeenUtcStore(string path, ILocalKeyProtector protect
     {
         try
         {
+            using var gate = await AcquireAsync(cancellationToken);
             var maximum = await ReadAsync(cancellationToken);
             if (now <= maximum) return maximum;
             await WriteAsync(now, cancellationToken);
@@ -41,6 +43,24 @@ public sealed class DpapiMaxSeenUtcStore(string path, ILocalKeyProtector protect
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (ClockStateException) { throw; }
         catch { throw new ClockStateException(); }
+    }
+
+    private async Task<FileStream> AcquireAsync(CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        var retries = 0;
+        while (true)
+        {
+            try
+            {
+                return new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.Asynchronous);
+            }
+            catch (IOException)
+            {
+                if (retries++ == 50) throw;
+                await Task.Delay(20, cancellationToken);
+            }
+        }
     }
 
     private async Task<DateTimeOffset> ReadAsync(CancellationToken cancellationToken)

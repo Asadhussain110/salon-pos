@@ -39,14 +39,14 @@ public class LicenseStateMachineTests
     internal static string ValidToken(
         DateTimeOffset? paidUntil = null, DateTimeOffset? readOnlyAfter = null,
         DateTimeOffset? lockAfter = null, DateTimeOffset? issuedAt = null,
-        bool suspended = false)
+        bool suspended = false, string salon = "salon-1", string device = "device-1", string displayName = "Test Salon")
     {
         var issued = issuedAt ?? Now.AddDays(-2);
         return Sign(new Dictionary<string, object?>
         {
-            ["salon"] = "salon-1", ["device"] = "device-1", ["plan"] = "pro",
+            ["salon"] = salon, ["device"] = device, ["plan"] = "pro",
             ["features"] = new Dictionary<string, bool> { ["barcode"] = true },
-            ["display_name"] = "Test Salon",
+            ["display_name"] = displayName,
             ["paid_until"] = paidUntil ?? Now.AddDays(10),
             ["read_only_after"] = readOnlyAfter ?? Now.AddDays(20),
             ["lock_after"] = lockAfter ?? Now.AddDays(30),
