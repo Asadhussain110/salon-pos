@@ -1,6 +1,83 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
+## Slice 5, Iteration 5.2 (2026-11-29) — STEP 0 blocking gate
+```
+git status --short
+>  M opencode.json
+
+& .\tools\harness\setup_harness.ps1
+> central schema already loaded - skipping 01
+> salon schema already loaded - skipping 02 and seed
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+> (benign already-exists NOTICEs from psql also printed; command returned successfully)
+
+& .\tools\test_functions.ps1
+> Salon SQL build twice unchanged: B9FBB1C51A6F07552EEFA6E4148A3155BAE5E56244370F703EECF2FD6B0C140C
+> ok | 43 passed | 0 failed (21s)
+> Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+> heartbeat/mod_test.ts real PostgREST case covers refreshed-token verification, 59-day acceptance,
+> 61-day/revoked-device refusal and suspended => locked; 6/6 heartbeat tests passed in this run.
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed! - Failed: 0, Passed: 302, Skipped: 0, Total: 302, Duration: 1 m 14 s - Salon.Tests.dll (net10.0)
+```
+
+## Slice 5, Iteration 5.2 — GENERATE / VERIFY / mutation evidence (pre-review)
+```
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter FullyQualifiedName~HeartbeatClientTests
+> TESTS FIRST RED: missing Salon.Services.Licensing / HeartbeatClient / StoredLicenseStateProvider / HeartbeatHealth
+> Exit code: 1
+
+[after implementation]
+> Failed! - Failed: 1, Passed: 24, Skipped: 0, Total: 25, Duration: 320 ms
+> The failing health-case fixture was itself valid (null timestamp + null status); the case was corrected to
+> null timestamp + failed status to exercise the intended mismatched-pair rejection. No assertion was removed.
+[focused rerun, including real Windows DPAPI]
+> Passed! - Failed: 0, Passed: 25, Skipped: 0, Total: 25, Duration: 450 ms - Salon.Tests.dll (net10.0)
+
+MUTATION: LicenseStateMachine rollback comparison replaced with rollback=false.
+dotnet test ... --filter "FullyQualifiedName~HeartbeatClientTests|FullyQualifiedName~LicenseStateMachineTests"
+> Failed! - Failed: 3, Passed: 66, Skipped: 0, Total: 69, Duration: 348 ms
+> RED: HeartbeatClientTests.LIC06_MaxSeen_RollbackFailsClosed plus both existing Core rollback guards.
+[exact comparison restored; final full run below]
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed! - Failed: 0, Passed: 327, Skipped: 0, Total: 327, Duration: 1 m 14 s - Salon.Tests.dll (net10.0)
+
+& .\tools\test_functions.ps1
+> Salon SQL build twice unchanged: B9FBB1C51A6F07552EEFA6E4148A3155BAE5E56244370F703EECF2FD6B0C140C
+> heartbeat/mod_test.ts: 6/6 passed, including real PostgREST refreshed/59-day/61-day/revoked/suspended coverage.
+> ok | 43 passed | 0 failed (20s)
+> Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded. 0 Warning(s) 0 Error(s)
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (488 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+> Found 131 requirement IDs
+> LIC-03/LIC-06: AUTO test in desktop\Salon.Tests\HeartbeatClientTests.cs
+> FAIL: 80 requirement(s) not covered by any test - exit 1 EXPECTED before the final project gate
+> Coverage remains 51 AUTO / 80 UNCOVERED; touched IDs already had scoped coverage.
+```
+
+- Adversarial cases run: forged refreshed token, valid wrong-device token, branding/features/state mismatch, malformed/oversized JSON, HTTP 401, transport failure, invalid counts/backup pair, stale +14/+30-day tokens, real DPAPI rollback, protected-value tamper and deletion. Every invalid heartbeat preserves the exact previous activation and performs zero saves.
+- Code + tests only: **414 changed lines** (HeartbeatClient.cs 102 + StoredLicenseState.cs 105 + HeartbeatClientTests.cs 207), 3.5% over the ~400 guide; docs/evidence excluded. No existing product/test line changed. The mutation edit to Core was exactly restored.
+- Cap-first handoff to **5.2b**: scheduler/backoff/no-overlap, ViewModel idle orchestration, production drift acknowledgement and counts-only `device_sync_status` composition (X3-7), and announcements/release banner data. These are NOT VERIFIED and are not claimed complete. Hosted Edge/GoTrue/proxy interop and activation/heartbeat UI also remain unverified.
+
 ## Slice 5, Iteration 5.1 (2026-11-29) — STEP 0 blocking gate
 ```
 git status --short

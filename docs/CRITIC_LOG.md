@@ -2511,3 +2511,24 @@ Independent re-critique closed all six: **0 open CRITICAL/HIGH/MEDIUM/LOW**, han
 ## STEP 6 RECORD
 
 F36 is closed; no new finding remains open. Slice 5 stays `in_progress`, iteration 5.1 is complete, and NEXT ACTION is exactly `slice 5 iteration 5.2: heartbeat client and license state`. No tag was created or moved and `opencode.json` remains uncommitted. Initial pre-review commit: `7fb4438`; the refinement/record commit follows this green re-critique.
+
+---
+
+# Slice 5, Iteration 5.2 — heartbeat client and offline license/clock state
+
+## STEP 0 blocking gate
+
+Only the pre-existing `opencode.json` modification was present. Harness setup succeeded with PostgREST 3000/3001 HTTP 200; Deno baseline **43/43**, central content baseline **18/18**, and full .NET baseline **302/302**, zero skips. The existing real-PostgREST heartbeat Deno test already proves refreshed-token verification, 59-day acceptance, 61-day/revoked-device refusal and suspended-token lock; raw counts are in TEST_EVIDENCE.md.
+
+## STEP 1 PLAN (cap-first delivery: items 1, 3, 4 and 8; about 400 code+test lines)
+
+1. Tests first in `HeartbeatClientTests.cs`: LIC-06/D14 exact counts-only request, UTC microseconds, response/drift parsing, Deno-vector refresh verification and atomic persistence; SEC-01/03 malformed, forged, mismatched, transport/status failures preserve the last good token and leak nothing.
+2. New `Salon.Services/Licensing/HeartbeatClient.cs`: load stored activation, POST only D14 fields to central `functions/v1/heartbeat`, bound and strictly parse the response, verify the refreshed token with Core/NSec and bind device/branding/features/server state before `IActivationStore.SaveAsync`.
+3. New `StoredLicenseStateProvider`: load the stored token and protected max-seen value, observe the injectable UTC clock monotonically and call the existing Core rules for all license states, D2 +14/+30-day stale restrictions and five-minute rollback.
+4. New `IMaxSeenUtcStore`/`DpapiMaxSeenUtcStore`: protected eight-byte UTC ticks, atomic temp+flush+replace, explicit first-activation initialization; missing/corrupt/tampered data throws a fixed safe exception and never resets or trusts the old clock.
+5. LIC-03 stale and suspended cases use the committed Deno heartbeat vector; state-provider tests cover active/offline +14/+30 and rollback. Existing Core tests remain the authority for every absolute-date state and LIC-05 deferral.
+6. Item 8 uses the real Deno handler + central PostgREST suite unchanged: 59-day accepted, 61-day and revoked refused, suspended signed `locked`, and refreshed signature verified. C# interop uses the committed Deno heartbeat token; hosted Edge/GoTrue remains ADR-001-not-verified.
+7. Contract rows: central `devices`, `salon_health`, `licenses`, `v_license_state`, `announcements`, `app_releases`, `support_grants` remain server-side; client calls only D14 `heartbeat`, adds no SQL identifier/action and sends no business content. D2/D14, K10 and SEC-01/03 govern.
+8. Deliberately hand off scheduler/backoff/overlap (2), ViewModel idle tracking (5), production drift/ack/`device_sync_status` composition/X3-7 (6), and announcement/release banner data (7) to **5.2b** because robust implementations plus tests cannot fit honestly with the primary fail-closed work in ~400 lines.
+9. Record that deletion is fail-closed after explicit initialization: only first activation may call `InitializeAsync`; startup/state evaluation may only `ObserveAsync`, which refuses a missing file. This API separation prevents automatic recreation after deletion.
+10. VERIFY: focused RED then green, rollback-guard mutation RED/restore, one full .NET and one Deno run, build/scan/hash/trace, evidence, graphify, commit before independent critique, then refine/re-run as needed. No SQL/master/framework/vector/tag change; `opencode.json` stays uncommitted.
