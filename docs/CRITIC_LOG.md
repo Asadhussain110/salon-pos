@@ -2445,3 +2445,47 @@ Close-out defect position: **0 CRITICAL / 0 HIGH / 4 MEDIUM / 18 LOW / 0 UNTRIAG
 - **Tag:** `slice-4-done`
 - **Tagged commit:** `44552bdd2c61a48d126e4dcac363739e41662e21` (`slice-4 close-out: cleanup leaks, setup exit code, record corrections`)
 - **Reason:** master-prompt 4.1 is met by the committed evidence: build/unit/integration checks pass (43/43 Deno three times, 281/281 .NET), the fresh independent critique and re-check pass with 0 open CRITICAL/HIGH, every remaining MEDIUM has an owner/reason, and the claimed LIC-01/LIC-10 behavior has RED-before-fix and mutation evidence. The tag was created once without force on the verified close-out commit; this subsequent note/ledger commit changes no product code or tests.
+
+---
+
+# Slice 5 planning and Iteration 5.1 — desktop activation client
+
+## STEP 0 blocking gate
+
+`slice-4-done` resolved to `44552bdd2c61a48d126e4dcac363739e41662e21`; only the pre-existing `opencode.json` modification was present. Warm harness setup succeeded with PostgREST 3000/3001 HTTP 200. Baselines: Deno **43/43**, central fixture content baseline **18/18**, full .NET **281/281**, zero skips. Raw counts are in TEST_EVIDENCE.md. Slice 5 is now `in_progress`; no tag was created or moved.
+
+## Slice 5 plan (high risk; about 400 code+test lines per iteration, docs/evidence/fixtures excluded)
+
+1. **5.1 activation:** Salon.Services HTTP activation client, SHA-256-only machine fingerprint, verified Deno-compatible token, DPAPI activation storage behind interfaces/fakes, safe errors, single-instance guard and F36 atomic first-key race recovery. Tests: LIC-01/LIC-02/SEC-01/SEC-03. Real hosted Deno interop is bounded by ADR-001; use its committed handler token vector and real Deno suite evidence.
+2. **5.2 heartbeat/license:** startup/4-hour scheduler, refresh and token persistence, D2 max_seen_utc and rollback, drift calculation wired to counts-only device_sync_status/banner state (X3-7), LIC-05 idle deferral.
+3. **5.3 per-actor sessions:** first online email/password sign-in, per-staff/per-PC DPAPI refresh tokens with temp+rename atomicity, token-reuse/password recovery, Salon.Sync session provider and highest-role sync-down selection (D3/ADR-001).
+4. **5.4 offline unlock/elevation:** encrypted-DB bcrypt PIN cache, SEC-04 five failures/five-minute local lock, ATT-04 login/attendance separation, D9 single-action manager attribution, password reauthentication and STF-05 PIN reset integration.
+5. **5.5 presentation/setup:** platform-neutral license/drift/unsynced/update/announcement ViewModels (UXX-04), branding, D13 finish-setup branch/prefix/main-till flow and collision handling, R4S-7 safe reset/reissue decision with slice 12.
+6. **5.6 faults/review:** tampered offline token, rollback, revoked device, consumed-refresh-token crash, replacement-PC restore/device flow, independent slice review and remediation. X3-4 remains slice 14; F30's local-device race is rechecked at finish-setup; F25 is closed normalization history, not slice-5 work.
+7. **Carry-forward:** X3-7 is owned by 5.2; R4S-7 by 5.5/12; F36 by 5.1; F30 by 5.5. X3-4/F29/R3RR-5 remain slice 14. No LIC/SEC requirement is marked complete before its UI/session/fault scope actually passes.
+
+## STEP 1 PLAN (5.1 only; hard cap about 400 changed code+test lines)
+
+1. New `Salon.Services/Activation/ActivationClient.cs`: POST code/device name/lowercase 64-hex fingerprint/platform to `activate`; strict success/error parsing; fixed safe `ActivationException`; no credential logging or inner transport errors.
+2. Validate salon URL/anon key/branding/features/device id, verify the token through existing `Salon.Core.LicenseStateMachine`/NSec, bind response device/branding/features to signed claims, and reject `now > valid_until` before persistence.
+3. New `ActivationState`/`IActivationStore`/`DpapiActivationStore`: DPAPI-protect the entire JSON state, atomic temp+flush+rename writes, safe rendering, load failure closed; only salon URL, anon key, branding, features, token and device id are persisted.
+4. New `MachineFingerprint`: hash a versioned UTF-8 raw machine identifier with SHA-256 in memory; a Windows registry adapter reads MachineGuid locally. Only the hash reaches the transport; raw identifiers are never stored or included in errors.
+5. New `SingleInstanceGuard`: named current-session mutex held for app lifetime; second acquisition fails with a fixed safe message. F36: `LocalDatabase.LoadOrCreateKey` catches a lost atomic-create race, deletes only its temp file and reads/validates the winner's DPAPI key.
+6. Tests first in `ActivationClientTests.cs`: LIC-01 request/response/persistence/reopen, LIC-02 committed Deno handler token acceptance plus tamper/wrong-kid/wrong-algorithm/expiry/device-mismatch fail-closed, SEC-01 no code/token/anon key/fingerprint/raw identifier in errors/files/request extras, SEC-03 fake and real DPAPI.
+7. `LocalDatabaseTests`: concurrent first-key creation loses no key and leaves no temp file; `SingleInstanceGuard` second-owner refusal. Existing Deno vectors stay unchanged; no real cloud, hosted Edge runtime or production credential is touched.
+8. Contract: Edge `activate` only (D13); central activation_codes/devices/licenses/salons are exercised by the existing Deno real-PostgREST suite, not queried by this client. D2/LIC-01/LIC-02/SEC-01/SEC-03 and K10 govern; no SQL action, K-gap or schema change.
+9. Keep Salon.Core pure and .NET 10 untouched. No new package, UI, heartbeat, staff login, PIN or finish-setup work. ADR-001 means real GoTrue/deployed Edge remains unverified; real handler coverage stays in the 43-test Deno gate.
+10. VERIFY: focused tests then signature-verification mutation RED/restore; one full .NET run, one Deno run, secret scan, SQL hashes and trace; independent critique after the required commit, refine if needed, evidence/graphify/docs. NEXT ACTION must remain 5.2 and no slice-5 tag is allowed.
+
+## STEP 2 GENERATE + STEP 3 VERIFY (pre-commit)
+
+- Tests were written first and failed compilation against the missing activation API; the implementation then reached **9/9 focused**. Full suite **290/290**, build **0 warnings / 0 errors**, Deno **43/43** with central content baseline **18/18**, secret scan **clean (485 files/15 rules)**, SQL/master hashes **OK**, trace **51 AUTO / 80 expected UNCOVERED**. Raw output is in TEST_EVIDENCE.md.
+- The client sends only code, trimmed device name, windows platform and a lowercase SHA-256 fingerprint. It validates the response and binds device/branding/features to the committed Deno-signed token before DPAPI persistence. Tamper, unknown kid, wrong algorithm, expiry and device mismatch all fail closed with no save and fixed safe errors.
+- Real Windows DPAPI activation-state round-trip passed. Atomic temp+flush+rename protects state; synchronized first-key creators both read the winner and leave no temp file (F36 CLOSED). The named-mutex second-owner test passes. Raw MachineGuid, code, token, anon key and fingerprint are absent from tested renderings/files as scoped.
+- MUTATION: bypassing the existing NSec signature check produced **6 RED / 48 green**, including Deno-vector and activation tamper/wrong-algorithm tests; exact restoration returned focused **9/9** before full **290/290**.
+- Code + tests: **352 changed lines** (331 new lines + Data 17 added/4 removed), under ~400. Salon.Core, global.json, Directory.Build.props, SQL 01..04, master prompt and vectors are unchanged; no dependency or tag changed, `opencode.json` remains uncommitted.
+- NOT VERIFIED: direct hosted-Deno/GoTrue/proxy interop and activation UI (ADR-001); C# transport uses a strict fake handler and committed real handler token. Heartbeat, per-actor sessions, PIN/elevation, branding ViewModels and finish-setup remain their assigned iterations.
+
+## STEP 4 independent critique
+
+Required commit is made before dispatching the reviewer; verdict and any STEP 5 refinement are recorded after that commit.

@@ -1,0 +1,167 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Salon.Core;
+using Salon.Data;
+using Salon.Services.Activation;
+
+namespace Salon.Tests;
+
+public sealed class ActivationClientTests : IDisposable
+{
+    private static readonly JsonDocument Vector = JsonDocument.Parse(File.ReadAllText(
+        Path.Combine(AppContext.BaseDirectory, "TestVectors", "deno_license_token.json")));
+    private static readonly string Device = "22222222-2222-2222-2222-222222222222";
+    private static readonly DateTimeOffset Now = new(2026, 11, 29, 0, 0, 0, TimeSpan.Zero);
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), "SalonPosTests", Guid.NewGuid().ToString("N"));
+
+    [Fact(DisplayName = "LIC-01 LIC-02 SEC-01: activation sends only hash and persists verified Deno response")]
+    public async Task LIC01_Activation_PersistsVerifiedDenoResponse()
+    {
+        var store = new DpapiActivationStore(Path.Combine(_directory, "activation.dpapi"), new XorProtector());
+        var (client, handler, source) = Client(store, Token());
+        var state = await client.ActivateAsync("ABCDE-12345", " Front PC ", CancellationToken.None);
+        var request = JsonDocument.Parse(handler.Body!);
+        Assert.Equal("ABCDE-12345", request.RootElement.GetProperty("code").GetString());
+        Assert.Equal("Front PC", request.RootElement.GetProperty("device_name").GetString());
+        Assert.Equal("windows", request.RootElement.GetProperty("platform").GetString());
+        var expectedHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            "SalonPOS-machine-fingerprint-v1\0" + source.Raw))).ToLowerInvariant();
+        Assert.Equal(expectedHash, request.RootElement.GetProperty("machine_fingerprint_hash").GetString());
+        Assert.DoesNotContain(source.Raw, handler.Body);
+        Assert.Equal(Device, state.DeviceId);
+        Assert.Equal("Handler Salon", state.DisplayName);
+        Assert.Equal(state.Features, (await store.LoadAsync(CancellationToken.None))!.Features);
+        Assert.DoesNotContain(Token(), state.ToString());
+        var protectedBytes = File.ReadAllBytes(Path.Combine(_directory, "activation.dpapi"));
+        foreach (var sensitive in new[] { Token(), "test-public-anon", expectedHash, source.Raw, "ABCDE-12345" })
+            Assert.False(protectedBytes.AsSpan().IndexOf(Encoding.UTF8.GetBytes(sensitive)) >= 0);
+    }
+
+    [Theory(DisplayName = "LIC-02 SEC-01: forged activation tokens fail closed without storage or secret errors")]
+    [InlineData("tamper")]
+    [InlineData("wrong-kid")]
+    [InlineData("wrong-algorithm")]
+    [InlineData("expired")]
+    [InlineData("wrong-device")]
+    public async Task LIC02_InvalidTokens_FailClosed(string kind)
+    {
+        var store = new MemoryStore();
+        var token = kind switch
+        {
+            "tamper" => ChangePayload("plan", "forged"),
+            "wrong-kid" => ChangePayload("kid", "unknown"),
+            "wrong-algorithm" => WrongAlgorithm(),
+            "wrong-device" => Token(),
+            _ => Token()
+        };
+        var device = kind == "wrong-device" ? Guid.NewGuid().ToString() : Device;
+        var now = kind == "expired" ? Now.AddDays(20) : Now;
+        var (client, _, source) = Client(store, token, now, device);
+        var error = await Assert.ThrowsAsync<ActivationException>(() =>
+            client.ActivateAsync("ABCDE-12345", "Front PC", CancellationToken.None));
+        Assert.Equal(0, store.SaveCount);
+        foreach (var sensitive in new[] { token, "test-public-anon", source.Raw, "ABCDE-12345" })
+            Assert.DoesNotContain(sensitive, error.ToString());
+    }
+
+    [Fact(DisplayName = "SEC-03: real Windows DPAPI protects activation token and anon key at rest")]
+    public async Task SEC03_RealDpapi_ActivationRoundTrip()
+    {
+        if (!OperatingSystem.IsWindows()) throw new InvalidOperationException("Real DPAPI verification requires Windows.");
+        var path = Path.Combine(_directory, "real.dpapi");
+#pragma warning disable CA1416
+        var store = new DpapiActivationStore(path, new DpapiProtector());
+#pragma warning restore CA1416
+        await store.SaveAsync(State(Token()), CancellationToken.None);
+        Assert.Equal(Device, (await store.LoadAsync(CancellationToken.None))!.DeviceId);
+        var bytes = File.ReadAllBytes(path);
+        Assert.False(bytes.AsSpan().IndexOf(Encoding.UTF8.GetBytes(Token())) >= 0);
+        Assert.False(bytes.AsSpan().IndexOf(Encoding.UTF8.GetBytes("test-public-anon")) >= 0);
+    }
+
+    [Fact(DisplayName = "SEC-03 F36: simultaneous first key creation reads the atomic winner")]
+    public async Task SEC03_F36_FirstKeyRace_FailsClosedNoMore()
+    {
+        Directory.CreateDirectory(_directory);
+        var path = Path.Combine(_directory, "salon.key");
+        var protector = new BarrierProtector();
+        var keys = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Task.Run(() =>
+            LocalDatabase.LoadOrCreateKey(path, protector, databaseExists: false))));
+        Assert.Equal(keys[0], keys[1]);
+        Assert.Equal(32, keys[0].Length);
+        Assert.Equal(new[] { path }, Directory.GetFiles(_directory));
+    }
+
+    [Fact(DisplayName = "LIC-01: a second app instance cannot race activation or local key creation")]
+    public void LIC01_SingleInstanceGuard_SecondOwnerFails()
+    {
+        using var first = SingleInstanceGuard.Acquire("SalonPosTests-" + Guid.NewGuid().ToString("N"));
+        var name = first.Name;
+        Assert.Throws<InvalidOperationException>(() => SingleInstanceGuard.Acquire(name));
+    }
+
+    private static (ActivationClient Client, StubHandler Handler, FakeIdentifier Source) Client(
+        IActivationStore store, string token, DateTimeOffset? now = null, string? device = null)
+    {
+        var handler = new StubHandler(Response(token, device ?? Device));
+        var source = new FakeIdentifier("test-only-raw-machine-guid");
+        var keys = new Dictionary<string, byte[]> { [Vector.RootElement.GetProperty("handler_kid").GetString()!] =
+            Base64Url(Vector.RootElement.GetProperty("handler_public_key").GetString()!) };
+        return (new ActivationClient(new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") },
+            store, source, keys, new FixedClock(now ?? Now)), handler, source);
+    }
+
+    private static ActivationState State(string token) => new("http://127.0.0.1:3001", "test-public-anon",
+        "Handler Salon", null, new Dictionary<string, bool> { ["barcode"] = true, ["inventory"] = false }, token, Device);
+    private static string Response(string token, string device) => JsonSerializer.Serialize(new {
+        salon_url = "http://127.0.0.1:3001", anon_key = "test-public-anon",
+        branding = new { display_name = "Handler Salon", logo_url = (string?)null },
+        features = new Dictionary<string, bool> { ["barcode"] = true, ["inventory"] = false }, token, device_id = device });
+    private static string Token() => Vector.RootElement.GetProperty("handler_token").GetString()!;
+    private static string ChangePayload(string field, string value)
+    {
+        var parts = Token().Split('.');
+        var body = JsonSerializer.Deserialize<Dictionary<string, object?>>(Base64Url(parts[0]))!;
+        body[field] = value;
+        return Base64Url(JsonSerializer.SerializeToUtf8Bytes(body)) + "." + parts[1];
+    }
+    private static string WrongAlgorithm()
+    {
+        var parts = Token().Split('.');
+        using var hmac = new HMACSHA512(Encoding.UTF8.GetBytes("test-only-wrong-algorithm"));
+        return parts[0] + "." + Base64Url(hmac.ComputeHash(Base64Url(parts[0])));
+    }
+    private static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    private static byte[] Base64Url(string value) => Convert.FromBase64String(value.Replace('-', '+').Replace('_', '/') + new string('=', (4 - value.Length % 4) % 4));
+
+    private sealed class StubHandler(string body) : HttpMessageHandler
+    {
+        public string? Body { get; private set; }
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Body = await request.Content!.ReadAsStringAsync(cancellationToken);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        }
+    }
+    private sealed class FakeIdentifier(string raw) : IMachineIdentifierSource { public string Raw => raw; public string ReadRawIdentifier() => raw; }
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider { public override DateTimeOffset GetUtcNow() => now; }
+    private sealed class XorProtector : ILocalKeyProtector
+    {
+        public byte[] Protect(byte[] plaintext) => plaintext.Select(b => (byte)(b ^ 0xa5)).ToArray();
+        public byte[] Unprotect(byte[] protectedBytes) => protectedBytes.Select(b => (byte)(b ^ 0xa5)).ToArray();
+    }
+    private sealed class BarrierProtector : ILocalKeyProtector
+    {
+        private readonly Barrier _barrier = new(2);
+        public byte[] Protect(byte[] plaintext) { _barrier.SignalAndWait(); return plaintext.ToArray(); }
+        public byte[] Unprotect(byte[] protectedBytes) => protectedBytes.ToArray();
+    }
+    private sealed class MemoryStore : IActivationStore
+    {
+        public int SaveCount { get; private set; }
+        public ValueTask SaveAsync(ActivationState state, CancellationToken cancellationToken) { SaveCount++; return ValueTask.CompletedTask; }
+        public ValueTask<ActivationState?> LoadAsync(CancellationToken cancellationToken) => ValueTask.FromResult<ActivationState?>(null);
+    }
+    public void Dispose() { if (Directory.Exists(_directory)) Directory.Delete(_directory, true); }
+}

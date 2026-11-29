@@ -10,7 +10,7 @@
 | 2 | Salon.Data (EF Core SQLite/SQLCipher, entities, outbox, device identity, bill counter, local mirrors) | done (tag slice-2-done at d6bdf6a, moved once 2026-11-22) | 8 | 2026-11-22 |
 | 3 | Salon.Sync (push, pull, cursors, failure classes, dead-letter, id remap, drift, status) | done (tag slice-3-done at 1d6ef29, created once 2026-11-25) | 11 | 2026-11-25 |
 | 4 | Edge Functions + central migrations 000/001/002/003/004 | done (tag slice-4-done at 44552bd, created once 2026-11-29) | 14 | 2026-11-29 |
-| 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | todo | 0 | - |
+| 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | in_progress | 1 | 2026-11-29 |
 | 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | todo | 0 | - |
 | 7 | Desktop till (open/close/approve, top-up, withdrawal, multi-PC late records) | todo | 0 | - |
 | 8 | Desktop money screens (payouts, expenses, payables, suppliers/purchases, dues, write-off, advances, salary/commission, void) | todo | 0 | - |
@@ -22,41 +22,42 @@
 | 14 | Hardening (E1-E8, perf, a11y, installer, docs) | todo | 0 | - |
 
 ## Iteration Counter
-- Total iterations used: 35
-- Budget: 100
-- Slice 4 actual: 14 (4.1, 4.2, 4.3, 4.4, 4.4b, 4.5, 4.6, 4.7 harness hardening, stabilisation 2, independent review, remediation 4.8a/b/c, close-out). Slice 5 has not started.
+- Total iterations used: 36 (slice 5 iteration 5.1 in progress)
+- Budget: 100 (hard cap)
+- Slice 4 actual: 14 (4.1, 4.2, 4.3, 4.4, 4.4b, 4.5, 4.6, 4.7 harness hardening, stabilisation 2, independent review, remediation 4.8a/b/c, close-out).
+- Forward estimate: slice 5 = 6; slice 6 = 7; slice 7 = 4; slice 8 = 7; slice 9 = 6; slice 10 = 4; slice 11 = 5; slice 12 = 7; slice 13 = 6; slice 14 = 7. Including the 35 iterations already used, projected total = **94/100**, leaving 6 iterations of contingency. Estimates do not permit skipped verification or weakened tests; split work and revise the estimate honestly if scope grows.
 
-## Requirement Coverage (trace.py output, 2026-11-29, close-out)
+## Requirement Coverage (trace.py output, 2026-11-29, slice 5.1)
 - Total REQ IDs: 131
 - Covered by automated test names/tags: 51
 - Covered by manual test: 0
 - Uncovered: 80 (later slices/iterations)
 - `trace.py` exits 1; EXPECTED before the final project gate. Full output in TEST_EVIDENCE.md.
 
-## Defect Counts by Severity (2026-11-29 close-out, see CRITIC_LOG.md)
-| Severity | Open | Closed in close-out |
-|----------|------|---------------------|
+## Defect Counts by Severity (2026-11-29 slice 5.1 pre-review, see CRITIC_LOG.md)
+| Severity | Open | Closed in 5.1 |
+|----------|------|---------------|
 | CRITICAL/BLOCKER | 0 | none |
 | HIGH/MAJOR | 0 | none |
-| MEDIUM | 4 (F29 slice 14; R3RR-5 slice 14; X3-4 slice 14; X3-7 slice 5) | R4C-5/R4C-6/R4C-7 |
-| LOW/MINOR | 18 (F10; F11; F27; F28; F30; F36; R7-3; R3R-10..R3R-14; R3R-18; RC-2; X3-9; X3-10; R4R-2 slice 14; R4S-7 slices 5/12) | R4C-1/R4C-2/R4C-3/R4C-4; R4R-1 claim corrected and genuinely closed |
-| UNTRIAGED | 0 | R4-V1..R4-V3 record-only disposition (details never committed; BOM guard + sequential-run mitigation) |
+| MEDIUM | 4 (F29 slice 14; R3RR-5 slice 14; X3-4 slice 14; X3-7 slice 5.2) | none |
+| LOW/MINOR | 17 (F10; F11; F27; F28; F30; R7-3; R3R-10..R3R-14; R3R-18; RC-2; X3-9; X3-10; R4R-2 slice 14; R4S-7 slices 5.5/12) | F36 single-instance guard + deterministic first-key race recovery |
+| UNTRIAGED | 0 | none |
 
-## Last Verification Summary (2026-11-29, close-out)
-- R4C-1/R4C-2 reproduced on the unmodified suite: `error_logs 0→3`, `app_releases 0→1`; the new baseline gate then failed `3→6` / `1→2`. Exact owned-marker cleanup and the corrected beta sha256 key kept all 18 central fixture tables flat for three green runs (their historical baseline was 9/3, not zero).
-- R4C-3: uppercase-stored revoked-fingerprint test was RED (42 passed/1 failed), then GREEN with additive central migration 004; code stays unused, revocation unchanged and one device remains. Migration 004 is local-only and HUMAN REVIEW REQUIRED.
-- R4C-4: merged-NOTICE setup changed from exit 1 to exit 0; a deliberate real missing-table psql error still exited 1 and the shim hash was restored.
-- Independent critique found R4C-5/R4C-6/R4C-7 (case-variant duplicate ordering, direct RPC coverage, count-only baselines); all were refined. Both RPC-specific reversions turned the test RED, and a same-count plan-content mutation turned the hash gate RED; sources/data were restored.
-- Restored Deno: **43/43 three times** (17/20/18 s), zero failures and `Central fixture content baseline unchanged: 18/18` each time. Full .NET: **281/281** (1 m 9 s), zero skips. Baseline before changes was Deno 42/42 and .NET 281/281.
-- Secret scan clean **480 files/15 rules**; SQL/master hashes OK; trace **51 AUTO / 80 UNCOVERED**, exit 1 expected. Salon build still includes only migration 000; migration 004 applied twice locally by the central harness.
-- R4-V1..R4-V3 closed record-only: original details never committed; mitigated by the BOM guard covering `sql/migrations` and the one-test-run-at-a-time rule. R4R-1's earlier FIXED and zero-row interpretations are explicitly corrected in CRITIC_LOG.md and TEST_EVIDENCE.md.
-- Code+test/scripts: **62 added / 8 removed lines** (SQL/docs/evidence excluded), below the ~100-line cap. No assertion was lowered; no `/sql/01..04`, master prompt, framework file or tag changed; `opencode.json` remains uncommitted.
-- NOT VERIFIED: real Supabase and GoTrue, the real Edge runtime, and migrations 000-004 awaiting human review before any deployment; real ingress XFF, production v1-secret re-encryption and desktop/portal UI also remain unverified.
-- `slice-4-done` was created once at **44552bd** after the green close-out; the following tag-note/ledger commit contains no product changes.
+## Last Verification Summary (2026-11-29, slice 5 iteration 5.1 pre-review)
+- Baseline gate: `slice-4-done`=44552bd; harness PostgREST 3000/3001 HTTP 200; Deno **43/43** and full .NET **281/281**. Slice 5 marked `in_progress` and the six-iteration plan/budget is in CRITIC_LOG.md.
+- Activation tests were RED first (missing API), then **9/9 focused**. Full .NET **290/290** (1 m 13 s), zero skips; final Deno **43/43** (18 s), central content baseline **18/18**; build **0 warnings / 0 errors**.
+- Activation client accepts the committed Deno handler token and binds device/branding/features before storage. Tamper, wrong kid, wrong algorithm, expired token and device mismatch fail closed without persistence. Real Windows DPAPI passed; code/token/anon key/fingerprint/raw identifier leak checks passed within the scoped files/errors/request.
+- F36 CLOSED: two synchronized first-key creators read the atomic winner and leave no temp file; the second named-mutex instance is refused. Atomic DPAPI activation-state writes use temp+flush+rename.
+- Required mutation bypassed NSec signature verification: **6 failed / 48 passed** focused; exact restoration returned **9/9** then full **290/290**. Secret scan clean **485 files/15 rules**; SQL/master hashes OK; trace **51 AUTO / 80 UNCOVERED**, expected exit 1.
+- Code+tests: **352 changed lines** (331 new + Data 17 added/4 removed), below ~400. No `/sql/01..04`, master prompt, framework file, vector, dependency or tag changed; `opencode.json` remains uncommitted.
+- NOT VERIFIED: direct hosted Edge/GoTrue/proxy interop, activation UI and production credentials. C# uses a strict fake HTTP handler plus the committed Deno token; the real Deno handler/central PostgREST suite is separately green. Heartbeat, staff sessions/PIN, finish-setup and desktop/portal UI remain unverified. Central migrations 000-004 still require human review before deployment.
+- `slice-4-done` remains at **44552bd**; no slice-5 tag exists and none was created or moved.
 
-## Slice 5 carry-forward (planning only; slice 5 not started)
-- **X3-7 (MEDIUM, owner slice 5):** finish wrong-clock drift handling and `device_sync_status` wiring in desktop sync/auth.
-- **R4S-7 (LOW, owners slices 5/12):** add a safe manager/owner temporary-password reset or reissue flow for a lost successful create-staff-login response; creation retry remains 409.
+## Slice 5 carry-forward and current ownership
+- **F36 (LOW): CLOSED in 5.1** by the single-instance guard and first-key atomic-race recovery.
+- **X3-7 (MEDIUM, owner 5.2):** finish wrong-clock drift handling and `device_sync_status` wiring in desktop sync/auth.
+- **R4S-7 (LOW, owners 5.5/12):** add a safe manager/owner temporary-password reset or reissue flow for a lost successful create-staff-login response; creation retry remains 409.
+- **F30 (LOW, owner 5.5):** recheck local device activation/pull race at finish-setup; `GetRequired` remains the fail-closed guard.
 - **F29 (MEDIUM, owner slice 14):** replace full-table in-memory dues/open-bill mirror reads with measured bounded queries.
 - **R3RR-5 (MEDIUM, owner slice 14):** design and measure keyset/bounded-backlog pending-outbox reads while preserving blocked-dependency semantics.
 - **X3-4 (MEDIUM, owner slice 14):** design and regression-test immediate canonical field merge after ID remap for two-PC unsent edits; ADR-006 currently documents conditional convergence only.
@@ -66,13 +67,13 @@ Rebuild after code changes (no LLM needed):
 ```
 & "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
 ```
-Last rebuild: 2435 nodes, 6204 edges, 144 communities (2026-11-29, close-out). `graphify-out/` is gitignored.
+Last rebuild: 2526 nodes, 6365 edges, 149 communities (2026-11-29, slice 5.1). `graphify-out/` is gitignored. One pre-existing mobile/linux runner header syntax warning; no LLM used.
 
 ## NEXT ACTION
-slice 5 iteration 5.1 planning (desktop auth, activation, licensing; Kimi), awaiting owner approval
+slice 5 iteration 5.2: heartbeat client and license state
 
 ## How to Resume (fresh session)
-1. Read this file, CRITIC_LOG.md close-out and TEST_EVIDENCE.md final section. Run no test concurrently with another session.
-2. Slice 4 is done at tag `slice-4-done` (44552bd). Do not start implementation: the exact NEXT ACTION is slice 5 iteration 5.1 planning (desktop auth, activation, licensing; Kimi), awaiting owner approval.
-3. Deno command: `& .\tools\test_functions.ps1` (currently 43 plus an 18-table central baseline assertion); full desktop: `dotnet test .\desktop\Salon.slnx --no-restore` (currently 281). Harness bootstrap: `& .\tools\harness\setup_harness.ps1`.
-4. `opencode.json` stays uncommitted. Central migrations 001-004 and shared migration 000 require human review before any real deployment. R4S-7 reset/reissue belongs to slices 5/12; R4R-2 optional audit-harness cleanup belongs to slice 14.
+1. Read this file, CRITIC_LOG.md slice 5.1 and TEST_EVIDENCE.md top section. Run no test concurrently with another session.
+2. Slice 5 is `in_progress`; iteration 5.1 activation client is implemented at 352 code+test lines. Exact NEXT ACTION: slice 5 iteration 5.2 heartbeat client and license state. Do not create or move any tag.
+3. Deno command: `& .\tools\test_functions.ps1` (currently 43 plus an 18-table central baseline assertion); full desktop: `dotnet test .\desktop\Salon.slnx --no-restore` (currently 290). Harness bootstrap: `& .\tools\harness\setup_harness.ps1`.
+4. `opencode.json` stays uncommitted. Central migrations 001-004 and shared migration 000 require human review before any real deployment. R4S-7 reset/reissue belongs to slices 5.5/12; R4R-2 optional audit-harness cleanup belongs to slice 14.

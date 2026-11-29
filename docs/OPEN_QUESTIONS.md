@@ -121,3 +121,11 @@
 |----|------|----------------|-----------------|
 | ADM13-SECOND | Second active support grant | ADR-009: refuse with 409 rather than extend. The real SQL has neither active-row uniqueness nor an extension rule. The PostgREST check/insert is not one transaction, so simultaneous isolates can both create same-owner, same-salon rows capped independently at 24 h; a transactional central RPC/advisory lock is requested for human review. | If strict singleton semantics under concurrency are mandatory, the reviewed RPC is required; the current function guarantees sequential refusal but cannot prove database-level singleton creation. |
 | K12-CLIENT-READ | `schema_migrations` owner read | Choose no anon/authenticated read or write, which the task permits. Service role can select/insert; the migration runner owns the table. | If a salon UI later needs its schema version, add a reviewed owner-only policy rather than broad authenticated access. |
+
+## Slice 5 Iteration 5.1 Interpretation Notes
+| ID | Area | Interpretation | Impact if Wrong |
+|----|------|----------------|-----------------|
+| LIC01-FINGERPRINT | Stable desktop machine identifier | Use only the local Windows `MachineGuid`, prefixed with `SalonPOS-machine-fingerprint-v1\0` and SHA-256 hashed; raw values never enter activation state or HTTP. | If a salon replaces Windows or the MachineGuid, central treats it as a new device; replacement-PC recovery must use the normal revoke/new-prefix flow. |
+| LIC01-ACTIVATION-EXPIRY | Fresh activation versus expired-token heartbeat | Activation refuses a newly returned token when local UTC is past `valid_until`; D2's separate heartbeat path may still accept an expired token for up to 60 days. | A severely wrong PC clock can block first activation instead of silently persisting a token that is already untrusted; correcting the clock retries safely under ADR-010. |
+| LIC01-HARNESS | Desktop-to-hosted-Deno transport proof | ADR-001 has no real hosted Edge runtime. C# transport uses a strict fake HTTP handler plus the committed real Deno handler token; the real Deno handler and central PostgREST are separately gated by the 43-test suite. | A deployment-only HTTP/proxy difference remains unverified until human cloud testing; no production parity is claimed. |
+

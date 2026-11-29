@@ -145,7 +145,7 @@ public sealed class LocalDatabase : IDisposable
         return context;
     }
 
-    private static byte[] LoadOrCreateKey(string path, ILocalKeyProtector protector, bool databaseExists)
+    internal static byte[] LoadOrCreateKey(string path, ILocalKeyProtector protector, bool databaseExists)
     {
         if (File.Exists(path)) return ValidateKey(protector.Unprotect(File.ReadAllBytes(path)));
         if (databaseExists) throw new LocalDatabaseKeyMissingException();
@@ -160,9 +160,21 @@ public sealed class LocalDatabase : IDisposable
                 stream.Write(protectedKey);
                 stream.Flush(true);
             }
-            File.Move(temp, path);
-            temp = null;
-            return random;
+            try
+            {
+                File.Move(temp, path);
+                temp = null;
+                return random;
+            }
+            catch (IOException) when (File.Exists(path))
+            {
+                // F36: another process won the atomic create. Never overwrite its key; use it.
+                var winner = ValidateKey(protector.Unprotect(File.ReadAllBytes(path)));
+                CryptographicOperations.ZeroMemory(random);
+                File.Delete(temp!);
+                temp = null;
+                return winner;
+            }
         }
         catch
         {

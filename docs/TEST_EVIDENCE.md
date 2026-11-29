@@ -1,6 +1,89 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
+## Slice 5, Iteration 5.1 (2026-11-29) — STEP 0 blocking gate
+```
+git status --short
+>  M opencode.json
+git log --oneline -5
+> 2e6fcee slice-4: record done tag and slice 5 handoff
+> 44552bd slice-4 close-out: cleanup leaks, setup exit code, record corrections
+> a898c8a slice-4 independent re-check: R4S remediation 4.8 verdict (findings only)
+> 117d92e slice-4 iter-13: close end-of-slice review findings
+> 57b519b slice-4 iter-12: atomic normalized activation rate limit
+git rev-parse slice-4-done
+> 44552bdd2c61a48d126e4dcac363739e41662e21
+
+& .\tools\harness\setup_harness.ps1
+> central schema already loaded - skipping 01
+> salon schema already loaded - skipping 02 and seed
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+> (benign already-exists NOTICEs from psql also printed; command returned successfully)
+
+& .\tools\test_functions.ps1
+> Salon SQL build twice unchanged: B9FBB1C51A6F07552EEFA6E4148A3155BAE5E56244370F703EECF2FD6B0C140C
+> ok | 43 passed | 0 failed (41s)
+> Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed! - Failed: 0, Passed: 281, Skipped: 0, Total: 281, Duration: 3 m 24 s - Salon.Tests.dll (net10.0)
+```
+
+## Slice 5, Iteration 5.1 — GENERATE / VERIFY / mutation evidence
+```
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter FullyQualifiedName~ActivationClientTests
+> TESTS FIRST RED (missing Salon.Services.Activation / ActivationClient / IActivationStore / ActivationState / IMachineIdentifierSource)
+> Exit code: 1
+
+[after implementation]
+> Passed! - Failed: 0, Passed: 9, Skipped: 0, Total: 9, Duration: 179 ms - Salon.Tests.dll (net10.0)
+
+MUTATION: LicenseStateMachine Ed25519 Verify call replaced with an always-false guard.
+dotnet test ... --filter "FullyQualifiedName~ActivationClientTests|FullyQualifiedName~DenoLicenseTokenTests|FullyQualifiedName~LicenseStateMachineTests"
+> Failed! - Failed: 6, Passed: 48, Skipped: 0, Total: 54, Duration: 738 ms - Salon.Tests.dll (net10.0)
+> RED included DenoLicenseTokenTests.LIC02_DenoSignedVector_VerifiesAndTamperWrongKidFail,
+> LicenseStateMachineTests payload/signature/wrong-signing-key tests, and activation tamper/wrong-algorithm cases.
+[exact verification call restored]
+dotnet test ... --filter FullyQualifiedName~ActivationClientTests
+> Passed! - Failed: 0, Passed: 9, Skipped: 0, Total: 9, Duration: 234 ms - Salon.Tests.dll (net10.0)
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed! - Failed: 0, Passed: 290, Skipped: 0, Total: 290, Duration: 1 m 13 s - Salon.Tests.dll (net10.0)
+
+& .\tools\test_functions.ps1
+> Salon SQL build twice unchanged: B9FBB1C51A6F07552EEFA6E4148A3155BAE5E56244370F703EECF2FD6B0C140C
+> ok | 43 passed | 0 failed (18s)
+> Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded. 0 Warning(s) 0 Error(s)
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (485 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+> Found 131 requirement IDs
+> LIC-01/LIC-02/SEC-01/SEC-03: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+> FAIL: 80 requirement(s) not covered by any test - exit 1 EXPECTED before the final project gate
+> Coverage remains 51 AUTO / 80 UNCOVERED because all four touched IDs already had scoped coverage.
+```
+
+- Adversarial cases run: payload tamper, unknown kid, HMAC-SHA512 instead of Ed25519, expired token, response/token device mismatch; all refuse persistence and return a fixed safe error. Two synchronized first-key creators read one atomic winner with no temp residue; a second named-mutex owner refuses. Real Windows DPAPI round-trip passes and neither token nor anon key appears in the protected file.
+- Code + tests only: **352 changed lines** (331 new-file lines plus 21 Data edits: 17 added / 4 removed), below the ~400 cap. Docs/evidence/fixtures excluded; no fixture changed.
+- Real Deno handler + central PostgREST is verified by the 43/43 suite; direct C# HTTP uses a strict fake handler and the committed Deno handler token. NOT VERIFIED: hosted Edge/GoTrue/cloud proxy interop, activation UI, production credentials, heartbeat, staff sessions/PIN and finish-setup.
+
+---
+
 ## Slice 2, Iteration 3 (2026-11-21) — STEP 0 baseline gate
 ```
 tools\harness\setup_harness.ps1

@@ -1,0 +1,49 @@
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using Salon.Core;
+
+namespace Salon.Services.Activation;
+
+public sealed class ActivationClient(HttpClient http, IActivationStore store, IMachineIdentifierSource identifiers,
+    IReadOnlyDictionary<string, byte[]> publicKeysByKid, TimeProvider clock)
+{
+    public async Task<ActivationState> ActivateAsync(string code, string deviceName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(code) || code.Length > 64 || string.IsNullOrWhiteSpace(deviceName) ||
+                deviceName.Trim().Length > 100 || deviceName.Any(c => char.IsControl(c) || c is '<' or '>' or '&'))
+                throw new ActivationException();
+            var request = JsonSerializer.Serialize(new { code, device_name = deviceName.Trim(),
+                machine_fingerprint_hash = MachineFingerprint.Compute(identifiers), platform = "windows" });
+            using var content = new StringContent(request, Encoding.UTF8, "application/json");
+            content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            using var response = await http.PostAsync("functions/v1/activate", content, cancellationToken);
+            if (!response.IsSuccessStatusCode) throw new ActivationException();
+            using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+            var root = json.RootElement;
+            var branding = root.GetProperty("branding");
+            var state = new ActivationState(Text(root, "salon_url"), Text(root, "anon_key"), Text(branding, "display_name"),
+                branding.GetProperty("logo_url").GetString(), root.GetProperty("features").Deserialize<Dictionary<string, bool>>()
+                ?? throw new ActivationException(), Text(root, "token"), Text(root, "device_id"));
+            if (!ValidSalonUrl(state.SalonUrl) || string.IsNullOrWhiteSpace(state.AnonKey) || !Guid.TryParse(state.DeviceId, out var deviceId))
+                throw new ActivationException();
+            var payload = LicenseStateMachine.VerifyToken(state.Token, publicKeysByKid);
+            if (clock.GetUtcNow() > payload.ValidUntil || !Guid.TryParse(payload.Device, out var tokenDevice) || tokenDevice != deviceId ||
+                !string.Equals(payload.DisplayName, state.DisplayName, StringComparison.Ordinal) || !SameFeatures(payload.Features, state.Features))
+                throw new ActivationException();
+            await store.SaveAsync(state, cancellationToken);
+            return state;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (ActivationException) { throw; }
+        catch { throw new ActivationException(); }
+    }
+
+    private static string Text(JsonElement row, string name) => row.GetProperty(name).GetString() ?? throw new ActivationException();
+    private static bool SameFeatures(IReadOnlyDictionary<string, bool> signed, IReadOnlyDictionary<string, bool> returned) =>
+        signed.Count == returned.Count && signed.All(pair => returned.TryGetValue(pair.Key, out var value) && value == pair.Value);
+    private static bool ValidSalonUrl(string value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
+        (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback));
+}
