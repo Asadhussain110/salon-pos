@@ -6,9 +6,42 @@ namespace Salon.Sync;
 /// <summary>SYN-07/D14 device sync report: counts only, in the exact /sql/02 device_sync_status columns.</summary>
 public sealed record DeviceSyncStatusPayload(
     Guid DeviceId, int PendingSyncCount, DateTimeOffset? LastSyncAt, int? ClockDriftSeconds, string AppVersion);
+public sealed record SyncQueueCounts(int PendingCount, int DeadCount, int ErrorCount24h)
+{
+    public int UnsentCount => PendingCount + DeadCount;
+}
+
+public interface IDeviceSyncStatusReporter
+{
+    Task ReportDeviceSyncStatusAsync(DeviceSyncStatusPayload status, ActorSession session, CancellationToken cancellationToken);
+}
+
+/// <summary>Worker-lifetime successful activity shared with the heartbeat composition.</summary>
+public sealed class SyncActivity
+{
+    public DateTimeOffset? LastSuccessfulPushAt { get; private set; }
+    public DateTimeOffset? LastSuccessfulPullAt { get; private set; }
+    internal void NotePush(DateTimeOffset at) => LastSuccessfulPushAt = at;
+    internal void NotePull(DateTimeOffset at) => LastSuccessfulPullAt = at;
+}
 
 public static class DeviceSyncStatus
 {
+    public static SyncQueueCounts ReadCounts(LocalDatabase database, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        using var command = database.Connection.CreateCommand();
+        command.CommandText = """
+            select coalesce(sum(status in ('pending','inflight')),0),
+                   coalesce(sum(status='dead'),0),
+                   coalesce(sum(status='dead' and julianday(created_at)>=julianday($cutoff)),0)
+            from outbox;
+            """;
+        command.Parameters.AddWithValue("$cutoff", now.AddDays(-1));
+        using var reader = command.ExecuteReader();
+        reader.Read(); return new SyncQueueCounts(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2));
+    }
+
     /// <summary>
     /// <c>pending_sync_count</c> counts every unsent outbox row (pending, inflight and dead: none of
     /// them is on the server yet); <c>last_sync_at</c> is the latest successful push or pull, supplied

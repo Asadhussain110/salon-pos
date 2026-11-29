@@ -21,8 +21,9 @@ public sealed class PullWorkerTests : IDisposable
             ? ids.Select(id => BranchJson(id, "Server", Now)).ToArray() : []);
         using (var db = _host.OpenInitialized("cursors"))
         {
-            var worker = Worker(db, fake);
+            var activity = new SyncActivity(); var worker = Worker(db, fake, activity: activity);
             Assert.Equal(1000, (await worker.PullAsync()).Applied);
+            Assert.Equal(Now, activity.LastSuccessfulPullAt);
             using var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
             Assert.Equal(1000, context.Branches.Count());
             Assert.Equal(1L, Scalar(db, "select count(*) from pull_cursors where table_name='branches';"));
@@ -315,8 +316,8 @@ public sealed class PullWorkerTests : IDisposable
         }
     }
 
-    private PullWorker Worker(LocalDatabase db, FakePullClient fake, ISyncDownSessionProvider? sessions = null) =>
-        new(db, sessions ?? Sessions(), fake, new FixedTimeProvider(Now), new Random(1));
+    private PullWorker Worker(LocalDatabase db, FakePullClient fake, ISyncDownSessionProvider? sessions = null, SyncActivity? activity = null) =>
+        new(db, sessions ?? Sessions(), fake, new FixedTimeProvider(Now), new Random(1), activity);
     private static FakeActorSessions Sessions() => (FakeActorSessions)new FakeActorSessions().Add(Actor).UseSyncDown(Actor);
     private static Customer Customer(Guid id, string name, DateTimeOffset updated) => new(id, "03000000000", name, null, null, null, false, null, true, null, null, Now, updated);
     private static string CustomerJson(Guid id, string name, DateTimeOffset updated) => JsonSerializer(id, name, updated);

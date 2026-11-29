@@ -104,8 +104,14 @@ public sealed class DpapiMaxSeenUtcStore(string path, ILocalKeyProtector protect
     }
 }
 
+public interface IStoredLicenseStateProvider
+{
+    Task<LicenseStateResult> GetAsync(LicenseState? previousEffectiveState = null,
+        bool hasOpenBill = false, bool isIdle = true, CancellationToken cancellationToken = default);
+}
+
 public sealed class StoredLicenseStateProvider(IActivationStore activations, IMaxSeenUtcStore maxSeen,
-    IReadOnlyDictionary<string, byte[]> publicKeysByKid, TimeProvider clock)
+    IReadOnlyDictionary<string, byte[]> publicKeysByKid, TimeProvider clock) : IStoredLicenseStateProvider
 {
     public async Task<LicenseStateResult> GetAsync(LicenseState? previousEffectiveState = null,
         bool hasOpenBill = false, bool isIdle = true, CancellationToken cancellationToken = default)

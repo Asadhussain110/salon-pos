@@ -1,6 +1,97 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
+## Slice 5, Iteration 5.2b (2026-11-30) — STEP 0 blocking gate
+```
+git status --short
+> (clean; opencode.json was not modified by this session)
+
+& .\tools\harness\setup_harness.ps1
+> central schema already loaded - skipping 01
+> salon schema already loaded - skipping 02 and seed
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+> (benign already-exists NOTICEs from psql also printed; command returned successfully)
+
+& .\tools\test_functions.ps1
+> Salon SQL build twice unchanged: B9FBB1C51A6F07552EEFA6E4148A3155BAE5E56244370F703EECF2FD6B0C140C
+> ok | 43 passed | 0 failed (23s)
+> Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed! - Failed: 0, Passed: 335, Skipped: 0, Total: 335, Duration: 1 m 2 s - Salon.Tests.dll (net10.0)
+```
+
+## Slice 5, Iteration 5.2b — GENERATE / VERIFY / mutation evidence (pre-review)
+```
+TESTS FIRST:
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter FullyQualifiedName~HeartbeatSchedulerTests
+> RED: missing IHeartbeatTimer, IStoredLicenseStateProvider, IIdleLicenseStateProvider,
+> IHeartbeatClient and IDeviceSyncStatusReporter. Exit code 1.
+
+[after implementation and correction of two time/race test fixtures]
+> Passed! - Failed: 0, Passed: 4, Skipped: 0, Total: 4, Duration: 1 s
+
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter "FullyQualifiedName~HeartbeatSchedulerTests|FullyQualifiedName~SyncUpdateTests|FullyQualifiedName~PullWorkerTests"
+> Passed! - Failed: 0, Passed: 28, Skipped: 0, Total: 28, Duration: 33 s
+
+MUTATION: IdleLicenseStateProvider passed hasOpenBill=false/isIdle=true instead of the captured activity.
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter FullyQualifiedName~LIC05_IdleProvider_AppliesRestrictionAfterBillIsQueued
+> Failed! - Failed: 1, Passed: 0, Skipped: 0, Total: 1
+> Expected EffectiveState Active; actual Locked (restriction incorrectly applied mid-bill).
+[exact captured-activity call restored; final full run below]
+```
+- Scheduler tests prove immediate startup/four-hour success cadence, 2–3 s then 4–6 s exponential retry, fixed safe error text, overlap refusal and cancellation through disposal. Existing SyncBackoff tests prove the five-minute cap.
+- LIC-05 test proves an open bill can finish while new business writes are already blocked, then applies the restriction when finished/queued. The cycle test proves real pending/inflight/dead/24-hour counts, drift banner and once-per-Karachi-day persisted acknowledgement, last push/pull selection and counts-only status reporting.
+- Worker assertions prove actual successful push/pull times reach SyncActivity and a wholly failed push round does not update the timestamp. No token/key/fingerprint is rendered or stored by the new error/notice/acknowledgement data.
+- Announcements/update notice DTOs are handed off to **5.2c** to preserve the owner cap; release signature verification remains slice 11.
+
+## Slice 5, Iteration 5.2b — final pre-review VERIFY
+```
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed! - Failed: 0, Passed: 339, Skipped: 0, Total: 339, Duration: 1 m 2 s - Salon.Tests.dll (net10.0)
+[repeated after adding only the required UXX-04 tag to the existing cycle test]
+> Passed! - Failed: 0, Passed: 339, Skipped: 0, Total: 339, Duration: 1 m 2 s - Salon.Tests.dll (net10.0)
+
+& .\tools\test_functions.ps1
+> Salon SQL build twice unchanged: B9FBB1C51A6F07552EEFA6E4148A3155BAE5E56244370F703EECF2FD6B0C140C
+> ok | 43 passed | 0 failed (17s)
+> Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded. 0 Warning(s) 0 Error(s)
+> Time Elapsed 00:00:05.51
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (491 files scanned, 15 rules)
+[repeated after the UXX-04 display-name-only correction]
+> SECRET SCAN: clean (491 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+> Found 131 requirement IDs
+> LIC-05: AUTO test in desktop\Salon.Tests\HeartbeatSchedulerTests.cs
+> SYN-07: AUTO test in desktop\Salon.Tests\HeartbeatSchedulerTests.cs
+> UXX-04: AUTO test in desktop\Salon.Tests\HeartbeatSchedulerTests.cs
+> FAIL: 79 requirement(s) not covered by any test - exit 1 EXPECTED before the final project gate
+> Coverage: 52 AUTO / 79 UNCOVERED (later slices; UXX-04 has only scoped drift/unsynced data coverage).
+```
+- Code + tests mechanically: **349 changed lines** (336 additions + 13 deletions, including the two new files), within the ~350 owner cap. Docs/evidence are excluded. No test was skipped or deleted; the only full-suite rerun was for a REQ display-name correction.
+- NOT VERIFIED: actual WPF invocation/visual banners and direct hosted Edge/GoTrue/proxy interop. The production Services scheduler/cycle is tested with fake transport/session boundaries and real SQLCipher counts; the existing real-PostgREST `device_sync_status` upsert test remains green in the full suite. Announcements/update DTOs are 5.2c; ViewModels are 5.5.
+```
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
+> Rebuilt: 2744 nodes, 7027 edges, 154 communities
+> One pre-existing mobile/linux runner header syntax warning; no LLM used.
+```
+
 ## Slice 5, Iteration 5.2 (2026-11-29) — STEP 0 blocking gate
 ```
 git status --short

@@ -2561,3 +2561,43 @@ Final independent re-critique closed A52-1..A52-5 and A52R-1 with **0 open CRITI
 ## STEP 6 RECORD
 
 Cap-first items **1, 3, 4 and 8** are complete; **2, 5, 6 and 7** move intact to **5.2b**, including X3-7 production drift/`device_sync_status` composition. Slice 5 remains `in_progress`; no slice is tagged and no tag was created/moved. `opencode.json` remains uncommitted. Pre-review commit: `2125759`; final remediation/record commit follows the approved re-critique. NEXT ACTION is **slice 5 iteration 5.2b: scheduler, idle license/drift status wiring and notices**, after which 5.3 per-actor sessions begins.
+
+---
+
+# Slice 5, Iteration 5.2b — scheduler, idle state and drift/status composition
+
+## STEP 0 blocking gate
+
+Harness setup passed with PostgREST 3000/3001 HTTP 200. Deno baseline **43/43** plus central content baseline **18/18**; full .NET baseline **335/335**, zero skips. Raw output is in TEST_EVIDENCE.md. X3-4 remains explicitly owned by slice 14; X3-7 is this iteration's production-composition target.
+
+## STEP 1 PLAN (owner cap about 350 code+test lines; docs/evidence/fixtures excluded)
+
+1. Tests first in `HeartbeatSchedulerTests.cs`: LIC-06 immediate startup, four-hour success cadence, injectable clock/timer, bounded exponential retry, no overlap and cancellation; LIC-05 open-bill deferral/finish-and-queue behavior through a ViewModel-facing interface.
+2. New `Salon.Services/Licensing/HeartbeatScheduler.cs`: background single-owner loop, non-blocking `Start`, one-shot overlap guard, safe fixed error state, `SyncBackoff` failure delays, four-hour success delay and clean `IAsyncDisposable` shutdown.
+3. New `IdleLicenseStateProvider`/`IIdleLicenseStateProvider` in Salon.Services: platform-neutral current state, non-blocking bill-open notification, serialized refresh/retry on activity races and re-evaluation when the last open bill is finished and queued. Existing Core remains the state-rule authority.
+4. X3-7 production cycle: heartbeat `server_time` drift feeds Core's >2-minute banner and >30-minute manager acknowledgement once per Karachi day; acknowledgement is persisted as a date only, never a token/key/fingerprint.
+5. Extend `DeviceSyncStatus` with real pending/dead/error counts and add worker-lifetime last-successful push/pull timestamps. The production heartbeat cycle builds and upserts the existing counts-only `device_sync_status` payload through the real SalonRestClient interface.
+6. Heartbeat health comes from the same real local counts plus injected DB-size/backup metadata; no business content or credential enters payloads, logs, stored errors or renderings. No hosted network is touched.
+7. Contract rows: D14 heartbeat and salon `device_sync_status` only; D2/D4 govern drift and K10 remains token-as-credential. No SQL action/schema change, SQL 01..04/master/framework/dependency edit or new UI feature.
+8. Item 4 announcements/update data will be implemented only if items 1–3 and their tests fit the 350-line cap; otherwise it is an explicit 5.2c handoff, with release signature verification still slice 11.
+9. VERIFY: focused RED/GREEN, mid-bill or overlap-guard mutation RED/restore, one full .NET and one Deno run, build/secret/hash/trace gates and real evidence. One test run at a time; no Deno/.NET concurrency.
+10. RECORD: honest mechanical line count, X3-7 disposition, requirements/critic/progress updates, graphify rebuild and pre-review commit. NEXT ACTION becomes 5.3 only if the requested scope is complete; otherwise the smallest exact 5.2c handoff. No tag and no push.
+
+## STEP 2 GENERATE + STEP 3 VERIFY + mutation (pre-review)
+
+- Tests first were RED against the missing scheduler/runtime interfaces. Final focused scheduler/runtime/sync suites: **28/28**; full .NET **339/339**, zero skips; Deno **43/43** plus central baseline **18/18**; build **0 warnings / 0 errors**. Secret scan clean **491 files/15 rules**; SQL/master hashes OK; trace **52 AUTO / 79 expected UNCOVERED**. Raw output is in TEST_EVIDENCE.md.
+- `HeartbeatScheduler` owns one background loop: immediate run, four-hour success delay, existing bounded exponential `SyncBackoff`, non-overlap guard, fixed safe error and cancellation. `IdleLicenseStateProvider` exposes platform-neutral current state and open/finished-and-queued notifications without making checkout wait for IO.
+- X3-7 production composition now exists in `HeartbeatCycle`: heartbeat drift feeds Core and a persisted Karachi-day acknowledgement, real SQLCipher outbox counts feed D14 and the status payload, and worker-lifetime successful activity supplies last push/pull. `SalonRestClient` remains the actual status-upsert boundary; its real-PostgREST tests remain green.
+- Mid-bill mutation (`hasOpenBill=false/isIdle=true`) produced **1 failed / 0 passed**, expected Active/actual Locked; exact restoration returned the full suite to 339/339. Two focused fixture failures (timer observation race and Karachi-day arithmetic) were corrected without weakening the behavior assertions. A later display-name-only correction added the required UXX-04 tag and the full .NET/secret/trace gates were rerun.
+- Code + tests mechanically: **349 changed lines** (336 additions + 13 deletions). Announcements/update notice data is deliberately **5.2c**, not silently dropped; release verification remains slice 11. No SQL/master/framework/dependency/vector/tag change and no push.
+
+### Section 3.2 checklist (5.2b scoped items 1–3)
+
+- **Spec fidelity YES:** LIC-05/LIC-06/SYN-07/UXX-04 have named AUTO tests; LIC-09 server coverage stays green and desktop notices are explicit 5.2c scope. Only D14 heartbeat and existing salon `device_sync_status` are called. No SQL action, 1.9 feature or new dependency. D2/D4/D14 and K10 are preserved; X3-4 stays slice 14.
+- **Money N/A:** no bill/payment/till/ledger code changed. **Sync/offline YES for scoped composition:** no outbox protocol changed; real unsent/error counts and last-successful worker activity are asserted. A failed push round cannot masquerade as a successful timestamp. Kill/remap/RLS existing suites remain green.
+- **Security/licensing YES:** no credential values enter scheduler errors, acknowledgement files, presentation records or status payloads. The mid-bill restriction test proves LIC-05; token verification/storage and server RLS remain unchanged. Actual WPF invocation/visual presentation is not verified and remains 5.5.
+- **Quality YES:** final gates and mutation evidence pass; no skipped/deleted tests, no duplicated license/drift rules (Core remains authoritative), no performance-sensitive UI path added. Hosted Edge/GoTrue/proxy remains ADR-001-not-verified; actual app composition and visual banners are not claimed.
+
+## STEP 6 RECORD checkpoint before independent STEP 4 critique
+
+Items **1, 2 and 3** are implemented and verified; item **4** moves intact to **5.2c** under the owner cap. X3-7's missing production caller is remediated at Services composition level, with visual App/ViewModel composition explicitly owned by 5.5. Graphify rebuilt **2744 nodes / 7027 edges / 154 communities**. The required pre-review commit follows before any reviewer is dispatched.

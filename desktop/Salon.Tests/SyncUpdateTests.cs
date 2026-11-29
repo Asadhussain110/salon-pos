@@ -65,7 +65,7 @@ public sealed class SyncUpdateTests : IDisposable
         using var db = _host.OpenInitialized();
         var actor = Guid.NewGuid();
         var customerId = Guid.NewGuid();
-        var rest = new RecordingRestClient();
+        var rest = new RecordingRestClient(); var activity = new SyncActivity();
         using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
         {
             var insert = OutboxMessage.Create("customers", "insert", customerId,
@@ -77,7 +77,8 @@ public sealed class SyncUpdateTests : IDisposable
                     "{\"full_name\":\"Third\"}", actor, insert.Id));
             context.SaveChanges();
         }
-        var sent = await new OutboxPushWorker(db, new FakeActorSessions().Add(actor), rest, new FixedTimeProvider(Now)).PushPendingAsync();
+        var sent = await new OutboxPushWorker(db, new FakeActorSessions().Add(actor), rest, new FixedTimeProvider(Now), activity: activity).PushPendingAsync();
+        Assert.Equal(Now, activity.LastSuccessfulPushAt);
         Assert.Equal(3, sent);
         Assert.Single(rest.Batches); // the insert is still a POST batch
         Assert.Equal(2, rest.Updates.Count);
@@ -100,11 +101,13 @@ public sealed class SyncUpdateTests : IDisposable
         }
         var time = new FixedTimeProvider(Now);
         rest.Failure = _ => new SalonRestException("customers", HttpStatusCode.ServiceUnavailable);
-        await new OutboxPushWorker(db, new FakeActorSessions().Add(actor), rest, time).PushPendingAsync();
+        await new OutboxPushWorker(db, new FakeActorSessions().Add(actor), rest, time, activity: activity).PushPendingAsync();
+        Assert.Equal(Now, activity.LastSuccessfulPushAt); // a wholly failed round is not a successful push
         Assert.Empty(rest.Updates); // the parent insert failed; its update must not be PATCHed
         rest.Failure = null;
         time.Now = Now.AddMinutes(1); // advance past the network backoff window
-        await new OutboxPushWorker(db, new FakeActorSessions().Add(actor), rest, time).PushPendingAsync();
+        await new OutboxPushWorker(db, new FakeActorSessions().Add(actor), rest, time, activity: activity).PushPendingAsync();
+        Assert.Equal(Now.AddMinutes(1), activity.LastSuccessfulPushAt);
         Assert.Equal("Held", JsonDocument.Parse(rest.Updates[0].Payload).RootElement.GetProperty("full_name").GetString());
     }
 

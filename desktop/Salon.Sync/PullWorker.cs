@@ -11,7 +11,7 @@ namespace Salon.Sync;
 /// Retry backoff is worker-lifetime scheduling: a process restart deliberately makes one immediate recovery
 /// attempt while durable cursors preserve all sync progress. The desktop composition root owns worker lifetime.</summary>
 public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider sessions, ISalonPullClient rest,
-    TimeProvider? timeProvider = null, Random? random = null)
+    TimeProvider? timeProvider = null, Random? random = null, SyncActivity? activity = null)
 {
     private static readonly HashSet<string> Updated = ["branches", "staff", "staff_private", "devices", "app_state", "salon_settings", "staff_schedule", "customers", "service_categories", "services", "packages", "products", "till_sessions"];
     private static readonly HashSet<string> Synced = ["bill_items", "bill_payments", "till_entries", "expenses", "receivable_payments", "receivable_writeoffs", "payable_payments", "purchases", "purchase_items", "stock_movements", "attendance_logs", "staff_advances"];
@@ -100,6 +100,7 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
                         afterKey = Key(rows[^1], entity);
                     }
                 }
+            activity?.NotePull(_time.GetUtcNow());
             _attempts = 0; return new PullResult(_applied, _pages);
         }
         catch (SalonRestException error) when (error.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden && !error.LicenseLocked && !refreshed)

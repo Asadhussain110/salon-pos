@@ -13,8 +13,10 @@ public sealed record HeartbeatHealth(int PendingSyncCount, int ErrorCount24h, do
     DateTimeOffset? LastBackupAt, string? LastBackupStatus);
 public sealed record HeartbeatResult(ActivationState Activation, DateTimeOffset ServerTimeUtc, TimeSpan ServerMinusLocal);
 
+public interface IHeartbeatClient { Task<HeartbeatResult> SendAsync(HeartbeatHealth health, CancellationToken cancellationToken); }
+
 public sealed class HeartbeatClient(HttpClient http, IActivationStore store,
-    IReadOnlyDictionary<string, byte[]> publicKeysByKid, TimeProvider clock, string appVersion)
+    IReadOnlyDictionary<string, byte[]> publicKeysByKid, TimeProvider clock, string appVersion) : IHeartbeatClient
 {
     public async Task<HeartbeatResult> SendAsync(HeartbeatHealth health, CancellationToken cancellationToken)
     {

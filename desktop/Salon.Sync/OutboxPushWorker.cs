@@ -14,16 +14,18 @@ public sealed class OutboxPushWorker
     private readonly ISalonRestClient _rest;
     private readonly TimeProvider _time;
     private readonly Random _random;
+    private readonly SyncActivity? _activity;
     private readonly HashSet<Guid> _pausedActors = [];
 
     public OutboxPushWorker(LocalDatabase database, IActorSessionProvider sessions, ISalonRestClient rest,
-        TimeProvider? timeProvider = null, Random? random = null)
+        TimeProvider? timeProvider = null, Random? random = null, SyncActivity? activity = null)
     {
         _database = database ?? throw new ArgumentNullException(nameof(database));
         _sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
         _rest = rest ?? throw new ArgumentNullException(nameof(rest));
         _time = timeProvider ?? TimeProvider.System;
         _random = random ?? Random.Shared;
+        _activity = activity;
     }
 
     public string? Banner { get; private set; }
@@ -39,7 +41,7 @@ public sealed class OutboxPushWorker
         {
             cancellationToken.ThrowIfCancellationRequested();
             var batch = await NextBatchAsync(cancellationToken);
-            if (batch.Count == 0) return sent;
+            if (batch.Count == 0) { if (sent > 0) _activity?.NotePush(_time.GetUtcNow()); return sent; }
             if (batch.Count == 1) { sent += await PushOneAsync(batch[0], cancellationToken, refreshedSessions); continue; }
             MarkInflight(batch);
             try
@@ -59,6 +61,7 @@ public sealed class OutboxPushWorker
                 }
             }
         }
+        if (sent > 0) _activity?.NotePush(_time.GetUtcNow());
         return sent;
     }
 
