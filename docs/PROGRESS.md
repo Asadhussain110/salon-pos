@@ -52,7 +52,7 @@
 - Signature-skip mutation: **6 failed / 48 passed**, exact restore green. Secret scan clean **485 files/15 rules**; SQL/master hashes OK; trace **51 AUTO / 80 UNCOVERED**, expected exit 1. Graphify rebuilt **2542 nodes / 6411 edges / 150 communities**.
 - Code+tests: **448 changed lines (460 added / 12 removed)**, 12% over ~400 after six reviewer findings added 12 regression cases and real App composition. No `/sql/01..04`, master prompt, framework file, vector, dependency or tag changed; `opencode.json` remains uncommitted.
 - NOT VERIFIED: hosted Edge/GoTrue/cloud proxy interop and production credentials. Real WPF single-instance behavior is verified; activation workflow UI, heartbeat, staff sessions/PIN, finish-setup and desktop/portal UI remain unverified. Central migrations 000-004 still require human review before deployment.
-- Initial pre-review commit `7fb4438`; refinement/record commit follows. `slice-4-done` remains at **44552bd**; no slice-5 tag exists and none was created or moved.
+- Initial pre-review commit `7fb4438`; refinement commit `a99f5a8`. Final verified code+tests: **448 changed lines (460 added / 12 removed)**. NEXT ACTION remains exactly `slice 5 iteration 5.2: heartbeat client and license state`. `slice-4-done` remains at **44552bd**; no slice-5 tag exists and none was created or moved.
 
 ## Slice 5 carry-forward and current ownership
 - **F36 (LOW): CLOSED in 5.1** by the single-instance guard and first-key atomic-race recovery.
