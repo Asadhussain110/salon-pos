@@ -19,9 +19,10 @@ public sealed class ActivationClient(HttpClient http, IActivationStore store, IM
                 machine_fingerprint_hash = MachineFingerprint.Compute(identifiers), platform = "windows" });
             using var content = new StringContent(request, Encoding.UTF8, "application/json");
             content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-            using var response = await http.PostAsync("functions/v1/activate", content, cancellationToken);
+            using var message = new HttpRequestMessage(HttpMethod.Post, "functions/v1/activate") { Content = content };
+            using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             if (!response.IsSuccessStatusCode) throw new ActivationException();
-            using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+            using var json = await ParseBounded(response.Content, cancellationToken);
             var root = json.RootElement;
             var branding = root.GetProperty("branding");
             var state = new ActivationState(Text(root, "salon_url"), Text(root, "anon_key"), Text(branding, "display_name"),
@@ -39,6 +40,22 @@ public sealed class ActivationClient(HttpClient http, IActivationStore store, IM
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (ActivationException) { throw; }
         catch { throw new ActivationException(); }
+    }
+
+    private static async Task<JsonDocument> ParseBounded(HttpContent content, CancellationToken cancellationToken)
+    {
+        if (content.Headers.ContentLength > 65536) throw new ActivationException();
+        await using var input = await content.ReadAsStreamAsync(cancellationToken);
+        using var output = new MemoryStream();
+        var buffer = new byte[8192];
+        while (true)
+        {
+            var read = await input.ReadAsync(buffer, cancellationToken);
+            if (read == 0) break;
+            if (output.Length + read > 65536) throw new ActivationException();
+            output.Write(buffer, 0, read);
+        }
+        return JsonDocument.Parse(output.ToArray());
     }
 
     private static string Text(JsonElement row, string name) => row.GetProperty(name).GetString() ?? throw new ActivationException();

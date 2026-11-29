@@ -82,6 +82,47 @@ dotnet build .\desktop\Salon.slnx --no-restore
 - Code + tests only: **352 changed lines** (331 new-file lines plus 21 Data edits: 17 added / 4 removed), below the ~400 cap. Docs/evidence/fixtures excluded; no fixture changed.
 - Real Deno handler + central PostgREST is verified by the 43/43 suite; direct C# HTTP uses a strict fake handler and the committed Deno handler token. NOT VERIFIED: hosted Edge/GoTrue/cloud proxy interop, activation UI, production credentials, heartbeat, staff sessions/PIN and finish-setup.
 
+## Slice 5, Iteration 5.1 — independent critique / REFINE / final VERIFY
+```
+A51-1 encoding-only tamper, A51-4 oversized response, and A51-5 store-failure test (wrong expected exception subtype):
+> Failed! - Failed: 4, Passed: 17, Skipped: 0, Total: 21, Duration: 277 ms - Salon.Tests.dll (net10.0)
+[canonical base64url + 64 KiB bounded reader implemented; store oracle accepts the actual Windows sharing exception class]
+> Passed! - Failed: 0, Passed: 21, Skipped: 0, Total: 21, Duration: 282 ms - Salon.Tests.dll (net10.0)
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed! - Failed: 0, Passed: 302, Skipped: 0, Total: 302, Duration: 1 m 5 s - Salon.Tests.dll (net10.0)
+
+& .\tools\test_functions.ps1
+> Salon SQL build twice unchanged: B9FBB1C51A6F07552EEFA6E4148A3155BAE5E56244370F703EECF2FD6B0C140C
+> ok | 43 passed | 0 failed (17s)
+> Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded. 0 Warning(s) 0 Error(s)
+
+REAL TWO-PROCESS WPF COMPOSITION PROBE (both processes synchronized to input idle):
+> FIRST Title= Exited=False
+> SECOND Title= Exited=False
+> SECOND_INSTANCE_EXITED=True ExitCode=0
+> FIRST_INSTANCE_RUNNING=True
+> FIRST_INSTANCE_CLEANED=True ExitCode=0
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (485 files scanned, 15 rules)
+& .\tools\check_sql_hashes.ps1
+> All SQL file hashes verified. (01/02/03/04 and MASTER_PROMPT each OK)
+trace.py
+> LIC-01/LIC-02/SEC-01/SEC-03 AUTO in ActivationClientTests.cs
+> 51 AUTO / 80 UNCOVERED; exit 1 EXPECTED before final project gate
+graphify update .
+> Rebuilt: 2542 nodes, 6411 edges, 150 communities
+> One pre-existing mobile/linux runner header syntax warning; no LLM used.
+```
+
+- Independent first review: **0 CRITICAL / 3 HIGH / 3 MEDIUM** (A51-1..6). Independent re-critique after refinement: **all CLOSED or spec-rejected; 0 open findings; 5.2 handoff YES**. A51-2 is not a defect under LIC-02/D13: connection metadata is deliberately outside signed token claims and non-loopback URLs require HTTPS.
+- Final code+tests: **448 changed lines (460 added / 12 removed)** from slice-4 handoff, 12% over the ~400 guide; six independent findings added 12 regression cases and real App composition. Docs/evidence/fixtures excluded. No test was skipped or weakened; the store assertion was broadened only to accept the actual Windows sharing-failure exception class while retaining old-state/temp-cleanup assertions.
+- Real WPF second-instance behavior is now verified. Still NOT VERIFIED: hosted Edge/GoTrue/cloud proxy interop and production credentials; activation UI beyond the single-instance shell, heartbeat, staff sessions/PIN and finish-setup.
+
 ---
 
 ## Slice 2, Iteration 3 (2026-11-21) — STEP 0 baseline gate

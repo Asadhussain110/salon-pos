@@ -203,8 +203,12 @@ public static class LicenseStateMachine
     {
         if (value.Length == 0 || value.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '_')))
             throw new InvalidLicenseTokenException("Token is not base64url.");
-        return Convert.FromBase64String(value.Replace('-', '+').Replace('_', '/')
+        var decoded = Convert.FromBase64String(value.Replace('-', '+').Replace('_', '/')
             + new string('=', (4 - value.Length % 4) % 4));
+        var canonical = Convert.ToBase64String(decoded).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        if (!string.Equals(value, canonical, StringComparison.Ordinal))
+            throw new InvalidLicenseTokenException("Token is not canonical base64url.");
+        return decoded;
     }
 
     private sealed class TokenDto

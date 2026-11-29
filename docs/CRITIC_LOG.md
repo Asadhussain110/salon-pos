@@ -2488,4 +2488,26 @@ Close-out defect position: **0 CRITICAL / 0 HIGH / 4 MEDIUM / 18 LOW / 0 UNTRIAG
 
 ## STEP 4 independent critique
 
-Required commit is made before dispatching the reviewer; verdict and any STEP 5 refinement are recorded after that commit.
+Commit `7fb4438` was created before dispatch. Fresh-context reviewer `ses_ddb58e4a9ffe6Gjl0Lk1aVHel1` reported **0 CRITICAL / 3 HIGH / 3 MEDIUM / 0 LOW** (A51-1..A51-6), blocking handoff. All findings were addressed and then independently re-critiqued.
+
+| ID | Severity | Finding | STEP 5 disposition / closing evidence |
+|----|----------|---------|----------------------------------------|
+| A51-1 | HIGH | Base64url ignored non-zero unused bits, allowing encoding-only tamper. | FIXED: Core canonically re-encodes decoded payload/signature before NSec. Payload+signature unused-bit cases were RED pre-fix and GREEN in focused 21/21; Core stays pure. |
+| A51-2 | HIGH | Connection URL/anon key/logo are not token-signed. | CLOSED AS THREAT-MODEL MISMATCH on re-review: LIC-02's prescribed claims and D13 deliberately separate connection metadata; non-loopback URL requires HTTPS, so configured central endpoint/TLS is the authentication boundary. No unspecified signed envelope was invented. |
+| A51-3 | HIGH | Guard existed but App never acquired it. | FIXED: App acquires before StartupUri work, retains for process lifetime and releases OnExit. Real two-process WPF probe: first running, second exit 0, first cleanup exit 0. |
+| A51-4 | MEDIUM | Activation response buffered without a size bound. | FIXED: ResponseHeadersRead + declared/actual 64 KiB bound; oversized valid-JSON response was RED pre-fix, now refuses without save. |
+| A51-5 | MEDIUM | Atomic replacement lacked failure injection. | FIXED: cancellation during protection and Windows rename-sharing failure preserve the old activation and leave no temp file. |
+| A51-6 | MEDIUM | Malformed/transport parsing branches untested. | FIXED: malformed/null/array/missing/wrong-type, HTTP 400/500, transport and oversized cases all assert fixed safe error, zero saves and no sensitive rendering. |
+
+Independent re-critique closed all six: **0 open CRITICAL/HIGH/MEDIUM/LOW**, handoff to 5.2 approved. Focused **21/21**; final full .NET **302/302** (1 m 5 s); Deno **43/43** (17 s), fixture baseline **18/18**; build **0/0**; scan clean **485/15**; hashes OK; trace unchanged **51 AUTO / 80 expected UNCOVERED**. Graphify rebuilt to **2542 nodes / 6411 edges / 150 communities**.
+
+### Section 3.2 checklist (5.1 scope)
+
+- **Spec fidelity YES:** LIC-01/LIC-02/SEC-01/SEC-03 have named AUTO tests. Only D13 `activate` is called; no SQL identifiers/actions, 1.9 feature, K-gap change, dependency or framework edit. D2 expiry and K10 token-as-credential are preserved.
+- **Money N/A. Sync/offline N/A except SEC-03 storage:** no outbox/business rows changed. F36 first-key race is closed by deterministic concurrent proof; actual second app process refusal is proven.
+- **Security/licensing YES:** canonical compact Ed25519, signed device/branding/features binding, fresh-token expiry, bounded fail-closed parsing, fixed safe errors and DPAPI atomic storage are green. Hosted TLS/Edge/GoTrue and production keys remain unverified by ADR-001; no real credentials were touched.
+- **Quality YES with recorded cap variance:** signature-skip mutation was RED and restored; reviewer encoding/oversize reproductions were RED before fixes; all final gates pass. Final code+tests = **448 changed lines** (460 additions/12 deletions from slice-4 handoff), 12% over the ~400 guide because six independent findings added 12 regression cases and real App composition. The cohesive remediation was completed rather than handing off known HIGH defects.
+
+## STEP 6 RECORD
+
+F36 is closed; no new finding remains open. Slice 5 stays `in_progress`, iteration 5.1 is complete, and NEXT ACTION is exactly `slice 5 iteration 5.2: heartbeat client and license state`. No tag was created or moved and `opencode.json` remains uncommitted. Initial pre-review commit: `7fb4438`; the refinement/record commit follows this green re-critique.

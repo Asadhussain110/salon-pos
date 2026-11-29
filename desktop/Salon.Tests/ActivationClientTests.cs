@@ -44,6 +44,8 @@ public sealed class ActivationClientTests : IDisposable
     [InlineData("wrong-algorithm")]
     [InlineData("expired")]
     [InlineData("wrong-device")]
+    [InlineData("noncanonical-payload")]
+    [InlineData("noncanonical-signature")]
     public async Task LIC02_InvalidTokens_FailClosed(string kind)
     {
         var store = new MemoryStore();
@@ -53,6 +55,8 @@ public sealed class ActivationClientTests : IDisposable
             "wrong-kid" => ChangePayload("kid", "unknown"),
             "wrong-algorithm" => WrongAlgorithm(),
             "wrong-device" => Token(),
+            "noncanonical-payload" => NonCanonical(Token().Split('.')[0]) + "." + Token().Split('.')[1],
+            "noncanonical-signature" => Token().Split('.')[0] + "." + NonCanonical(Token().Split('.')[1]),
             _ => Token()
         };
         var device = kind == "wrong-device" ? Guid.NewGuid().ToString() : Device;
@@ -101,10 +105,61 @@ public sealed class ActivationClientTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => SingleInstanceGuard.Acquire(name));
     }
 
-    private static (ActivationClient Client, StubHandler Handler, FakeIdentifier Source) Client(
-        IActivationStore store, string token, DateTimeOffset? now = null, string? device = null)
+    [Theory(DisplayName = "LIC-01 SEC-01: malformed and hostile transport responses fail closed")]
+    [InlineData("malformed")]
+    [InlineData("null")]
+    [InlineData("array")]
+    [InlineData("missing")]
+    [InlineData("wrong-type")]
+    [InlineData("http-400")]
+    [InlineData("http-500")]
+    [InlineData("transport")]
+    [InlineData("oversized")]
+    public async Task LIC01_HostileResponses_FailClosed(string kind)
     {
-        var handler = new StubHandler(Response(token, device ?? Device));
+        var valid = Response(Token(), Device);
+        var body = kind switch
+        {
+            "malformed" => "{", "null" => "null", "array" => "[]", "missing" => "{}",
+            "wrong-type" => valid.Replace("\"barcode\":true", "\"barcode\":1"),
+            "oversized" => new string(' ', 65537) + valid, _ => valid
+        };
+        var status = kind == "http-400" ? System.Net.HttpStatusCode.BadRequest :
+            kind == "http-500" ? System.Net.HttpStatusCode.InternalServerError : System.Net.HttpStatusCode.OK;
+        var store = new MemoryStore();
+        var (client, _, source) = Client(store, Token(), body: body, status: status, transportFailure: kind == "transport");
+        var error = await Assert.ThrowsAsync<ActivationException>(() => client.ActivateAsync("ABCDE-12345", "Front PC", CancellationToken.None));
+        Assert.Equal(0, store.SaveCount);
+        foreach (var sensitive in new[] { Token(), "test-public-anon", source.Raw, "ABCDE-12345" })
+            Assert.DoesNotContain(sensitive, error.ToString());
+    }
+
+    [Fact(DisplayName = "SEC-03: cancelled and failed atomic replacement preserves the previous activation")]
+    public async Task SEC03_StoreFailures_PreservePreviousState()
+    {
+        var path = Path.Combine(_directory, "atomic.dpapi");
+        var store = new DpapiActivationStore(path, new XorProtector());
+        var original = State(Token());
+        await store.SaveAsync(original, CancellationToken.None);
+        using var cancel = new CancellationTokenSource();
+        var cancelled = new DpapiActivationStore(path, new CancelProtector(cancel));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled.SaveAsync(original with { DisplayName = "Replacement" }, cancel.Token).AsTask());
+        Assert.Equal("Handler Salon", (await store.LoadAsync(CancellationToken.None))!.DisplayName);
+        if (!OperatingSystem.IsWindows()) throw new InvalidOperationException("Rename sharing violation requires Windows.");
+        using (var destination = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var error = await Record.ExceptionAsync(() => store.SaveAsync(original with { DisplayName = "Replacement" }, CancellationToken.None).AsTask());
+            Assert.True(error is IOException or UnauthorizedAccessException);
+        }
+        Assert.Equal("Handler Salon", (await store.LoadAsync(CancellationToken.None))!.DisplayName);
+        Assert.DoesNotContain(Directory.GetFiles(_directory), path => path.Contains(".tmp", StringComparison.Ordinal));
+    }
+
+    private static (ActivationClient Client, StubHandler Handler, FakeIdentifier Source) Client(
+        IActivationStore store, string token, DateTimeOffset? now = null, string? device = null,
+        string? body = null, System.Net.HttpStatusCode status = System.Net.HttpStatusCode.OK, bool transportFailure = false)
+    {
+        var handler = new StubHandler(body ?? Response(token, device ?? Device), status, transportFailure);
         var source = new FakeIdentifier("test-only-raw-machine-guid");
         var keys = new Dictionary<string, byte[]> { [Vector.RootElement.GetProperty("handler_kid").GetString()!] =
             Base64Url(Vector.RootElement.GetProperty("handler_public_key").GetString()!) };
@@ -132,16 +187,24 @@ public sealed class ActivationClientTests : IDisposable
         using var hmac = new HMACSHA512(Encoding.UTF8.GetBytes("test-only-wrong-algorithm"));
         return parts[0] + "." + Base64Url(hmac.ComputeHash(Base64Url(parts[0])));
     }
+    private static string NonCanonical(string part)
+    {
+        const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        var changed = part[..^1] + alphabet[alphabet.IndexOf(part[^1]) + 1];
+        Assert.Equal(Base64Url(part), Base64Url(changed));
+        return changed;
+    }
     private static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     private static byte[] Base64Url(string value) => Convert.FromBase64String(value.Replace('-', '+').Replace('_', '/') + new string('=', (4 - value.Length % 4) % 4));
 
-    private sealed class StubHandler(string body) : HttpMessageHandler
+    private sealed class StubHandler(string body, System.Net.HttpStatusCode status, bool transportFailure) : HttpMessageHandler
     {
         public string? Body { get; private set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Body = await request.Content!.ReadAsStringAsync(cancellationToken);
-            return new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+            if (transportFailure) throw new HttpRequestException("test-only transport failure");
+            return new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
         }
     }
     private sealed class FakeIdentifier(string raw) : IMachineIdentifierSource { public string Raw => raw; public string ReadRawIdentifier() => raw; }
@@ -150,6 +213,11 @@ public sealed class ActivationClientTests : IDisposable
     {
         public byte[] Protect(byte[] plaintext) => plaintext.Select(b => (byte)(b ^ 0xa5)).ToArray();
         public byte[] Unprotect(byte[] protectedBytes) => protectedBytes.Select(b => (byte)(b ^ 0xa5)).ToArray();
+    }
+    private sealed class CancelProtector(CancellationTokenSource cancel) : ILocalKeyProtector
+    {
+        public byte[] Protect(byte[] plaintext) { cancel.Cancel(); return plaintext.ToArray(); }
+        public byte[] Unprotect(byte[] protectedBytes) => protectedBytes.ToArray();
     }
     private sealed class BarrierProtector : ILocalKeyProtector
     {
