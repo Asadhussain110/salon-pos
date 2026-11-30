@@ -53,9 +53,10 @@ dotnet build .\desktop\Salon.slnx --no-restore
 > Found 131 requirement IDs
 > LIC-05/SYN-07/UXX-04 AUTO in HeartbeatSchedulerTests; 52 AUTO / 79 UNCOVERED, expected exit 1.
 ```
-- Final code + tests: **511 changed lines** (491 additions + 20 deletions), **161 lines / 46% over** the ~350 guide after six independent findings and their regressions/remediations. The original cap-first delivery was 349; required HIGH/MEDIUM fixes were completed rather than left in the handoff. Docs/evidence excluded; no tests skipped/deleted.
+- Final code + tests: **507 changed lines** (487 additions + 20 deletions), **157 lines / 45% over** the ~350 guide after six independent findings and their regressions/remediations. The original cap-first delivery was 349; required HIGH/MEDIUM fixes were completed rather than left in the handoff. Docs/evidence excluded; no tests skipped/deleted.
 - Local schema v6 adds only encrypted-local, never-replicated `sync_error_events(seq,occurred_at)` and an index. Outbox failure state and each timestamped event commit atomically; the trailing-24-hour query counts old-row and retryable occurrences, not `created_at` proxies. Events are append-only under the SYN-05 static guard. No `/sql/01..04` or central/salon server migration changed.
 - NOT VERIFIED remains WPF/ViewModel presentation and hosted Edge/GoTrue/proxy interop. Announcements/update data remains 5.2c; release signature verification slice 11.
+- Fixed-area independent re-critique of `db46eae`: **APPROVED**, B52-1..6 all CLOSED, no new CRITICAL/HIGH regression; reviewer inspected source and the recorded evidence without independently rerunning tests.
 ```
 & "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
 > Rebuilt: 2764 nodes, 7123 edges, 145 communities

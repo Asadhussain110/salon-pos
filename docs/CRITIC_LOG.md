@@ -2617,4 +2617,12 @@ Fresh-context reviewer `ses_dd647e8eaffezIZ16mXf7nFNQw` returned **1 HIGH / 5 ME
 
 Three full-suite integration regressions were then fixed without lowering guards: event pruning was removed so events remain append-only under SYN-05's static delete ban, and pull lock/checkout paths no longer attempt nested error-event writes. Focused affected suites **36/36**; final full .NET **345/345**, Deno **43/43**, build **0/0**, scan clean **491/15**, SQL/master hashes OK, trace **52 AUTO / 79 expected UNCOVERED**. Raw output is in TEST_EVIDENCE.md.
 
-Final code + tests is **511 changed lines** (491 additions + 20 deletions), 46% over the original guide because the independent review required durable error-event schema and six regression fixes. No HIGH/MEDIUM was deferred to meet the cap. Three fixture-only corrections (3h50 arithmetic, parallel index ordering, async acknowledgement fixture) did not change product behavior or weaken assertions. Graphify rebuilt **2764 nodes / 7123 edges / 145 communities**.
+Final code + tests is **507 changed lines** (487 additions + 20 deletions), 45% over the original guide because the independent review required durable error-event schema and six regression fixes. No HIGH/MEDIUM was deferred to meet the cap. Three fixture-only corrections (3h50 arithmetic, parallel index ordering, async acknowledgement fixture) did not change product behavior or weaken assertions. Graphify rebuilt **2764 nodes / 7123 edges / 145 communities**.
+
+### Fixed-area independent re-critique — APPROVED
+
+The same fresh-context reviewer inspected `db46eae` without editing or independently executing tests and marked **B52-1..6 all CLOSED**, with no new CRITICAL/HIGH regression. It explicitly accepted the local-only append-only event table, atomic outbox failure/event transaction, immediate activity updates, one status-auth refresh, synchronized snapshots/presentation and start-based cadence. Recorded gates: **345/345 .NET**, **43/43 Deno**, **36/36 focused**, clean build/secret/hash checks.
+
+## STEP 6 RECORD (final)
+
+Items **1, 2 and 3** are complete and independently approved; X3-7 is closed at the production Services composition level. Item **4** alone moves to **5.2c**: heartbeat announcement/update notice data for the 5.5 banner ViewModels. Slice 5 remains `in_progress`; 5.3 per-actor sessions follows 5.2c. Pre-review commit `ef947d6`; remediation commit `db46eae`; final record commit follows. No tag, no push, no SQL/master/framework/dependency change, and `opencode.json` remains uncommitted.
