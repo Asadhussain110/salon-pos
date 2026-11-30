@@ -1,6 +1,78 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
+## Slice 5, Iteration 5.3 — STEP 0 / GENERATE / VERIFY / mutation (2026-11-30)
+```
+STEP 0 baseline (one suite at a time):
+& .\tools\harness\setup_harness.ps1
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+& .\tools\test_functions.ps1
+> Salon SQL build twice unchanged: B9FBB1C51A6F07552EEFA6E4148A3155BAE5E56244370F703EECF2FD6B0C140C
+> ok | 43 passed | 0 failed (21s)
+> Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed:     0, Passed:   352, Skipped:     0, Total:   352, Duration: 1 m 27 s - Salon.Tests.dll (net10.0)
+
+Tests first, before Salon.Services.Auth existed:
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter FullyQualifiedName~ActorSessionTests
+> error CS0234: The type or namespace name 'Auth' does not exist in the namespace 'Salon.Services'
+> error CS0246: The type or namespace name 'SalonAuthSessionProvider' could not be found
+> Exit code: 1
+After implementation:
+> Passed!  - Failed:     0, Passed:     9, Skipped:     0, Total:     9, Duration: 307 ms - Salon.Tests.dll (net10.0)
+
+Mandated mutation: File.Delete(previousTokenPath) inserted before temp+rename replacement.
+> Failed SEC-03 ... (step: Flush): Expected "password-refresh-1", Actual null
+> Failed SEC-03 ... (step: Rename): Expected "password-refresh-1", Actual null
+> Failed SEC-03 ... (step: Write):  Expected "password-refresh-1", Actual null
+> Failed!  - Failed:     3, Passed:     6, Skipped:     0, Total:     9, Duration: 292 ms - Salon.Tests.dll (net10.0)
+Protect faults before that mutation point and therefore correctly remained green. Exact mutation restoration:
+> Passed!  - Failed:     0, Passed:     9, Skipped:     0, Total:     9, Duration: 200 ms - Salon.Tests.dll (net10.0)
+
+Final full .NET gate:
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed:     0, Passed:   361, Skipped:     0, Total:   361, Duration: 1 m 19 s - Salon.Tests.dll (net10.0)
+
+Final Deno gate:
+& .\tools\test_functions.ps1
+> Salon SQL build twice unchanged: B9FBB1C51A6F07552EEFA6E4148A3155BAE5E56244370F703EECF2FD6B0C140C
+> ok | 43 passed | 0 failed (22s)
+> Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded.
+>     0 Warning(s)
+>     0 Error(s)
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (495 files scanned, 15 rules)
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+python .\tools\trace.py
+> Found 131 requirement IDs
+> SEC-04: AUTO test in desktop\Salon.Tests\ActorSessionTests.cs
+> SYN-05: AUTO test in desktop\Salon.Tests\ActorSessionTests.cs
+> STF-05: UNCOVERED
+> FAIL: 78 requirement(s) not covered by any test
+> AUTO=53 UNCOVERED=78, exit 1 — EXPECTED before the final project gate; SEC-04 is only
+  scoped online-auth coverage and PIN throttling remains 5.4.
+
+Mechanical code+test count (docs/evidence excluded):
+> desktop/Salon.Services/Auth/ActorSessions.cs: 150 lines
+> desktop/Salon.Tests/ActorSessionTests.cs: 136 lines
+> Total: 286 lines, inside the owner's firm ~350 cap.
+
+NOT VERIFIED: real GoTrue password verification, token rotation/reuse responses and hosted rate
+limits (ADR-001). The strict HTTP fake exercises the salon Auth endpoint contract locally. WPF
+sign-in presentation, offline PIN unlock/throttling and STF-05 PIN reset are not claimed here.
+```
+
 ## Slice 5, Iteration 5.2c — STEP 3 VERIFY (2026-11-30)
 ```
 STEP 0 baseline:

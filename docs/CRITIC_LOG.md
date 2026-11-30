@@ -2680,3 +2680,57 @@ Final code+test: **266 additions + 11 deletions** (246 pre-review + 20 closing N
 ## STEP 6 RECORD
 
 All five 5.2c scope items are complete and independently reviewed with every finding closed. Actual banner ViewModels/WPF presentation remain 5.5; release sha256/signature verification and the update application remain slice 11. Slice 5 remains `in_progress`; NEXT ACTION is 5.3 per-actor sessions. No tag, no push, no SQL/master/framework/dependency change; `opencode.json` remains uncommitted.
+
+
+---
+
+# Slice 5, Iteration 5.3 - per-actor sessions
+
+## STEP 0 blocking gate
+
+Harness setup passed with PostgREST 3000/3001 HTTP 200. Deno baseline **43/43** plus central fixture content baseline **18/18**; full .NET baseline **352/352**, zero skips. Raw counts are recorded in TEST_EVIDENCE.md. Only D3 session/auth behavior is in scope; STF-05 PIN reset and SEC-04 PIN throttling remain 5.4.
+
+## STEP 1 PLAN (owner hard cap about 350 code+test lines; docs/evidence/fixtures excluded)
+
+1. Tests first in `Salon.Tests/ActorSessionTests.cs`: SEC-03 first online password sign-in and per-staff DPAPI persistence, refresh rotation and four injected save-step failures preserving the old token, invalid-refresh password recovery, concurrent single-flight refresh, two actors, SYN-05 actor isolation and highest-role sync-down selection, SEC-01 redaction.
+2. New `Salon.Services/Auth/ActorSessions.cs`: `IRefreshTokenStore` plus `DpapiRefreshTokenStore`; one file per staff in the PC-local directory, protected refresh-token bytes only, temp + `Flush(true)` + atomic replace and best-effort temp cleanup.
+3. Add a narrow save-step fault hook used by tests to throw before protect/write/flush/rename; the prior durable file must survive every failure and no new access token becomes visible until the rotated refresh token is saved.
+4. `SalonAuthSessionProvider` implements the existing Salon.Sync `IActorSessionProvider`; access tokens stay in a memory dictionary, initial `GetSessionAsync` may refresh from durable state, and `SignInAsync(staffId,email,password)` uses only the salon `/auth/v1/token?grant_type=password` endpoint.
+5. Refresh uses the matching `grant_type=refresh_token` endpoint, strictly bounded JSON and fixed safe errors; 400/401/403 marks that actor password-required with no retry loop, while unavailable sessions return null so the existing SYN-05 worker pauses only that actor after its one 401 refresh.
+6. Per-actor lazy single-flight tasks deduplicate concurrent refreshes; no actor shares another actor's access token, refresh token or password-required state. Existing `SyncDownSessionProvider` supplies owner/manager/helper ranking with an active roster.
+7. No password is retained in provider state or storage. Tests assert password/email/access/refresh values are absent from safe exceptions, renderings and durable files; real Windows DPAPI gets a round-trip check, while the strict HTTP fake represents ADR-001's auth shim and real GoTrue remains NOT VERIFIED.
+8. Contract/design: D3, ADR-001/004/007, K3 and existing Salon.Sync 3.1 interface; no SQL table/function identifiers or user SQL action is added. The scope's ADR-004 highest-role reference is interpreted as the existing D3 `SyncDownSessionProvider` decision (ADR-004 itself concerns local FKs), recorded per 1.11 rather than inventing a new ADR.
+9. SEC-04 is limited to relying on the auth endpoint's password/rate-limit response and never retrying invalid credentials locally; PIN lockout and `set_staff_pin`/STF-05 are not claimed before 5.4. No new dependency, framework, SQL 01..04, master prompt or sync-protocol edit.
+10. VERIFY: focused RED/GREEN, drop keep-previous-token or single-flight guard mutation RED/restore, then one full .NET run, one Deno run, build/secret/hash/trace, evidence and graphify. COMMIT BEFORE ANY REVIEWER; no extra review inside this iteration. RECORD real line count and NEXT ACTION 5.4; no tag or push.
+
+## STEP 2 GENERATE + STEP 3 VERIFY + mutation
+
+- Tests first were RED at compilation (`Salon.Services.Auth` and `SalonAuthSessionProvider` missing), then **9/9 focused**. Full .NET **361/361**, zero skips; Deno **43/43** plus central fixture baseline **18/18**; build **0 warnings / 0 errors**. Secret scan clean **495 files/15 rules**; SQL/master hashes OK; trace **53 AUTO / 78 expected UNCOVERED**. Raw output is in TEST_EVIDENCE.md.
+- `SalonAuthSessionProvider` implements the existing Salon.Sync interface with memory-only access tokens, password sign-in, refresh-on-demand, per-actor single-flight refresh and password-required state after invalid/reused refresh. `DpapiRefreshTokenStore` writes one protected refresh-token file per staff on the PC, with temp + durable flush + atomic replace. Existing `SyncDownSessionProvider` supplies role ranking; the existing worker supplies the one-401-refresh/pause/banner behavior.
+- Four crash-save points (protect/write/flush/rename) preserve the old token and leave no temp file. Two actors retain separate sessions; owner outranks helper through the production selector, whose existing all-three-role test remains green. Real Windows DPAPI round-trip passed. Fixed exceptions, session rendering and durable files contain no tested password, email, access token or refresh token.
+- MUTATION: deleting the old token before replacement produced **3 failed / 6 passed** (write/flush/rename old-token assertions; protect fires earlier), exact restoration returned **9/9 focused** before the full gate.
+- Code + tests: **286 lines** (150 production + 136 tests), inside the firm ~350 cap. All six requested scope items are delivered; no 5.3b split is needed. No SQL/master/framework/dependency/sync-protocol change.
+
+## STEP 4 CRITIQUE (self-critique role switch; no reviewer dispatched per owner instruction)
+
+| ID | Severity | Candidate / adversarial question | Evidence and disposition |
+|----|----------|----------------------------------|--------------------------|
+| C53-1 | HIGH candidate | Could rotation destroy the last usable credential at a crash? | REJECTED by four thrown-fault cases and the keep-previous-token mutation RED **3/9**, restored GREEN. No defect. |
+| C53-2 | HIGH candidate | Could two callers rotate one actor twice, or actors share credentials? | REJECTED by barrier-controlled concurrent refresh (one HTTP request, same session), two-actor assertions and per-actor dictionaries. No defect. |
+| C53-3 | HIGH candidate | Could token reuse cause an auth loop or block another actor? | REJECTED: invalid refresh sets `NeedsPasswordSignIn`, later refresh/get calls make zero more requests, password sign-in clears the state, helper session remains usable. Existing SYN-05 worker pause tests remain green. |
+| C53-4 | CRITICAL candidate | Could password/email/access/refresh values leak to disk or stored errors? | REJECTED by fake-protector raw-file assertions, real DPAPI round-trip, fixed-exception and `ActorSession.ToString()` assertions, plus clean 495-file/15-rule scan. Access tokens have no persistence API. |
+| C53-5 | MEDIUM candidate | Could sync-down choose a lower role while a higher role is available? | REJECTED: production selector chooses owner over helper with the real provider; existing `SYN06_TableGuard_BillVoidCursor_HighestRoleSession` still covers owner/manager/helper ordering. No role logic duplicated. |
+| C53-6 | NOTE | Real GoTrue and forced temporary-password change | NOT VERIFIED / NOT CLAIMED. ADR-001 has no GoTrue HTTP service. STF06-PASSWORD remains explicit in OPEN_QUESTIONS; this owner-scoped iteration does not invent a temporary-credential marker or password-change endpoint. |
+
+No CRITICAL/HIGH/MEDIUM/LOW product finding was reproduced. Five adversarial risk classes above were checked with runtime evidence; no independent/extra review was started.
+
+### Section 3.2 checklist (5.3 scope)
+
+- **Spec fidelity YES, scoped:** SEC-01/03/04 and SYN-05 have named AUTO tests; STF-05 stays UNCOVERED and 5.4-owned. D3/K3 use the existing actor session interface and sync-down selector. No SQL identifier/action, 1.9 feature, dependency or framework change. SEC-04 trace coverage means only online invalid-refresh/no-loop behavior, not PIN throttling or hosted rate-limit parity.
+- **Money N/A:** no money/bill/payment/till/ledger code changed. **Sync/offline YES for scoped sessions:** actor access tokens are selected by staff id, one-flight refresh and actor isolation are green; existing one-401 refresh/pause behavior is unchanged and fully green. Offline PIN unlock remains 5.4.
+- **Security YES within ADR-001:** DPAPI refresh-token storage, atomic crash recovery, memory-only access tokens, redacted errors/files and real Windows DPAPI pass. Real GoTrue password verification, rotation/reuse and rate limiting are not verified; no hosted call or real credential was used.
+- **Quality YES:** final full build/tests and scans pass; mandated mutation was RED and exactly restored. No test skipped/deleted/weakened, no duplicated role logic, no UI/performance-sensitive path added. Code+test total **286 <= 350**.
+
+## STEP 6 RECORD
+
+All six requested items are complete in **286 code+test lines**, so no 5.3b handoff is needed. Graphify rebuilt **2883 nodes / 7439 edges / 146 communities** with one pre-existing mobile/linux header warning and no LLM. REQUIREMENTS, OPEN_QUESTIONS, TEST_EVIDENCE and PROGRESS are updated. Slice 5 remains `in_progress`; NEXT ACTION is exactly **slice 5 iteration 5.4: offline PIN unlock and elevation**. Commit before any reviewer; no reviewer was dispatched, no tag was created and no push occurred. `opencode.json` remains uncommitted/unchanged.
