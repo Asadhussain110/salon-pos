@@ -12,6 +12,7 @@ public sealed class SystemHeartbeatTimer(TimeProvider clock) : IHeartbeatTimer
 public sealed class HeartbeatScheduler : IAsyncDisposable
 {
     private readonly Func<CancellationToken, Task> _beat;
+    private readonly TimeProvider _clock;
     private readonly IHeartbeatTimer _timer;
     private readonly Random _random;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -21,7 +22,8 @@ public sealed class HeartbeatScheduler : IAsyncDisposable
     public HeartbeatScheduler(Func<CancellationToken, Task> beat, TimeProvider clock, IHeartbeatTimer? timer = null, Random? random = null)
     {
         _beat = beat ?? throw new ArgumentNullException(nameof(beat));
-        _timer = timer ?? new SystemHeartbeatTimer(clock ?? throw new ArgumentNullException(nameof(clock)));
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        _timer = timer ?? new SystemHeartbeatTimer(clock);
         _random = random ?? Random.Shared;
     }
     public string? LastError { get; private set; }
@@ -44,9 +46,11 @@ public sealed class HeartbeatScheduler : IAsyncDisposable
         var failures = 0;
         while (!_stopping.IsCancellationRequested)
         {
+            var startedAt = _clock.GetUtcNow();
             var success = await TryRunOnceAsync(_stopping.Token);
             failures = success ? 0 : failures + 1;
-            var delay = success ? TimeSpan.FromHours(4) : SyncBackoff.Calculate(failures, _random.NextDouble());
+            var delay = success ? TimeSpan.FromHours(4) - (_clock.GetUtcNow() - startedAt) : SyncBackoff.Calculate(failures, _random.NextDouble());
+            if (delay < TimeSpan.Zero) delay = TimeSpan.Zero;
             await _timer.WaitAsync(delay, _stopping.Token);
         }
     }
@@ -123,24 +127,35 @@ public sealed class HeartbeatCycle(IHeartbeatClient heartbeat, IIdleLicenseState
     ISyncDownSessionProvider sessions, IDriftAcknowledgementStore acknowledgements,
     TimeProvider clock, string appVersion, Func<int, int, HeartbeatHealth> health)
 {
+    private readonly object _sync = new();
+    private HeartbeatPresentation? _current;
     private string KarachiDay => clock.GetUtcNow().AddHours(5).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    public HeartbeatPresentation? Current { get; private set; }
+    public HeartbeatPresentation? Current { get { lock (_sync) return _current; } }
     public async Task RunAsync(CancellationToken cancellationToken)
     {
         var counts = DeviceSyncStatus.ReadCounts(database, clock.GetUtcNow());
         var result = await heartbeat.SendAsync(health(counts.UnsentCount, counts.ErrorCount24h), cancellationToken);
         var drift = LicenseStateMachine.EvaluateClockDrift(result.ServerMinusLocal, KarachiDay, acknowledgements.Read());
-        Current = new HeartbeatPresentation(drift, counts.PendingCount, counts.DeadCount);
+        lock (_sync) _current = new HeartbeatPresentation(drift, counts.PendingCount, counts.DeadCount);
         await licenses.RefreshAsync(cancellationToken);
         var session = await sessions.GetSyncDownSessionAsync(cancellationToken) ?? throw new HeartbeatException();
+        var activitySnapshot = activity.Snapshot();
         var status = DeviceSyncStatus.Build(database, Guid.Parse(result.Activation.DeviceId), result.ServerMinusLocal,
-            appVersion, activity.LastSuccessfulPushAt, activity.LastSuccessfulPullAt);
-        await reporter.ReportDeviceSyncStatusAsync(status, session, cancellationToken);
+            appVersion, activitySnapshot.LastSuccessfulPushAt, activitySnapshot.LastSuccessfulPullAt);
+        try { await reporter.ReportDeviceSyncStatusAsync(status, session, cancellationToken); }
+        catch (SalonRestException error) when (error.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden && !error.LicenseLocked)
+        {
+            session = await sessions.RefreshSessionAsync(session.ActorStaffId, cancellationToken) ?? throw new HeartbeatException();
+            await reporter.ReportDeviceSyncStatusAsync(status, session, cancellationToken);
+        }
     }
     public void AcknowledgeDrift()
     {
-        if (Current?.Drift.ManagerDriftAcknowledgementRequired != true) return;
-        acknowledgements.Save(KarachiDay);
-        Current = Current with { Drift = Current.Drift with { ManagerDriftAcknowledgementRequired = false } };
+        lock (_sync)
+        {
+            if (_current?.Drift.ManagerDriftAcknowledgementRequired != true) return;
+            acknowledgements.Save(KarachiDay);
+            _current = _current with { Drift = _current.Drift with { ManagerDriftAcknowledgementRequired = false } };
+        }
     }
 }

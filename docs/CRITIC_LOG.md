@@ -2573,7 +2573,7 @@ Harness setup passed with PostgREST 3000/3001 HTTP 200. Deno baseline **43/43** 
 ## STEP 1 PLAN (owner cap about 350 code+test lines; docs/evidence/fixtures excluded)
 
 1. Tests first in `HeartbeatSchedulerTests.cs`: LIC-06 immediate startup, four-hour success cadence, injectable clock/timer, bounded exponential retry, no overlap and cancellation; LIC-05 open-bill deferral/finish-and-queue behavior through a ViewModel-facing interface.
-2. New `Salon.Services/Licensing/HeartbeatScheduler.cs`: background single-owner loop, non-blocking `Start`, one-shot overlap guard, safe fixed error state, `SyncBackoff` failure delays, four-hour success delay and clean `IAsyncDisposable` shutdown.
+2. New `Salon.Services/Licensing/HeartbeatRuntime.cs`: background single-owner loop, non-blocking `Start`, one-shot overlap guard, safe fixed error state, `SyncBackoff` failure delays, four-hour success delay and clean `IAsyncDisposable` shutdown.
 3. New `IdleLicenseStateProvider`/`IIdleLicenseStateProvider` in Salon.Services: platform-neutral current state, non-blocking bill-open notification, serialized refresh/retry on activity races and re-evaluation when the last open bill is finished and queued. Existing Core remains the state-rule authority.
 4. X3-7 production cycle: heartbeat `server_time` drift feeds Core's >2-minute banner and >30-minute manager acknowledgement once per Karachi day; acknowledgement is persisted as a date only, never a token/key/fingerprint.
 5. Extend `DeviceSyncStatus` with real pending/dead/error counts and add worker-lifetime last-successful push/pull timestamps. The production heartbeat cycle builds and upserts the existing counts-only `device_sync_status` payload through the real SalonRestClient interface.
@@ -2601,3 +2601,20 @@ Harness setup passed with PostgREST 3000/3001 HTTP 200. Deno baseline **43/43** 
 ## STEP 6 RECORD checkpoint before independent STEP 4 critique
 
 Items **1, 2 and 3** are implemented and verified; item **4** moves intact to **5.2c** under the owner cap. X3-7's missing production caller is remediated at Services composition level, with visual App/ViewModel composition explicitly owned by 5.5. Graphify rebuilt **2744 nodes / 7027 edges / 154 communities**. The required pre-review commit follows before any reviewer is dispatched.
+
+## STEP 4 independent critique (`ef947d6`) + STEP 5 REFINE
+
+Fresh-context reviewer `ses_dd647e8eaffezIZ16mXf7nFNQw` returned **1 HIGH / 5 MEDIUM**, inspection-only with no tests run by the reviewer. Five runtime regressions were added before product fixes and produced **5 failed / 4 passed**. B52-4 was inspection-proven; its synchronized snapshot/concurrent coverage was added with the fix. All findings are remediated below and await fixed-area re-critique.
+
+| ID | Severity | Finding | Closing product change + passing evidence |
+|----|----------|---------|-------------------------------------------|
+| B52-1 | HIGH | `error_count_24h` used recent dead-row creation, excluding old-row/retryable failures. | Local-only schema v6 `sync_error_events`; every outbox `Fail` writes its timestamp in the same transaction as failure state. `SYN07_ErrorCount_OldRowRetryableFailuresAreRealEvents`: old pending network row fails twice => 1 then 2, outside 24 h => 0. RED 0 then GREEN. |
+| B52-2 | MEDIUM | Partial push success was lost when a later send cancelled. | Activity notes immediately follow every confirmed done/remap, not method return. `SYN07_Activity_PartialSuccessBeforeCancellationIsRetained` RED null then GREEN exact timestamp. |
+| B52-3 | MEDIUM | Status upsert reused an expired session without one refresh. | 401/403 non-license status failure refreshes once and retries; license denial is excluded. `SYN07_Status_ExpiredSessionRefreshesOnce` proves one refresh and one captured report. |
+| B52-4 | MEDIUM | Push/pull/heartbeat activity had unsynchronized nullable timestamp access. | Locked updates/readers and one immutable `SyncActivitySnapshot` consumed by the cycle. `SYN07_Activity_ConcurrentSnapshotIsSafe` runs 1,000 concurrent updates/reads and deterministic final snapshot assertions. |
+| B52-5 | MEDIUM | Old-day acknowledgement could clear a newer day's presentation. | Presentation writes and acknowledgement/save/update share one lock. `SYN07_Acknowledgement_ConcurrentNextDayRemainsRequired` RED false then GREEN true, and only the old day was saved. |
+| B52-6 | MEDIUM | Four-hour delay began after completion, so long heartbeats exceeded the cadence. | Success delay = four hours minus elapsed time from beat start, clamped at zero. `LIC06_Scheduler_LongHeartbeatUsesRemainingInterval` RED 4 h then GREEN 3 h 50 for a ten-minute beat. |
+
+Three full-suite integration regressions were then fixed without lowering guards: event pruning was removed so events remain append-only under SYN-05's static delete ban, and pull lock/checkout paths no longer attempt nested error-event writes. Focused affected suites **36/36**; final full .NET **345/345**, Deno **43/43**, build **0/0**, scan clean **491/15**, SQL/master hashes OK, trace **52 AUTO / 79 expected UNCOVERED**. Raw output is in TEST_EVIDENCE.md.
+
+Final code + tests is **511 changed lines** (491 additions + 20 deletions), 46% over the original guide because the independent review required durable error-event schema and six regression fixes. No HIGH/MEDIUM was deferred to meet the cap. Three fixture-only corrections (3h50 arithmetic, parallel index ordering, async acknowledgement fixture) did not change product behavior or weaken assertions. Graphify rebuilt **2764 nodes / 7123 edges / 145 communities**.

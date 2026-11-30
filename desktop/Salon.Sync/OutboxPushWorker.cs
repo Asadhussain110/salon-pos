@@ -41,7 +41,7 @@ public sealed class OutboxPushWorker
         {
             cancellationToken.ThrowIfCancellationRequested();
             var batch = await NextBatchAsync(cancellationToken);
-            if (batch.Count == 0) { if (sent > 0) _activity?.NotePush(_time.GetUtcNow()); return sent; }
+            if (batch.Count == 0) return sent;
             if (batch.Count == 1) { sent += await PushOneAsync(batch[0], cancellationToken, refreshedSessions); continue; }
             MarkInflight(batch);
             try
@@ -49,6 +49,7 @@ public sealed class OutboxPushWorker
                 await SendAsync(batch[0], batch, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 MarkDone(batch);
+                _activity?.NotePush(_time.GetUtcNow());
                 sent += batch.Count;
             }
             catch (Exception error) when (IsPushFailure(error, cancellationToken))
@@ -61,7 +62,6 @@ public sealed class OutboxPushWorker
                 }
             }
         }
-        if (sent > 0) _activity?.NotePush(_time.GetUtcNow());
         return sent;
     }
 
@@ -84,6 +84,7 @@ public sealed class OutboxPushWorker
             }
             cancellationToken.ThrowIfCancellationRequested();
             MarkDone([row]);
+            _activity?.NotePush(_time.GetUtcNow());
             return 1;
         }
         catch (SalonRestException error) when (IsPushFailure(error, cancellationToken) && row.Row.Op == "update" &&
@@ -97,6 +98,7 @@ public sealed class OutboxPushWorker
                 if (OutboxUpdates.IsIdempotentVoid(server, row.Row.Payload))
                 {
                     MarkDone([row]);
+            _activity?.NotePush(_time.GetUtcNow());
                     return 1;
                 }
             }
@@ -117,6 +119,7 @@ public sealed class OutboxPushWorker
                 var server = await _rest.FetchConflictRowAsync(row.Row.Table, key,
                     ConflictIdRemapper.BusinessKeyValue(row.Row), row.Session, cancellationToken);
                 ConflictIdRemapper.Remap(_database, row.Row.Seq, row.Row.Table, row.Row.RecordId, server);
+                _activity?.NotePush(_time.GetUtcNow());
                 return 1;
             }
             catch (Exception remapError) when (IsPushFailure(remapError, cancellationToken))
@@ -153,7 +156,9 @@ public sealed class OutboxPushWorker
         };
         if (kind == SyncFailureKind.Auth) { _pausedActors.Add(row.ActorStaffId); Banner = "Actor sign-in required; that actor's sync is paused."; }
         if (kind == SyncFailureKind.License) { LicensePaused = true; Banner = "License is locked or read-only; the sync queue is paused."; }
+        using var transaction = _database.Connection.BeginTransaction(deferred: false);
         using var command = _database.Connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = "update outbox set status=$status,next_attempt_at=$next,error_class=$class,error_message=$message where seq=$seq;";
         command.Parameters.AddWithValue("$status", dead ? "dead" : "pending");
         command.Parameters.AddWithValue("$next", next is null ? DBNull.Value : next);
@@ -163,6 +168,8 @@ public sealed class OutboxPushWorker
             $"Conflict remap failed ({error.GetType().Name}); retry scheduled."));
         command.Parameters.AddWithValue("$seq", row.Seq);
         command.ExecuteNonQuery();
+        SyncErrorEvents.Record(_database, _time.GetUtcNow(), transaction);
+        transaction.Commit();
     }
 
     private async Task<IReadOnlyList<PushCandidate>> NextBatchAsync(CancellationToken cancellationToken)

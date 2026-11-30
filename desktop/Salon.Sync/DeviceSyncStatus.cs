@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using Salon.Data;
 
 namespace Salon.Sync;
@@ -17,12 +18,26 @@ public interface IDeviceSyncStatusReporter
 }
 
 /// <summary>Worker-lifetime successful activity shared with the heartbeat composition.</summary>
+public sealed record SyncActivitySnapshot(DateTimeOffset? LastSuccessfulPushAt, DateTimeOffset? LastSuccessfulPullAt);
 public sealed class SyncActivity
 {
-    public DateTimeOffset? LastSuccessfulPushAt { get; private set; }
-    public DateTimeOffset? LastSuccessfulPullAt { get; private set; }
-    internal void NotePush(DateTimeOffset at) => LastSuccessfulPushAt = at;
-    internal void NotePull(DateTimeOffset at) => LastSuccessfulPullAt = at;
+    private readonly object _sync = new();
+    private DateTimeOffset? _push, _pull;
+    public DateTimeOffset? LastSuccessfulPushAt { get { lock (_sync) return _push; } }
+    public DateTimeOffset? LastSuccessfulPullAt { get { lock (_sync) return _pull; } }
+    public SyncActivitySnapshot Snapshot() { lock (_sync) return new SyncActivitySnapshot(_push, _pull); }
+    internal void NotePush(DateTimeOffset at) { lock (_sync) _push = at; }
+    internal void NotePull(DateTimeOffset at) { lock (_sync) _pull = at; }
+}
+public static class SyncErrorEvents
+{
+    public static void Record(LocalDatabase database, DateTimeOffset occurredAt, SqliteTransaction? transaction = null)
+    {
+        using var command = database.Connection.CreateCommand(); command.Transaction = transaction;
+        command.CommandText = "insert into sync_error_events(occurred_at) values($at);";
+        command.Parameters.AddWithValue("$at", occurredAt);
+        command.ExecuteNonQuery();
+    }
 }
 
 public static class DeviceSyncStatus
@@ -34,7 +49,7 @@ public static class DeviceSyncStatus
         command.CommandText = """
             select coalesce(sum(status in ('pending','inflight')),0),
                    coalesce(sum(status='dead'),0),
-                   coalesce(sum(status='dead' and julianday(created_at)>=julianday($cutoff)),0)
+                   (select count(*) from sync_error_events where julianday(occurred_at)>=julianday($cutoff))
             from outbox;
             """;
         command.Parameters.AddWithValue("$cutoff", now.AddDays(-1));

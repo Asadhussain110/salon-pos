@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Salon.Core;
 using Salon.Data;
@@ -62,6 +63,7 @@ public sealed class HeartbeatSchedulerTests : IDisposable
             context.Outbox.AddRange(Row(actor, "pending", Now), Row(actor, "inflight", Now),
                 Row(actor, "dead", Now), Row(actor, "dead", Now.AddDays(-2))); context.SaveChanges();
         }
+        SyncErrorEvents.Record(db, Now); // a real failure occurrence, independent of outbox creation time
         var clock = new FixedTimeProvider(Now); var activity = new SyncActivity();
         activity.NotePush(Now.AddHours(-2)); activity.NotePull(Now.AddHours(-1));
         var heartbeat = new FakeHeartbeat(Now, TimeSpan.FromMinutes(40));
@@ -78,6 +80,87 @@ public sealed class HeartbeatSchedulerTests : IDisposable
         await cycle.RunAsync(CancellationToken.None); Assert.False(cycle.Current.Drift.ManagerDriftAcknowledgementRequired);
         clock.Now = Now.AddHours(7); await cycle.RunAsync(CancellationToken.None); Assert.True(cycle.Current.Drift.ManagerDriftAcknowledgementRequired);
         Assert.Equal("2026-11-30", File.ReadAllText(path)); Assert.DoesNotContain(heartbeat.Token, cycle.ToString());
+    }
+    [Fact(DisplayName = "SYN-07 B52-1: error_count_24h records old-row and retryable failure occurrences")]
+    public async Task SYN07_ErrorCount_OldRowRetryableFailuresAreRealEvents()
+    {
+        using var db = _host.OpenInitialized("error-events"); var actor = Guid.NewGuid();
+        using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+        { context.Outbox.Add(Row(actor, "pending", Now.AddDays(-2))); context.SaveChanges(); }
+        var rest = new RecordingRestClient { Failure = _ => new SalonRestException("customers", HttpStatusCode.ServiceUnavailable) };
+        var time = new FixedTimeProvider(Now);
+        var worker = new OutboxPushWorker(db, new FakeActorSessions().Add(actor), rest, time, new Random(1));
+        await worker.PushPendingAsync(); Assert.Equal(1, DeviceSyncStatus.ReadCounts(db, Now).ErrorCount24h);
+        time.Now = Now.AddMinutes(1); await worker.PushPendingAsync();
+        Assert.Equal(2, DeviceSyncStatus.ReadCounts(db, time.Now).ErrorCount24h);
+        Assert.Equal(0, DeviceSyncStatus.ReadCounts(db, Now.AddDays(2)).ErrorCount24h);
+    }
+    [Fact(DisplayName = "SYN-07 B52-2: partial push success survives later cancellation")]
+    public async Task SYN07_Activity_PartialSuccessBeforeCancellationIsRetained()
+    {
+        using var db = _host.OpenInitialized("partial-activity"); var actor = Guid.NewGuid(); var cancel = new CancellationTokenSource();
+        using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+        {
+            context.Outbox.Add(OutboxMessage.Create("customers", "insert", Guid.NewGuid(), "{}", actor));
+            context.Outbox.Add(OutboxMessage.Create("products", "insert", Guid.NewGuid(), "{}", actor)); context.SaveChanges();
+        }
+        var rest = new RecordingRestClient(); var activity = new SyncActivity();
+        rest.Failure = _ => { if (rest.Batches.Count < 2) return null; cancel.Cancel(); return new OperationCanceledException(cancel.Token); };
+        var worker = new OutboxPushWorker(db, new FakeActorSessions().Add(actor), rest, new FixedTimeProvider(Now), activity: activity);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => worker.PushPendingAsync(cancel.Token));
+        Assert.Equal(Now, activity.LastSuccessfulPushAt);
+    }
+    [Fact(DisplayName = "SYN-07 B52-3: device status refreshes one expired session")]
+    public async Task SYN07_Status_ExpiredSessionRefreshesOnce()
+    {
+        using var db = _host.OpenInitialized("status-auth"); var actor = Guid.NewGuid();
+        var sessions = new FakeActorSessions().Add(actor, "stale").UseSyncDown(actor);
+        sessions.RefreshResult = new ActorSession(actor, "fresh");
+        var reporter = new FakeReporter { AuthFailures = 1 };
+        var cycle = new HeartbeatCycle(new FakeHeartbeat(Now, TimeSpan.Zero), new FakeIdle(), db, new SyncActivity(), reporter,
+            sessions, new FileDriftAcknowledgementStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))),
+            new FixedTimeProvider(Now), "1.2.3", (pending, errors) => new HeartbeatHealth(pending, errors, 1, null, null));
+        await cycle.RunAsync(CancellationToken.None);
+        Assert.Equal(1, sessions.RefreshCount); Assert.Single(reporter.Statuses);
+    }
+    [Fact(DisplayName = "SYN-07 B52-5: old-day acknowledgement cannot clear a newer presentation")]
+    public async Task SYN07_Acknowledgement_ConcurrentNextDayRemainsRequired()
+    {
+        using var db = _host.OpenInitialized("ack-race"); var actor = Guid.NewGuid(); var clock = new FixedTimeProvider(Now);
+        var store = new BlockingAckStore(); var cycle = new HeartbeatCycle(new FakeHeartbeat(Now, TimeSpan.FromMinutes(40)),
+            new FakeIdle(), db, new SyncActivity(), new FakeReporter(), new FakeActorSessions().Add(actor).UseSyncDown(actor),
+            store, clock, "1.2.3", (pending, errors) => new HeartbeatHealth(pending, errors, 1, null, null));
+        await cycle.RunAsync(CancellationToken.None);
+        var oldAck = Task.Run(cycle.AcknowledgeDrift); await store.Started.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        clock.Now = Now.AddDays(1); var nextRun = Task.Run(() => cycle.RunAsync(CancellationToken.None));
+        await Task.Delay(100); store.Release.SetResult(); await oldAck; await nextRun;
+        Assert.True(cycle.Current!.Drift.ManagerDriftAcknowledgementRequired);
+        Assert.Equal("2026-11-30", store.LastSavedDay);
+    }
+    [Fact(DisplayName = "LIC-06 B52-6: four-hour cadence starts at heartbeat start")]
+    public async Task LIC06_Scheduler_LongHeartbeatUsesRemainingInterval()
+    {
+        var clock = new FixedTimeProvider(Now); var timer = new FakeTimer();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var scheduler = new HeartbeatScheduler(async _ => { started.SetResult(); await release.Task; }, clock, timer);
+        scheduler.Start(); await started.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        clock.Now = Now.AddMinutes(10); release.SetResult();
+        await timer.FirstWait.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(TimeSpan.FromHours(4) - TimeSpan.FromMinutes(10), timer.Delays.Single());
+    }
+    [Fact(DisplayName = "SYN-07 B52-4: activity snapshots are synchronized across workers")]
+    public void SYN07_Activity_ConcurrentSnapshotIsSafe()
+    {
+        var activity = new SyncActivity();
+        Parallel.For(0, 1000, i =>
+        {
+            if (i % 2 == 0) activity.NotePush(Now.AddSeconds(i)); else activity.NotePull(Now.AddSeconds(i));
+            _ = activity.Snapshot();
+        });
+        activity.NotePush(Now); activity.NotePull(Now.AddSeconds(1));
+        var snapshot = activity.Snapshot();
+        Assert.Equal(Now, snapshot.LastSuccessfulPushAt); Assert.Equal(Now.AddSeconds(1), snapshot.LastSuccessfulPullAt);
     }
     public void Dispose() => _host.Dispose();
     private static OutboxMessage Row(Guid actor, string status, DateTimeOffset created) =>
@@ -122,7 +205,20 @@ public sealed class HeartbeatSchedulerTests : IDisposable
     }
     private sealed class FakeReporter : IDeviceSyncStatusReporter
     {
-        public List<DeviceSyncStatusPayload> Statuses { get; } = [];
-        public Task ReportDeviceSyncStatusAsync(DeviceSyncStatusPayload status, ActorSession session, CancellationToken ct) { Statuses.Add(status); return Task.CompletedTask; }
+        public List<DeviceSyncStatusPayload> Statuses { get; } = []; public int AuthFailures { get; init; }
+        private int _remainingAuthFailures;
+        public Task ReportDeviceSyncStatusAsync(DeviceSyncStatusPayload status, ActorSession session, CancellationToken ct)
+        {
+            if (_remainingAuthFailures++ < AuthFailures) throw new SalonRestException("device_sync_status", HttpStatusCode.Unauthorized);
+            Statuses.Add(status); return Task.CompletedTask;
+        }
+    }
+    private sealed class BlockingAckStore : IDriftAcknowledgementStore
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public string? LastSavedDay { get; private set; }
+        public string? Read() => LastSavedDay;
+        public void Save(string karachiDay) { LastSavedDay = karachiDay; Started.SetResult(); Release.Task.GetAwaiter().GetResult(); }
     }
 }

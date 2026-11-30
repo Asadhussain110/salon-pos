@@ -1,6 +1,67 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
+## Slice 5, Iteration 5.2b — STEP 5 REFINE / final VERIFY (2026-11-30)
+```
+Independent critique B52-1 HIGH + B52-2..6 MEDIUM, regression run before product fixes:
+> Failed! - Failed: 5, Passed: 4, Skipped: 0, Total: 9
+> B52-1 old-row retryable error count expected 1/actual 0.
+> B52-2 partial success activity expected timestamp/actual null.
+> B52-3 status 401 escaped without refresh.
+> B52-5 newer-day ack expected required/actual false.
+> B52-6 ten-minute beat expected 3h50 cadence/actual 4h.
+
+[local-only v6 sync_error_events, atomic outbox failure-event writes, immediate partial activity,
+status auth refresh, synchronized activity/presentation and start-based cadence implemented]
+First focused attempt exposed three invalid test fixtures: expected 3h30 instead of 3h50,
+index-order assumptions in parallel writes, and running the synchronously-fake next-day cycle
+on the test thread while the acknowledgement lock was held. Only those fixtures were corrected.
+The hung process tree was stopped; no product assertion was weakened.
+> Passed! - Failed: 0, Passed: 13, Skipped: 0, Total: 13, Duration: 2 s
+
+First full refinement run:
+> Failed! - Failed: 3, Passed: 342, Skipped: 0, Total: 345
+> SYN-05 static guard rejected append-log pruning's delete-from SQL.
+> Two pull lock/checkout tests failed because error-event writes were attempted on a blocked connection.
+[events kept append-only; durable occurrence recording scoped to atomic outbox failure transitions]
+> Focused affected suites: Passed 36/36 (33 s).
+
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed! - Failed: 0, Passed: 345, Skipped: 0, Total: 345, Duration: 1 m 3 s - Salon.Tests.dll (net10.0)
+
+& .\tools\test_functions.ps1
+> Salon SQL build twice unchanged: B9FBB1C51A6F07552EEFA6E4148A3155BAE5E56244370F703EECF2FD6B0C140C
+> ok | 43 passed | 0 failed (17s)
+> Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded. 0 Warning(s) 0 Error(s)
+> Time Elapsed 00:00:05.06
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (491 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" .\tools\trace.py
+> Found 131 requirement IDs
+> LIC-05/SYN-07/UXX-04 AUTO in HeartbeatSchedulerTests; 52 AUTO / 79 UNCOVERED, expected exit 1.
+```
+- Final code + tests: **511 changed lines** (491 additions + 20 deletions), **161 lines / 46% over** the ~350 guide after six independent findings and their regressions/remediations. The original cap-first delivery was 349; required HIGH/MEDIUM fixes were completed rather than left in the handoff. Docs/evidence excluded; no tests skipped/deleted.
+- Local schema v6 adds only encrypted-local, never-replicated `sync_error_events(seq,occurred_at)` and an index. Outbox failure state and each timestamped event commit atomically; the trailing-24-hour query counts old-row and retryable occurrences, not `created_at` proxies. Events are append-only under the SYN-05 static guard. No `/sql/01..04` or central/salon server migration changed.
+- NOT VERIFIED remains WPF/ViewModel presentation and hosted Edge/GoTrue/proxy interop. Announcements/update data remains 5.2c; release signature verification slice 11.
+```
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
+> Rebuilt: 2764 nodes, 7123 edges, 145 communities
+> One pre-existing mobile/linux runner header syntax warning; no LLM used.
+```
+
 ## Slice 5, Iteration 5.2b (2026-11-30) — STEP 0 blocking gate
 ```
 git status --short

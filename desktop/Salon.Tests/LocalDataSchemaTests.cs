@@ -21,7 +21,7 @@ public sealed class LocalDataSchemaTests : IDisposable
         context.Database.EnsureCreated();
 
         // The local-only set is exact; migration-managed tables are excluded too.
-        Assert.Equal(new[] { "bill_counter", "dead_letter_resolutions", "local_cash_payments", "local_device", "outbox", "pull_cursors", "schema_version" },
+        Assert.Equal(new[] { "bill_counter", "dead_letter_resolutions", "local_cash_payments", "local_device", "outbox", "pull_cursors", "schema_version", "sync_error_events" },
             OutboxTables.LocalOnly.OrderBy(name => name, StringComparer.Ordinal));
 
         foreach (var name in OutboxTables.LocalOnly)
@@ -31,12 +31,12 @@ public sealed class LocalDataSchemaTests : IDisposable
         var createSql = new Dictionary<string, string>(StringComparer.Ordinal);
         using (var cmd = db.Connection.CreateCommand())
         {
-            cmd.CommandText = "select name, sql from sqlite_master where type = 'table' and name in ('local_device', 'bill_counter', 'outbox', 'local_cash_payments', 'schema_version', 'dead_letter_resolutions', 'pull_cursors');";
+            cmd.CommandText = "select name, sql from sqlite_master where type = 'table' and name in ('local_device', 'bill_counter', 'outbox', 'local_cash_payments', 'schema_version', 'dead_letter_resolutions', 'pull_cursors', 'sync_error_events');";
             using var reader = cmd.ExecuteReader();
             while (reader.Read()) createSql[reader.GetString(0)] = reader.GetString(1);
         }
-        Assert.Equal(7, createSql.Count);
-        Assert.Equal(5L, Scalar(db, "select version from schema_version where id = 1;"));
+        Assert.Equal(8, createSql.Count);
+        Assert.Equal(6L, Scalar(db, "select version from schema_version where id = 1;"));
         Assert.Contains("id = 1", createSql["local_device"], StringComparison.Ordinal);
         Assert.Contains("*[^A-Z0-9]*", createSql["local_device"], StringComparison.Ordinal);
         Assert.Contains("last_number >= 1", createSql["bill_counter"], StringComparison.Ordinal);
@@ -44,6 +44,7 @@ public sealed class LocalDataSchemaTests : IDisposable
         Assert.Contains("status in ('pending', 'inflight', 'done', 'dead')", createSql["outbox"], StringComparison.Ordinal);
         Assert.Contains("length(trim(note)) > 0", createSql["dead_letter_resolutions"], StringComparison.Ordinal);
         Assert.Contains("primary key (table_name, cursor_column)", createSql["pull_cursors"], StringComparison.Ordinal);
+        Assert.Contains("occurred_at text not null", createSql["sync_error_events"], StringComparison.Ordinal);
 
         // F37 marker intentionally has no pay kind, payee, note or other salary_payments detail.
         using (var columns = db.Connection.CreateCommand())
@@ -71,7 +72,7 @@ public sealed class LocalDataSchemaTests : IDisposable
         Assert.Contains("FOREIGN KEY", fk.Message, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact(DisplayName = "SYN-06/F41/F42: legacy no-FK database upgrades to v5 without data loss and idempotently")]
+    [Fact(DisplayName = "SYN-06/F41/F42: legacy no-FK database upgrades to v6 without data loss and idempotently")]
     public void SYN06_OldSchema_Upgrade_PreservesData_AndIsIdempotent()
     {
         var dbPath = Path.Combine(_directory, "upgrade.db");
@@ -97,10 +98,11 @@ public sealed class LocalDataSchemaTests : IDisposable
         for (var reopen = 0; reopen < 2; reopen++)
         {
             using var db = LocalDatabase.Open(dbPath, keyPath, new FakeKeyProtector());
-            Assert.Equal(5L, Scalar(db, "select version from schema_version where id = 1;"));
+            Assert.Equal(6L, Scalar(db, "select version from schema_version where id = 1;"));
             Assert.Equal(1L, Scalar(db, "select count(*) from sqlite_schema where type = 'table' and name = 'local_cash_payments';"));
             Assert.Equal(1L, Scalar(db, "select count(*) from sqlite_schema where type = 'table' and name = 'dead_letter_resolutions';"));
             Assert.Equal(1L, Scalar(db, "select count(*) from sqlite_schema where type = 'table' and name = 'pull_cursors';"));
+            Assert.Equal(1L, Scalar(db, "select count(*) from sqlite_schema where type = 'table' and name = 'sync_error_events';"));
             // The rebuilt tables really carry the /sql/02 foreign keys now.
             Assert.True(Scalar(db, "select count(*) from pragma_foreign_key_list('bill_payments');") > 0);
             Assert.Equal(0L, Scalar(db, "select count(*) from sqlite_schema where name like 'legacy_v3_%';"));
