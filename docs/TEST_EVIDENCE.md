@@ -1,6 +1,63 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
+## Slice 5, Iteration 5.2c — STEP 3 VERIFY (2026-11-30)
+```
+STEP 0 baseline:
+& .\tools\harness\setup_harness.ps1
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete.
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed! - Failed: 0, Passed: 345, Skipped: 0, Total: 345, Duration: 1 m 5 s - Salon.Tests.dll (net10.0)
+
+Focused new/affected suites (tests written first; three fixture corrections during RED/GREEN:
+expected "\n"→stripped not spaced, escaped-output expectations, 52x5000-char body exceeded the
+real 256 KB heartbeat transport bound — lowered to 4400 chars, no assertion weakened):
+dotnet test --filter HeartbeatNoticesTests|HeartbeatSchedulerTests|HeartbeatClientTests
+> Passed! - Failed: 0, Passed: 49, Skipped: 0, Total: 49, Duration: 2 s
+
+Mutation check (show another salon's announcement): AllowedSalon forced to return true ->
+dotnet test --filter HeartbeatNoticesTests
+> Failed LIC-09 UXX-04: this salon's announcement parses sanitized; ...
+> Assert.Single() Failure: The collection contained 2 items
+> Failed! - Failed: 1, Passed: 5, Skipped: 0, Total: 6
+Exact restoration of AllowedSalon returned the focused suite to green (49/49 above includes it).
+
+Full suite after restoration:
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed! - Failed: 0, Passed: 351, Skipped: 0, Total: 351, Duration: 1 m 7 s - Salon.Tests.dll (net10.0)
+
+Deno gate (real heartbeat on the central harness; other-salon announcement needs a real salons
+row because announcements.target_salon_id has an FK — first run failed on that insert, fixed in
+the fixture only):
+& .\tools\test_functions.ps1
+> Salon SQL build twice unchanged
+> ok | 43 passed | 0 failed (18s)
+> Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+> exit=0 (verified explicitly; an earlier "Exit code 1" was a PowerShell pipeline artifact)
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> 0 Warning(s) 0 Error(s)
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (493 files scanned, 15 rules)  [exit 0]
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01..04 + docs/MASTER_PROMPT.md — All SQL file hashes verified.  [exit 0]
+python .\tools\trace.py
+> Found 131 requirement IDs
+> LIC-09: AUTO test in desktop\Salon.Tests\HeartbeatNoticesTests.cs
+> UXX-04: AUTO test in desktop\Salon.Tests\HeartbeatNoticesTests.cs
+> AUTO=52 UNCOVERED=79, exit 1 — EXPECTED before the final project gate (later slices).
+> (LIC-09/UXX-04 were already AUTO server-side; 5.2c adds the desktop-side coverage.)
+
+Code+test line count (git diff --numstat, docs excluded):
+> HeartbeatClient.cs 4+/2-, HeartbeatNotices.cs 113+, HeartbeatRuntime.cs 4+/2-,
+> HeartbeatNoticesTests.cs 106+, HeartbeatSchedulerTests.cs 15+/4-, heartbeat/mod_test.ts 4+/3-
+> Total: 246 additions + 11 deletions — OVER the ~150 guide; see CRITIC_LOG for the honest
+> breakdown (no test was deleted or weakened to reduce the count).
+```
+
 ## Slice 5, Iteration 5.2b — STEP 5 REFINE / final VERIFY (2026-11-30)
 ```
 Independent critique B52-1 HIGH + B52-2..6 MEDIUM, regression run before product fixes:

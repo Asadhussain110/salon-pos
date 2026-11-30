@@ -54,7 +54,7 @@ public sealed class HeartbeatSchedulerTests : IDisposable
         var idle = await provider.BillFinishedAndQueuedAsync(CancellationToken.None);
         Assert.Equal(LicenseState.Locked, idle.EffectiveState); Assert.False(idle.IsCheckoutAllowed);
     }
-    [Fact(DisplayName = "SYN-07 UXX-04: heartbeat drift and real counts feed banners and device_sync_status")]
+    [Fact(DisplayName = "SYN-07 LIC-09 UXX-04: heartbeat drift, real counts and notices feed banners and device_sync_status")]
     public async Task SYN07_HeartbeatCycle_ReportsRealCountsAndDailyAcknowledgement()
     {
         using var db = _host.OpenInitialized(); var actor = Guid.NewGuid();
@@ -66,12 +66,18 @@ public sealed class HeartbeatSchedulerTests : IDisposable
         SyncErrorEvents.Record(db, Now); // a real failure occurrence, independent of outbox creation time
         var clock = new FixedTimeProvider(Now); var activity = new SyncActivity();
         activity.NotePush(Now.AddHours(-2)); activity.NotePull(Now.AddHours(-1));
-        var heartbeat = new FakeHeartbeat(Now, TimeSpan.FromMinutes(40));
+        var heartbeat = new FakeHeartbeat(Now, TimeSpan.FromMinutes(40))
+        {
+            Notices = new HeartbeatNotices([new SalonAnnouncement(Guid.NewGuid(), "Mandatory update", "Restart to install.", Now, null)],
+                new UpdateNotice("2.0.0", "stable", true, "unverified-sha", "unverified-sig"))
+        };
         var reporter = new FakeReporter(); var path = Path.Combine(Path.GetTempPath(), "SalonPosTests", Guid.NewGuid().ToString("N"), "drift-day.txt");
-        var cycle = new HeartbeatCycle(heartbeat, new FakeIdle(), db, activity, reporter,
+        var idle = new FakeIdle();
+        var cycle = new HeartbeatCycle(heartbeat, idle, db, activity, reporter,
             new FakeActorSessions().Add(actor).UseSyncDown(actor), new FileDriftAcknowledgementStore(path), clock, "1.2.3",
             (pending, errors) => new HeartbeatHealth(pending, errors, 2.5, null, null));
         await cycle.RunAsync(CancellationToken.None);
+        Assert.Equal(1, idle.Refreshes); // the first beat publishes notices in the same idle-aware provider refresh
         Assert.Equal((4, 1), heartbeat.Health); Assert.Equal((2, 2), (cycle.Current!.PendingCount, cycle.Current.DeadCount));
         Assert.True(cycle.Current.Drift.ClockDriftBanner); Assert.True(cycle.Current.Drift.ManagerDriftAcknowledgementRequired);
         var status = reporter.Statuses.Single(); Assert.Equal(4, status.PendingSyncCount); Assert.Equal(Now.AddHours(-1), status.LastSyncAt);
@@ -80,6 +86,10 @@ public sealed class HeartbeatSchedulerTests : IDisposable
         await cycle.RunAsync(CancellationToken.None); Assert.False(cycle.Current.Drift.ManagerDriftAcknowledgementRequired);
         clock.Now = Now.AddHours(7); await cycle.RunAsync(CancellationToken.None); Assert.True(cycle.Current.Drift.ManagerDriftAcknowledgementRequired);
         Assert.Equal("2026-11-30", File.ReadAllText(path)); Assert.DoesNotContain(heartbeat.Token, cycle.ToString());
+        Assert.True(cycle.MustUpdateAtNextIdle); // LIC-09: min_required reaches the 5.5 banner data ("update at the next idle moment")
+        Assert.Equal("2.0.0", cycle.Current!.Notices.Release!.Version);
+        Assert.Equal("Mandatory update", cycle.Current.Notices.Announcements.Single().TitleHtml);
+        Assert.Equal(3, idle.Refreshes); // every beat refreshes the idle-aware provider that applies it at idle
     }
     [Fact(DisplayName = "SYN-07 B52-1: error_count_24h records old-row and retryable failure occurrences")]
     public async Task SYN07_ErrorCount_OldRowRetryableFailuresAreRealEvents()
@@ -196,11 +206,12 @@ public sealed class HeartbeatSchedulerTests : IDisposable
     private sealed class FakeHeartbeat(DateTimeOffset server, TimeSpan drift) : IHeartbeatClient
     {
         public string Token { get; } = "secret-token"; public Guid DeviceId { get; } = Guid.NewGuid(); public (int Pending, int Errors) Health { get; private set; }
+        public HeartbeatNotices Notices { get; init; } = HeartbeatNotices.Empty;
         public Task<HeartbeatResult> SendAsync(HeartbeatHealth health, CancellationToken ct)
         {
             Health = (health.PendingSyncCount, health.ErrorCount24h);
             var state = new ActivationState("http://localhost", "public-anon", "Salon", null, [], Token, DeviceId.ToString());
-            return Task.FromResult(new HeartbeatResult(state, server, drift));
+            return Task.FromResult(new HeartbeatResult(state, server, drift, Notices));
         }
     }
     private sealed class FakeReporter : IDeviceSyncStatusReporter

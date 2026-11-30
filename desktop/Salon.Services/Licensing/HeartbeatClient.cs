@@ -11,7 +11,8 @@ namespace Salon.Services.Licensing;
 public sealed class HeartbeatException() : InvalidOperationException("Heartbeat failed. Try again later.");
 public sealed record HeartbeatHealth(int PendingSyncCount, int ErrorCount24h, double LocalDbSizeMb,
     DateTimeOffset? LastBackupAt, string? LastBackupStatus);
-public sealed record HeartbeatResult(ActivationState Activation, DateTimeOffset ServerTimeUtc, TimeSpan ServerMinusLocal);
+public sealed record HeartbeatResult(ActivationState Activation, DateTimeOffset ServerTimeUtc, TimeSpan ServerMinusLocal,
+    HeartbeatNotices Notices);
 
 public interface IHeartbeatClient { Task<HeartbeatResult> SendAsync(HeartbeatHealth health, CancellationToken cancellationToken); }
 
@@ -72,7 +73,8 @@ public sealed class HeartbeatClient(HttpClient http, IActivationStore store,
             payload.ValidUntil <= serverTime || Text(root, "state") != expectedState) throw new HeartbeatException();
         var updated = current with { Token = token, DisplayName = displayName, LogoUrl = logo.GetString(), Features = features };
         await store.SaveAsync(updated, cancellationToken);
-        return new HeartbeatResult(updated, serverTime, ClockDrift.FromServerTime(serverTime, sentAt, receivedAt) ?? throw new HeartbeatException());
+        var notices = HeartbeatNotices.Parse(root, currentPayload.Salon, clock);
+        return new HeartbeatResult(updated, serverTime, ClockDrift.FromServerTime(serverTime, sentAt, receivedAt) ?? throw new HeartbeatException(), notices);
     }
 
     private static void Validate(HeartbeatHealth health, string version, DateTimeOffset now)

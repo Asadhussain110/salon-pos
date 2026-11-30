@@ -120,7 +120,7 @@ public sealed class FileDriftAcknowledgementStore(string path) : IDriftAcknowled
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
 }
-public sealed record HeartbeatPresentation(ClockDriftResult Drift, int PendingCount, int DeadCount);
+public sealed record HeartbeatPresentation(ClockDriftResult Drift, int PendingCount, int DeadCount, HeartbeatNotices Notices);
 /// <summary>Production D14/SYN-07 composition called by HeartbeatScheduler.</summary>
 public sealed class HeartbeatCycle(IHeartbeatClient heartbeat, IIdleLicenseStateProvider licenses,
     LocalDatabase database, SyncActivity activity, IDeviceSyncStatusReporter reporter,
@@ -131,12 +131,14 @@ public sealed class HeartbeatCycle(IHeartbeatClient heartbeat, IIdleLicenseState
     private HeartbeatPresentation? _current;
     private string KarachiDay => clock.GetUtcNow().AddHours(5).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     public HeartbeatPresentation? Current { get { lock (_sync) return _current; } }
+    /// <summary>LIC-09/UXX-04: banner data says "update at the next idle moment" (LIC-05 pattern) — applied by 5.5/11.</summary>
+    public bool MustUpdateAtNextIdle { get { lock (_sync) return _current?.Notices.MustUpdateAtNextIdle == true; } }
     public async Task RunAsync(CancellationToken cancellationToken)
     {
         var counts = DeviceSyncStatus.ReadCounts(database, clock.GetUtcNow());
         var result = await heartbeat.SendAsync(health(counts.UnsentCount, counts.ErrorCount24h), cancellationToken);
         var drift = LicenseStateMachine.EvaluateClockDrift(result.ServerMinusLocal, KarachiDay, acknowledgements.Read());
-        lock (_sync) _current = new HeartbeatPresentation(drift, counts.PendingCount, counts.DeadCount);
+        lock (_sync) _current = new HeartbeatPresentation(drift, counts.PendingCount, counts.DeadCount, result.Notices);
         await licenses.RefreshAsync(cancellationToken);
         var session = await sessions.GetSyncDownSessionAsync(cancellationToken) ?? throw new HeartbeatException();
         var activitySnapshot = activity.Snapshot();

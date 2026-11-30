@@ -2626,3 +2626,38 @@ The same fresh-context reviewer inspected `db46eae` without editing or independe
 ## STEP 6 RECORD (final)
 
 Items **1, 2 and 3** are complete and independently approved; X3-7 is closed at the production Services composition level. Item **4** alone moves to **5.2c**: heartbeat announcement/update notice data for the 5.5 banner ViewModels. Slice 5 remains `in_progress`; 5.3 per-actor sessions follows 5.2c. Pre-review commit `ef947d6`; remediation commit `db46eae`; final record commit follows. No tag, no push, no SQL/master/framework/dependency change, and `opencode.json` remains uncommitted.
+
+# Slice 5, Iteration 5.2c — heartbeat announcement and update-notice data (LIC-09, UXX-04)
+
+## STEP 0 blocking gate
+
+Harness setup passed (PostgREST 3000/3001 HTTP 200). Full .NET baseline **345/345 passed, 0 skipped** (1 m 5 s). Raw output recorded in TEST_EVIDENCE.md.
+
+## STEP 1 PLAN (owner cap about 150 code+test lines; docs/evidence excluded)
+
+1. Tests first in `Salon.Tests/HeartbeatNoticesTests.cs` (LIC-09/UXX-04 in names): parse the real Deno heartbeat response shape through `HeartbeatClient` — this salon's announcement appears, another salon's is dropped, expired/future hidden by the injected clock, malformed entries dropped not fatal, control characters stripped, HTML-escaped display output, count/length bounded, no token in any rendering.
+2. Same file: a `min_required` release sets `MustUpdateAtNextIdle` through `HeartbeatCycle` presentation; `sha256`/`signature` pass through unverified (slice 11 verifies); a null or malformed release yields no flag and no exception.
+3. New `Salon.Services/Licensing/HeartbeatNotices.cs`: immutable sealed records `SalonAnnouncement` (escaped `TitleHtml`/`BodyHtml` output only), `UpdateNotice` (version, channel, min_required, unverified sha256/signature) and `HeartbeatNotices` (bounded list + `MustUpdateAtNextIdle`); a static `Parse(JsonElement, salonId, TimeProvider)` that is pure data, never executable.
+4. `HeartbeatClient.Validated` parses `announcements`/`release` (containers stay hard-validated as today) with the injected clock and the verified token's salon; `HeartbeatResult` gains `Notices`.
+5. `HeartbeatRuntime`: `HeartbeatPresentation` gains `Notices` published atomically with drift under the existing lock; `HeartbeatCycle` exposes `MustUpdateAtNextIdle` for the 5.5 banner ViewModels to apply at the next idle moment (same LIC-05 pattern; the cycle already refreshes through `IIdleLicenseStateProvider`).
+6. Deno `supabase/functions/heartbeat/mod_test.ts` real-PostgREST test extended: an announcement targeted at another salon is absent, and the stored release sets `min_required=true` (server-side truth; .NET tests must not spawn Deno — toolchain rule).
+7. Contract rows: `announcements` and `app_releases` via the existing heartbeat response only; D14 unchanged; no SQL action, no SQL 01..04/master/framework/dependency edit, no new UI feature.
+8. Interpretation recorded (1.11): "must update at next idle moment" is exposed as data on the notices presentation; enforcing the idle moment (never interrupting an open checkout) follows the LIC-05 pattern and is consumed by 5.5/11. Client window filtering uses the injected local clock (defense in depth on top of server_time filtering).
+9. VERIFY: focused new tests RED?GREEN, full .NET 345+new, `tools/test_functions.ps1` once, build 0/0, secret scan, SQL hashes, trace; mutation: remove the salon filter so another salon's announcement appears, confirm a test fails, restore.
+10. RECORD: honest line count against the ~150 cap, PROGRESS/REQUIREMENTS updates, graphify rebuild, commit `slice-5 iter-5.2c`, NEXT ACTION 5.3 per-actor sessions. No tag, no push.
+
+## STEP 2 GENERATE + STEP 3 VERIFY (pre-review)
+
+- Tests first in `HeartbeatNoticesTests.cs` (LIC-09/UXX-04 in every display name): this salon's announcement parses sanitized; another salon's, expired, future and malformed entries are dropped; count (50) and length (200/4000) bounded; control characters stripped; display output HTML-escaped only; a `min_required` release sets `MustUpdateAtNextIdle` through both `HeartbeatClient` and the `HeartbeatCycle` composition; sha256/signature pass through unverified; a malformed release is dropped, not fatal.
+- New `Salon.Services/Licensing/HeartbeatNotices.cs`: immutable `SalonAnnouncement` (escaped `TitleHtml`/`BodyHtml` only), `UpdateNotice`, `HeartbeatNotices` with a pure `Parse(JsonElement, salonId, TimeProvider)`; `HeartbeatClient` parses notices with the injected clock and the verified token's salon; `HeartbeatPresentation` publishes `Notices` atomically with drift and `HeartbeatCycle.MustUpdateAtNextIdle` exposes the flag refreshed in the same idle-aware provider refresh.
+- Deno real-PostgREST heartbeat test extended: an announcement targeted at another salon (real second `salons` row for the FK) is absent, the expired one is hidden, and the stored release returns `min_required=true`.
+- Three RED/GREEN fixture corrections only (stripped-newline expectation, escaped-output expectations, 52x4400-char body to stay under the real 256 KB heartbeat bound); no assertion weakened. Focused suites **49/49**; full .NET **351/351**, zero skips; Deno **43/43** plus central baseline **18/18** (exit 0 verified explicitly); build **0 warnings / 0 errors**; secret scan clean **493 files/15 rules**; SQL/master hashes OK; trace **52 AUTO / 79 expected UNCOVERED** (LIC-09/UXX-04 now AUTO desktop-side too).
+- Mutation: forcing `AllowedSalon` to true (another salon's announcement shown) failed exactly one test (collection contained 2 items) **1 failed / 5 passed**; exact restoration returned everything to green.
+- Honest line count vs the ~150 guide: **246 additions + 11 deletions** code+test (113 parser, 106 new tests, 15 scheduler-test composition, 8 client/runtime wiring, 4 Deno). The overage is test scaffolding that cannot reuse `HeartbeatClientTests`' private HTTP/store helpers plus one named test per scope-mandated behavior; no test was deleted, skipped or weakened to reduce the count, and no additional scope was taken.
+
+### Section 3.2 checklist (5.2c scope)
+
+- **Spec fidelity YES:** LIC-09/UXX-04 have named AUTO tests on both sides of the wire; only the existing heartbeat response (`announcements`, `app_releases` rows via D14) is consumed — no new SQL identifier, action, 1.9 feature, dependency, framework or tag change. Interpretations recorded per 1.11 (plan line 8).
+- **Money N/A. Sync/offline N/A:** no outbox/protocol change; notices are read-only parsed data published under the existing presentation lock.
+- **Security/licensing YES:** title/body are control-stripped and length-bounded at parse and HTML-escaped only through dedicated display properties (never executable); no token, key, fingerprint or credential enters notices, logs or renderings (asserted). `min_required` is a data flag applied at the next idle moment (LIC-05 pattern) — never a mid-checkout interruption; release sha256/signature remain unverified passthrough for slice 11.
+- **Quality YES:** all gates green with pasted evidence; mutation RED/restore proven; no duplicated rules (server stays the filter authority, the client mirrors bounds as defense in depth); no performance-sensitive path touched. Hosted Edge/GoTrue remains ADR-001-not-verified; actual WPF/ViewModel banners remain 5.5.
