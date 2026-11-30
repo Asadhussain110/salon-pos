@@ -37,15 +37,17 @@ public sealed record HeartbeatNotices(IReadOnlyList<SalonAnnouncement> Announcem
     public bool MustUpdateAtNextIdle => Release is { MinRequired: true };
 
     /// <summary>
-    /// Pure parse from the heartbeat response (containers already shape-validated by HeartbeatClient).
-    /// Expired/future announcements are filtered by the injected clock; malformed entries and a
-    /// malformed release are dropped, never fatal; every text is control-stripped and length-bounded.
+    /// Pure parse from the heartbeat response. Malformed containers, entries and release are
+    /// dropped, never fatal. Expired/future announcements are filtered by the injected clock;
+    /// every text is stripped of control/format characters and length-bounded.
     /// </summary>
     public static HeartbeatNotices Parse(JsonElement root, string salonId, TimeProvider clock)
     {
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("announcements", out var announcementsElement) ||
+            announcementsElement.ValueKind != JsonValueKind.Array || !root.TryGetProperty("release", out var releaseElement)) return Empty;
         var now = clock.GetUtcNow();
         var announcements = new List<SalonAnnouncement>();
-        foreach (var entry in root.GetProperty("announcements").EnumerateArray())
+        foreach (var entry in announcementsElement.EnumerateArray())
         {
             if (announcements.Count == MaxAnnouncements || entry.ValueKind != JsonValueKind.Object) continue;
             if (!Guid.TryParse(Text(entry, "id"), out var id) ||
@@ -57,19 +59,21 @@ public sealed record HeartbeatNotices(IReadOnlyList<SalonAnnouncement> Announcem
             if (startsAt!.Value > now || endsAt <= now) continue; // future or expired (injected clock)
             announcements.Add(new SalonAnnouncement(id, title, body, startsAt!.Value, endsAt));
         }
-        return new HeartbeatNotices(announcements, ParseRelease(root.GetProperty("release")));
+        return new HeartbeatNotices(announcements, ParseRelease(releaseElement));
     }
 
     private static UpdateNotice? ParseRelease(JsonElement release)
     {
         if (release.ValueKind != JsonValueKind.Object) return null;
         var channel = Text(release, "channel");
-        if (!TryText(release, "version", MaxVersionLength, out var version) || channel is not ("stable" or "beta") ||
+        var version = Strip(Text(release, "version"));
+        // An over-length version/sha256/signature is dropped, never truncated into a different value.
+        if (version is null || version.Length > MaxVersionLength || channel is not ("stable" or "beta") ||
             !release.TryGetProperty("min_required", out var required) ||
             required.ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||
             !char.IsAsciiLetterOrDigit(version[0]) || version.Skip(1).Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-'))) return null;
         return new UpdateNotice(version, channel, required.GetBoolean(),
-            Clean(release, "sha256", MaxSha256Length), Clean(release, "signature", MaxSignatureLength));
+            Bounded(release, "sha256", MaxSha256Length), Bounded(release, "signature", MaxSignatureLength));
     }
 
     private static bool AllowedSalon(JsonElement entry, string salonId)
@@ -85,11 +89,11 @@ public sealed record HeartbeatNotices(IReadOnlyList<SalonAnnouncement> Announcem
     private static bool TryText(JsonElement entry, string name, int limit, [NotNullWhen(true)] out string? value)
     {
         value = null;
-        var text = Text(entry, name);
-        if (text is null) return false;
-        text = new string(text.Where(c => !char.IsControl(c)).ToArray()); // strip control characters
-        if (text.Length == 0) return false;
-        value = text.Length <= limit ? text : text[..limit];
+        var text = Strip(Text(entry, name));
+        if (text is null || text.Length == 0) return false;
+        if (text.Length <= limit) { value = text; return true; }
+        // Truncate without splitting a UTF-16 surrogate pair.
+        value = text[..(char.IsHighSurrogate(text[limit - 1]) ? limit - 1 : limit)];
         return true;
     }
 
@@ -103,11 +107,13 @@ public sealed record HeartbeatNotices(IReadOnlyList<SalonAnnouncement> Announcem
             (value = parsed.ToUniversalTime()) is not null;
     }
 
-    private static string? Clean(JsonElement entry, string name, int limit)
+    private static string? Bounded(JsonElement entry, string name, int limit)
     {
-        var text = Text(entry, name);
-        if (text is null) return null;
-        text = new string(text.Where(c => !char.IsControl(c)).ToArray());
-        return text.Length <= limit ? text : text[..limit];
+        var text = Strip(Text(entry, name));
+        return text is not null && text.Length <= limit ? text : null; // over-length passthrough data is dropped, never corrupted
     }
+
+    /// <summary>Strips control (Cc) and format (Cf) characters — bidi overrides and zero-width spoofs cannot survive.</summary>
+    private static string? Strip(string? text) =>
+        text is null ? null : new string(text.Where(c => char.GetUnicodeCategory(c) is not (UnicodeCategory.Control or UnicodeCategory.Format)).ToArray());
 }

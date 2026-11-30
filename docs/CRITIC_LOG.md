@@ -2661,3 +2661,22 @@ Harness setup passed (PostgREST 3000/3001 HTTP 200). Full .NET baseline **345/34
 - **Money N/A. Sync/offline N/A:** no outbox/protocol change; notices are read-only parsed data published under the existing presentation lock.
 - **Security/licensing YES:** title/body are control-stripped and length-bounded at parse and HTML-escaped only through dedicated display properties (never executable); no token, key, fingerprint or credential enters notices, logs or renderings (asserted). `min_required` is a data flag applied at the next idle moment (LIC-05 pattern) — never a mid-checkout interruption; release sha256/signature remain unverified passthrough for slice 11.
 - **Quality YES:** all gates green with pasted evidence; mutation RED/restore proven; no duplicated rules (server stays the filter authority, the client mirrors bounds as defense in depth); no performance-sensitive path touched. Hosted Edge/GoTrue remains ADR-001-not-verified; actual WPF/ViewModel banners remain 5.5.
+
+## STEP 4 independent critique (`503d257`) + STEP 5 REFINE
+
+Fresh-context reviewer (inspection only, no tests run, no edits) returned **0 CRITICAL / 0 HIGH / 1 MEDIUM / 4 LOW** and confirmed ten dismissed candidates (container pre-validation, negative salon filter, injected-clock window semantics, additive-only scheduler-test diff, genuine other-salon Deno fixture with FK/baseline coverage, test-vector publicity, JsonElement lifetime, record equality, stale-flag fail-safe direction, honest idle-provider wiring).
+
+| ID | Severity | Finding | Closing product change + passing evidence |
+|----|----------|---------|-------------------------------------------|
+| N1 | MEDIUM | The positive salon-filter branch (`target_salon_id` equal to this salon) was never exercised: the "kept" fixture was global (null) and the only targeted fixture was the other salon, so an inverted/always-false match passed the entire suite. | Fixture now contains BOTH a targeted-at-this-salon announcement and a global one; the test asserts 2 kept entries and deep-assertes the targeted one. Reverse mutation (reject targeted) is RED **1 failed / 6 passed** (`LIC09_UXX04_Announcements_FilteredSanitizedEscaped`), restored green. |
+| N2 | LOW | Over-length `version`/`sha256`/`signature` were silently truncated into different valid-looking values feeding the slice-11 update decision (client rejects >32 for its own app_version); surrogate pairs could split at the cut. | Over-length version now DROPS the release; over-length sha256/signature are absent, never corrupted (`Bounded`); title/body truncation backs off a high surrogate. `LIC09_UXX04_MalformedRelease_DroppedNotFatal` extended with 40-char version and 129-char sha256 cases. |
+| N3 | LOW | Cc-only stripping let Unicode format characters (Cf: U+202E RTL override, bidi isolates, zero-width) through into raw and escaped output — banner spoofing vector. | `Strip` now removes Control AND Format categories; fixture title carries `\u202E` and asserts it stripped. |
+| N4 | LOW | Public `Parse` relied on HeartbeatClient's container pre-validation; called directly it threw raw `KeyNotFoundException`, contradicting "malformed dropped, not fatal". | `Parse` checks its own containers and returns `Empty`; new `LIC09_UXX04_MalformedContainers_DroppedNotFatal` direct test. |
+
+Focused suites post-REFINE **50/50**; full .NET **352/352**, zero skips; build **0/0**; secret scan clean **493/15**; SQL/master hashes OK; trace **52 AUTO / 79 expected UNCOVERED**; Deno gate unchanged (no Deno file touched after the recorded 43/43 + 18/18). Reverse mutation for N1 RED/restore proven. Raw output in TEST_EVIDENCE.md.
+
+Final code+test: **266 additions + 11 deletions** (246 pre-review + 20 closing N1-N4), 77% over the owner's ~150 guide. The overage is honestly disclosed: HTTP-level test scaffolding that cannot reuse HeartbeatClientTests' private helpers, one named test per scope-mandated behavior, and four review closures. No test was deleted, skipped or weakened to reduce the count; no additional scope was taken. Line-count process deviation N5 (LOW) remains recorded here rather than hidden.
+
+## STEP 6 RECORD
+
+All five 5.2c scope items are complete and independently reviewed with every finding closed. Actual banner ViewModels/WPF presentation remain 5.5; release sha256/signature verification and the update application remain slice 11. Slice 5 remains `in_progress`; NEXT ACTION is 5.3 per-actor sessions. No tag, no push, no SQL/master/framework/dependency change; `opencode.json` remains uncommitted.

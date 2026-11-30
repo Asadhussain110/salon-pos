@@ -56,6 +56,44 @@ Code+test line count (git diff --numstat, docs excluded):
 > HeartbeatNoticesTests.cs 106+, HeartbeatSchedulerTests.cs 15+/4-, heartbeat/mod_test.ts 4+/3-
 > Total: 246 additions + 11 deletions — OVER the ~150 guide; see CRITIC_LOG for the honest
 > breakdown (no test was deleted or weakened to reduce the count).
+
+STEP 4 independent critique (fresh-context reviewer, inspection only) + STEP 5 REFINE:
+> 0 CRITICAL / 0 HIGH / 1 MEDIUM / 4 LOW. N1 MEDIUM: the positive salon-filter branch
+> (target_salon_id == this salon) was never exercised — only null (global) and other-salon
+> targets were fixtures. N2 LOW: over-length version/sha256/signature were truncated into
+> different values instead of dropped; surrogate pairs could split. N3 LOW: Unicode format
+> characters (Cf, e.g. U+202E RTL override) survived the Cc-only strip. N4 LOW: Parse threw
+> raw KeyNotFoundException on malformed containers when called without HeartbeatClient's
+> pre-validation. All four fixed: targeted-this-salon + global fixtures asserted, Cf+Cc
+> stripping, over-length passthrough fields dropped (never truncated), container-hardened
+> Parse returning Empty, surrogate-safe title/body truncation.
+Reverse mutation for N1 (AllowedSalon rejects this salon's targeted announcement):
+dotnet test --filter HeartbeatNoticesTests
+> Failed LIC-09 UXX-04: this salon's and global announcements parse sanitized; ...
+> Assert.Equal() Failure: Values differ
+> Failed! - Failed: 1, Passed: 6, Skipped: 0, Total: 7
+Exact restoration returned the focused suites to green (50/50).
+
+Post-REFINE gates:
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed! - Failed: 0, Passed: 352, Skipped: 0, Total: 352, Duration: 1 m 6 s - Salon.Tests.dll (net10.0)
+dotnet build .\desktop\Salon.slnx --no-restore
+> 0 Warning(s) 0 Error(s)
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (493 files scanned, 15 rules)  [exit 0]
+& .\tools\check_sql_hashes.ps1
+> All SQL file hashes verified.  [exit 0]
+python .\tools\trace.py
+> LIC-09: AUTO test in desktop\Salon.Tests\HeartbeatNoticesTests.cs
+> UXX-04: AUTO test in desktop\Salon.Tests\HeartbeatNoticesTests.cs
+> AUTO=52 UNCOVERED=79, exit 1 — EXPECTED before the final project gate.
+Deno gate unchanged by REFINE (no Deno file touched after the recorded 43/43 + 18/18 run).
+
+Final code+test line count (docs excluded):
+> HeartbeatClient.cs 4+/2-, HeartbeatNotices.cs 119+, HeartbeatRuntime.cs 4+/2-,
+> HeartbeatNoticesTests.cs 120+, HeartbeatSchedulerTests.cs 15+/4-, heartbeat/mod_test.ts 4+/3-
+> Total: 266 additions + 11 deletions (246 pre-review + 20 closing N1-N4) — OVER the ~150
+> guide; honestly disclosed, cause recorded in CRITIC_LOG; nothing weakened to shrink it.
 ```
 
 ## Slice 5, Iteration 5.2b — STEP 5 REFINE / final VERIFY (2026-11-30)
