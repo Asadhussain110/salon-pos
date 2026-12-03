@@ -2734,3 +2734,52 @@ No CRITICAL/HIGH/MEDIUM/LOW product finding was reproduced. Five adversarial ris
 ## STEP 6 RECORD
 
 All six requested items are complete in **286 code+test lines**, so no 5.3b handoff is needed. Graphify rebuilt **2883 nodes / 7439 edges / 146 communities** with one pre-existing mobile/linux header warning and no LLM. REQUIREMENTS, OPEN_QUESTIONS, TEST_EVIDENCE and PROGRESS are updated. Slice 5 remains `in_progress`; NEXT ACTION is exactly **slice 5 iteration 5.4: offline PIN unlock and elevation**. Commit before any reviewer; no reviewer was dispatched, no tag was created and no push occurred. `opencode.json` remains uncommitted/unchanged.
+
+---
+
+# Slice 5, Iteration 5.4 - offline PIN unlock, durable lockout and elevation
+
+## STEP 0 blocking gate
+
+Harness setup passed with PostgREST 3000/3001 HTTP 200. Deno baseline **43/43** plus central fixture content baseline **18/18**; full .NET baseline **361/361**, zero skips. `/sql/02` confirms `staff_private.pin_hash`, `pin_failed_count`, `pin_locked_until`, real `set_staff_pin(p_staff uuid,p_pin text)` and separate server-side `verify_staff_pin`; `/sql/04` B4 confirms bcrypt generation. No protected SQL or framework file will change.
+
+## STEP 1 PLAN (owner firm cap about 350 code+test lines; cap-first split)
+
+1. Deliver owner items **1, 2 and 4** first. ATT-04 (3), STF-05 set/reset/outbox (5) and their remaining integration tests (6) move intact to **5.4b**: the existing outbox is table insert/PATCH only, while a safe `set_staff_pin` RPC needs raw-PIN terminal scrubbing and staff_private pull protection that cannot be added honestly inside this cap.
+2. Tests first in `Salon.Tests/OfflinePinTests.cs`: a real pgcrypto bcrypt vector opens through the SQLCipher cache; SEC-04 fourth/fifth/sixth attempts, exact five-minute expiry, success reset and close/reopen persistence; inactive staff refusal; SEC-01/SEC-06 planted PIN/hash redaction.
+3. Add `Salon.Services/Auth/OfflinePin.cs`: 4-8 digit input boundary, BCrypt.Net-Next verification only, no PIN/hash retention or rendering; return safe status/actor/lock metadata and fixed elevation errors.
+4. Store only LOCAL `pin_unlock_states(staff_id,failed_count,locked_until)` in encrypted SQLite schema v7, separate from replicated server counters; transactional read/update/upsert/reset, expired-lock reset and injectable `TimeProvider`. Server-side `verify_staff_pin` throttling remains separate and unchanged.
+5. D9 elevation accepts only an active manager/owner PIN for helper-started void/manual-drawer/opening-count actions. The callback receives the named manager plus action and executes once; no grant/token/actor is persisted, so every later action needs a fresh PIN. Wrong PINs flow through the same local lockout; helper PINs cannot elevate.
+6. ATT-06/PIN-reset password reauthentication calls the 5.3 `SalonAuthSessionProvider.SignInAsync` password grant only after re-reading active manager/owner role. PINs are never accepted by that path; no add-fingerprint UI or PIN-reset operation is claimed in 5.4.
+7. Pin `BCrypt.Net-Next` **4.2.0** in Salon.Services and DEPENDENCIES (MIT; pgcrypto bcrypt compatibility required). No home-grown bcrypt or constant-time comparison. Test rendering/errors contain neither the planted PIN nor hash.
+8. Contract/design: D3/D9, SEC-01/04/06/07 and K11; `staff`, `staff_private` are read from the encrypted mirror and only a new local-only lock table is written. No outbox, server RPC, SQL action or K-gap behavior changes in this split; server lockout remains `/sql/02 verify_staff_pin` and is not locally reimplemented as server parity.
+9. Update the existing schema guards from v6 to v7 (not weakening them), prove old-data upgrade/idempotence and local-only non-replication. WPF presentation is not added or claimed. Real GoTrue remains ADR-001-not-verified.
+10. VERIFY focused RED/GREEN, mutation allowing a sixth attempt or persisting elevation RED/restore, then one full .NET and Deno run, build/secret/hash/trace, evidence and graphify. COMMIT BEFORE ANY REVIEWER, critique/refine as required, RECORD real line count and NEXT ACTION **5.4b**; no tag or push and `opencode.json` stays uncommitted.
+
+## STEP 3 VERIFY (final tree, 2026-12-03)
+
+Harness PostgREST 3000/3001 HTTP 200. Focused offline-PIN + schema-v7 tests **12/12**; full .NET **370/370**, zero failed/skipped (361 baseline + 9); Deno **43/43** plus central baseline **18/18**; build **0 warnings / 0 errors**; secret scan clean **499 files/15 rules**; SQL/master hashes OK; trace **54 AUTO / 77 UNCOVERED**, expected exit 1. Real output is in TEST_EVIDENCE.md. Prior-session sixth-attempt mutation was RED and exactly restored; the final-tree focused re-run confirms the restored lock boundary. No test was deleted, skipped or weakened.
+
+## STEP 4 CRITIQUE (self-critique role switch; no reviewer dispatched per owner instruction)
+
+| ID | Severity | Candidate / adversarial question | Evidence and disposition |
+|----|----------|----------------------------------|--------------------------|
+| C54-1 | HIGH candidate | Could a sixth attempt verify early, or a lock fail to survive restart? | REJECTED: fifth wrong PIN sets `locked_until = now+5m`; sixth with the correct PIN returns `Locked` and count stays 5; close/reopen at +2m still locked; at exact expiry a fresh attempt succeeds and resets count. Prior sixth-attempt mutation RED, restored GREEN. |
+| C54-2 | HIGH candidate | Could a malformed cached bcrypt hash render the PIN/hash or count as a failure? | REJECTED: fixed `InvalidOperationException("The cached staff credential is unavailable.")` with null inner; test asserts neither planted PIN nor malformed hash appears; local counter remains 0. |
+| C54-3 | HIGH candidate | Could elevation persist/replay, or a helper self-elevate? | REJECTED: `RunElevatedAsync` requires an active helper session, active manager/owner PIN and a defined action; the callback receives the named actor/action once and nothing is stored. Helper-as-manager PIN refused; a later action without a fresh PIN throws and the callback count stays 1. |
+| C54-4 | MEDIUM candidate | Could pull/push replicate or clear the local lock state? | REJECTED: `pin_unlock_states` is in `OutboxTables.LocalOnly` and the exact local-only schema test; server `staff_private` counters are untouched and no outbox/RPC is written. SQLCipher-local state survives reopen. |
+| C54-5 | MEDIUM candidate | Could malformed PIN input or SQL reach bcrypt/SQLite? | REJECTED: only 4-8 ASCII digits reach `BCrypt.Verify`; all state commands are parameterized; empty staff id and inactive staff return fixed Invalid without mutating counters. |
+| C54-6 | NOTE | ATT-04 separation and STF-05 queued set/reset | SPLIT to 5.4b before implementation: a safe queued RPC needs `staff_private` pull protection and terminal raw-PIN scrubbing (OPEN_QUESTIONS `STF05-RPC-OUTBOX`). No fake table update, direct RPC or partial claim. Real GoTrue, WPF presentation and server `verify_staff_pin` parity NOT VERIFIED/NOT CLAIMED. |
+
+No CRITICAL/HIGH/MEDIUM/LOW product finding was reproduced. Six adversarial risk classes were checked against code and runtime evidence; no independent/extra review was started.
+
+### Section 3.2 checklist (5.4 scope)
+
+- **Spec fidelity YES, scoped:** SEC-04/06/07 and ATT-06 have named AUTO tests; ATT-04/STF-05 stay UNCOVERED and explicitly 5.4b-owned. D3/D9/K11 use the encrypted staff/staff_private mirror plus one local-only table; no SQL identifier/action, outbox, dependency-framework or 1.9 feature change beyond pinned BCrypt.Net-Next 4.2.0.
+- **Money N/A:** no money/bill/payment/till/ledger code changed. **Sync/offline YES for scoped PIN state:** local lock persists across reopen, is excluded from replication, and server counters remain separately owned.
+- **Security YES within ADR-001:** BCrypt.Net-Next verification only, fixed redacted malformed-credential error, no PIN/hash retention or rendering, parameterized SQL, password-only reauthentication re-reads active manager/owner role. Real GoTrue and hosted limits are not verified; no real credential was used.
+- **Quality YES:** final full build/tests and scans pass; prior mutation RED and restored; no test skipped/deleted/weakened; WPF not added or claimed. Touched code+test total **305 <= 350** (276 new + 21 additions + 8 deletions; net +289).
+
+## STEP 6 RECORD
+
+Owner items 1, 2 and 4 are complete; ATT-04 and STF-05 moved intact to **5.4b** with the pull-protection/raw-PIN-scrubbing contract recorded in OPEN_QUESTIONS. Graphify rebuilt **2939 nodes / 7586 edges / 154 communities** with only the pre-existing mobile/linux header warning and no LLM. REQUIREMENTS, OPEN_QUESTIONS, TEST_EVIDENCE and this log are updated; PROGRESS.md records the real line count and NEXT ACTION. Slice 5 remains `in_progress`; NEXT ACTION is exactly **slice 5 iteration 5.4b: ATT-04 separation gate and STF-05 PIN set/reset (queued set_staff_pin), then 5.5**. Commit before any reviewer; no reviewer was dispatched, no tag was created and no push occurred. `opencode.json` remains uncommitted/unchanged.

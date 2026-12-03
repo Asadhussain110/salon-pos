@@ -1,6 +1,66 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
+## Slice 5, Iteration 5.4 — final tree VERIFY (2026-12-03)
+```
+STEP 0 harness (one suite at a time; no other agent session running):
+& .\tools\harness\setup_harness.ps1
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+
+Focused 5.4 tests (offline PIN + local schema v7) on the exact final tree:
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-build --filter "FullyQualifiedName~OfflinePinTests|FullyQualifiedName~LocalDataSchemaTests"
+> Passed!  - Failed:     0, Passed:    12, Skipped:     0, Total:    12, Duration: 6 s - Salon.Tests.dll (net10.0)
+Prior session (handoff): focused 12/12; sixth-attempt lockout mutation RED then exact restoration;
+source guard against production SQL deletes satisfied by the UPSERT reset. This final-tree focused
+re-run confirms the restored state.
+
+Full .NET gate:
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed:     0, Passed:   370, Skipped:     0, Total:   370, Duration: 2 m 9 s - Salon.Tests.dll (net10.0)
+(baseline before 5.4 was 361; +9 = 370, zero failed, zero skipped)
+
+Full Deno gate:
+& .\tools\test_functions.ps1
+> Salon SQL build twice unchanged: B9FBB1C51A6F07552EEFA6E4148A3155BAE5E56244370F703EECF2FD6B0C140C
+> ok | 43 passed | 0 failed (28s)
+> Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded.
+>     0 Warning(s)
+>     0 Error(s)
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (499 files scanned, 15 rules)
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+python .\tools\trace.py
+> Found 131 requirement IDs
+> ATT-06: AUTO test in desktop\Salon.Tests\OfflinePinTests.cs
+> SEC-07: AUTO test in desktop\Salon.Tests\OfflinePinTests.cs
+> STF-05: UNCOVERED
+> FAIL: 77 requirement(s) not covered by any test
+> AUTO=54 UNCOVERED=77, exit 1 — EXPECTED before the final project gate.
+
+Mechanical code+test count (docs/evidence excluded, git numstat + new files):
+> desktop/Salon.Services/Auth/OfflinePin.cs: 127 lines (new)
+> desktop/Salon.Tests/OfflinePinTests.cs: 149 lines (new)
+> existing code/test files: +21 / -8 (LocalSchema.cs 10/1, OutboxTables.cs 1/1,
+>   Salon.Services.csproj 1/0, LocalDataSchemaTests.cs 9/6)
+> Total touched: 305 lines (276 new + 21 additions + 8 deletions), net +289.
+> Inside the owner's firm ~350 cap; 5.4b split recorded, no scope hidden.
+
+NOT VERIFIED: real GoTrue password verification/rate limits (ADR-001); WPF presentation;
+server verify_staff_pin parity (unchanged); ATT-04 separation and STF-05 queued set_staff_pin
+(5.4b). No /sql/01..04, master prompt, global.json or Directory.Build.props change.
+```
+
 ## Slice 5, Iteration 5.3 — STEP 0 / GENERATE / VERIFY / mutation (2026-11-30)
 ```
 STEP 0 baseline (one suite at a time):

@@ -5,6 +5,7 @@
 
 | Package | Version | License | Why | Alternative Rejected |
 |---------|---------|---------|-----|---------------------|
+| BCrypt.Net-Next | 4.2.0 | MIT | Verify cached pgcrypto/bcrypt staff PINs offline with the library's constant-time comparison (D3/SEC-04; net10.0 target restored) | Home-grown bcrypt/constant-time comparison (unsafe); server-only verification (not offline) |
 | NSec.Cryptography | 26.4.0 | MIT | Ed25519 signing for license tokens; .NET has no built-in Ed25519 (restore + runtime smoke verified, net10.0) | BouncyCastle (larger, older API) |
 | Velopack | 1.2.161 | MIT | Delta updates, free, D11 preference (restore + runtime smoke verified) | MSIX (requires Store/cert, no delta) |
 | Konscious.Security.Cryptography.Argon2 | 1.3.1 | MIT | Argon2id for backup encryption (D10) (restore + runtime smoke verified; NSec 26 also ships Argon2id - qualify usages) | PBKDF2-HMAC-SHA256 (weaker, fallback) |

@@ -6,7 +6,7 @@ namespace Salon.Data;
 /// <summary>Versioned local SQLite schema. EnsureCreated bootstraps version 1 only; every later change is an ordered step.</summary>
 public static class LocalSchema
 {
-    public const int CurrentVersion = 6;
+    public const int CurrentVersion = 7;
     private static readonly IReadOnlyList<Action<SqliteConnection, SqliteTransaction>> UpgradeSteps =
     [
         AddLocalCashPayments,
@@ -14,7 +14,16 @@ public static class LocalSchema
         AddDeadLetterResolutionsV4,
         AddPullCursorsV5,
         AddSyncErrorEventsV6,
+        AddPinUnlockStatesV7,
     ];
+
+    private static void AddPinUnlockStatesV7(SqliteConnection connection, SqliteTransaction transaction) =>
+        Execute(connection, transaction, """
+            create table if not exists pin_unlock_states (
+              staff_id text not null primary key references staff (id) on delete cascade,
+              failed_count integer not null check (failed_count between 0 and 5),
+              locked_until text);
+            """);
 
     private static void AddSyncErrorEventsV6(SqliteConnection connection, SqliteTransaction transaction) =>
         Execute(connection, transaction, """
