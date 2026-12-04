@@ -73,3 +73,5 @@ temp/
 # Dev tooling (graphify knowledge graph is generated output; opencode command/ is kept)
 graphify-out/
 
+
+.opencode/
