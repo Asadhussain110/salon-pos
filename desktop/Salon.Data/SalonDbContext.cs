@@ -76,7 +76,7 @@ public sealed class SalonDbContext : DbContext
         {
             entity.ToTable("outbox", table =>
             {
-                table.HasCheckConstraint("ck_outbox_op", "op in ('insert', 'update')");
+                table.HasCheckConstraint("ck_outbox_op", "op in ('insert', 'update', 'rpc')");
                 table.HasCheckConstraint("ck_outbox_status", "status in ('pending', 'inflight', 'done', 'dead')");
             });
             entity.HasIndex(message => new { message.Status, message.Seq });

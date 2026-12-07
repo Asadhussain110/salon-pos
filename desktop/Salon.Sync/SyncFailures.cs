@@ -34,4 +34,10 @@ internal static class SyncErrorText
         var safe = Digits.Replace(AssignedSecret.Replace(Pin.Replace(Jwt.Replace(text.Trim(), "<redacted>"), "<redacted>"), "$1 <redacted>"), "<redacted>");
         return safe.Length <= 500 ? safe : safe[..500];
     }
+
+    /// <summary>STF-05: exact dynamic secrets (a raw PIN) are removed before general redaction.</summary>
+    public static string? RedactExact(string? text, string? secret) =>
+        string.IsNullOrEmpty(text) || string.IsNullOrEmpty(secret)
+            ? text
+            : text.Replace(secret, "<redacted>", StringComparison.Ordinal);
 }

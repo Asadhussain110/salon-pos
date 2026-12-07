@@ -284,12 +284,14 @@ internal sealed class RecordingRestClient : ISalonRestClient
 {
     public List<RecordedBatch> Batches { get; } = [];
     public List<(string Table, Guid Id, string Payload)> Updates { get; } = [];
+    public List<(string Function, string Params, ActorSession Session)> RpcCalls { get; } = [];
     public Dictionary<(string Table, string Key, string Value), string> ConflictRows { get; } = [];
     public Dictionary<string, string> RowsById { get; } = [];
     public List<(string Table, string Key, string Value)> Fetches { get; } = [];
 
     public Func<RecordedBatch, Exception?>? Failure { get; set; }
     public Func<(string Table, Guid Id, string Payload), Exception?>? UpdateFailure { get; set; }
+    public Func<(string Function, string Params), Exception?>? RpcFailure { get; set; }
 
     public Task PushInsertsAsync(string table, IReadOnlyList<string> payloads, ActorSession session, CancellationToken cancellationToken)
     {
@@ -304,6 +306,13 @@ internal sealed class RecordingRestClient : ISalonRestClient
         var update = (table, id, payload);
         Updates.Add(update);
         if (UpdateFailure?.Invoke(update) is { } error) throw error;
+        return Task.CompletedTask;
+    }
+
+    public Task PushRpcAsync(string function, string paramsJson, ActorSession session, CancellationToken cancellationToken)
+    {
+        RpcCalls.Add((function, paramsJson, session));
+        if (RpcFailure?.Invoke((function, paramsJson)) is { } error) throw error;
         return Task.CompletedTask;
     }
 

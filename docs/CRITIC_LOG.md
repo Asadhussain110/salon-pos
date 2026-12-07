@@ -2825,3 +2825,44 @@ No CRITICAL/HIGH/MEDIUM/LOW product finding was reproduced. Five adversarial ris
 ## STEP 6 RECORD
 
 Owner items 1, 2 and 3 are complete; item 4 moved intact to **5.4c** with the exact v9 RPC/scrub/pull-protection/harness design in OPEN_QUESTIONS. Graphify rebuilt **2997 nodes / 7715 edges / 158 communities** with only the pre-existing mobile/linux header warning and no LLM. REQUIREMENTS, OPEN_QUESTIONS, TEST_EVIDENCE and this log are updated; PROGRESS.md records the real line count and NEXT ACTION. Slice 5 remains `in_progress`; NEXT ACTION is exactly **slice 5 iteration 5.4c: queued set_staff_pin RPC, staff_private pull protection and terminal PIN scrubbing, then 5.5**. Commit before any reviewer; no reviewer was dispatched, no tag was created and no push occurred. `opencode.json` remains uncommitted/unchanged.
+
+# Slice 5, Iteration 5.4c - queued set_staff_pin RPC, terminal scrub, exact-PIN redaction
+
+## STEP 0 blocking gate
+
+`git status --short` showed only the expected owner state; `AGENTS.md` and `.opencode/command/continue.md` remain untracked/untouched. Harness setup passed with PostgREST 3000/3001 HTTP 200. Deno baseline **43/43** plus central baseline **18/18**; full .NET baseline **388/388**, zero skips. `/sql/02` re-read for `staff_private`, `set_staff_pin(p_staff,p_pin)` and `verify_staff_pin`; no identifier invented. No protected SQL or framework file changed.
+
+## STEP 1 PLAN (owner firm cap about 400 code+test lines; cap-first split)
+
+1. Deliver items **1-4**: schema v9 `op=rpc` outbox rebuild, same-transaction enqueue with the local hash/audit, one-at-a-time actor-JWT `PushRpcAsync`, terminal payload scrub on done/dead, and exact-PIN redaction (including hostile server echo and dead-letter/status renderings).
+2. Tests first in `StaffPinRpcTests`, extended `LocalDataSchemaTests`, and updated REST fakes/decorators; expected RED was the missing `PushRpcAsync` contract.
+3. Items **5** (`staff_private` pull-protection tests) and **6** (real harness manager/helper/refusal/repeat proof) are **5.4d**: the full implementation would be about 590 touched lines, over the firm cap. The sender transport (owner item 2) is delivered here because terminal scrub and exception-message redaction cannot be proven without it. The 5.4d test work is preserved at `C:\Users\Asad\AppData\Local\Temp\opencode\5_4d\`.
+4. No tag, push, `/sql/01..04`, master prompt, global.json, Directory.Build.props or `opencode.json` change.
+
+## STEP 3 VERIFY (final tree, 2026-12-08)
+
+Focused final tree: `StaffPinRpcTests|LocalDataSchemaTests|StaffPinTests` **21/21**. Full .NET **394/394**, zero failed/skipped (388 baseline + 6); Deno **43/43** plus central baseline **18/18**; secret scan clean **512 files/15 rules**; SQL/master hashes OK; trace **57 AUTO / 74 UNCOVERED**, expected exit 1. Mutation disabling the dead scrub produced **1 failed / 0 passed** with the stored payload retaining `p_pin`; exact restore produced **1/1**, then full **394/394**. Real output is in TEST_EVIDENCE.md. No test was deleted, skipped or weakened.
+
+## STEP 4 CRITIQUE (self-critique role switch; no reviewer dispatched per owner instruction)
+
+| ID | Severity | Candidate / adversarial question | Evidence and disposition |
+|----|----------|----------------------------------|--------------------------|
+| C54C-1 | HIGH candidate | Can the raw PIN survive a done/dead transition, or be sent after a dead retry? | REJECTED: done and dead update status + payload in one SQLite transaction; the stored row is read after each outcome; a scrubbed dead retry is rejected by envelope validation and never reaches `PushRpcAsync`. |
+| C54C-2 | HIGH candidate | Can a server error body echo the PIN into exception/stored/dead-letter text? | REJECTED: `PushRpcAsync` extracts the exact PIN and redacts it before `SalonRestException`; the worker redacts again before storage; a hostile P0001 body containing the PIN is asserted absent from `Message`, `SafeMessage`, `error_message`, dead-letter projection and `ToString`. |
+| C54C-3 | HIGH candidate | Can an RPC row be table-batched or sent with the wrong actor? | REJECTED: `NextBatchAsync` isolates rpc rows and uses `actor_staff_id`; the recording fake asserts one RPC call, separate insert batches and the manager session. |
+| C54C-4 | MEDIUM candidate | Can a malformed/forged envelope reach HTTP or lose the PIN before a retry? | REJECTED: `OutboxMessage.Create` requires table `staff_private`, `rpc=set_staff_pin`, matching `p_staff` and 4-8 ASCII digits; the worker revalidates before send; retryable pending rows retain the PIN, while a crash after send leaves it only until the retry, which scrubs on done. |
+| C54C-5 | MEDIUM candidate | Does the v9 rebuild lose seq/rows/indexes or break the dead-letter FK? | REJECTED: the v8-shaped outbox is rebuilt to v9 with seq/rows/indexes asserted and `dead_letter_resolutions` still referencing the rebuilt table; the source-delete guard now recognises only the explicit `legacy_v3_`/`legacy_v9_` rebuild names, not a wildcard. |
+| C54C-6 | NOTE | Are pull protection and real server verification claimed? | SPLIT: items 5/6 are 5.4d with preserved tests and a precise NEXT ACTION. No pull-protection or real `verify_staff_pin` claim is made in 5.4c. |
+
+No CRITICAL/HIGH/MEDIUM/LOW product finding was reproduced. Six adversarial risk classes were checked against code and runtime evidence; no independent/extra review was started.
+
+### Section 3.2 checklist (5.4c scope)
+
+- **Spec fidelity YES, scoped:** STF-05/SYN-01/SEC-06 have named AUTO tests; items 5/6 stay 5.4d. D3/D4/K11 use the encrypted outbox envelope and actor session; no SQL 01..04 identifier/action, dependency, framework or protected-file change.
+- **Money N/A:** no money/bill/payment/till/ledger code changed. **Sync/offline YES within scope:** rpc rows are never table-batched, retryable rows retain the PIN, terminal rows scrub it, and a scrubbed dead retry cannot send.
+- **Security YES within ADR-001:** exact-PIN redaction is applied before `SalonRestException` and again before storage; dead-letter projection never includes payload; secret scan clean. Real GoTrue/PostgREST verification remains 5.4d/not verified here.
+- **Quality YES:** final full build/tests/scans pass; mutation RED and exactly restored; no test skipped/deleted/weakened. Touched code+test total **402** (about-400 cap); docs/evidence excluded.
+
+## STEP 6 RECORD
+
+Owner items 1-4 are complete; items 5-6 moved to **5.4d** with the exact pull-protection/harness design in OPEN_QUESTIONS and preserved test files in `C:\Users\Asad\AppData\Local\Temp\opencode\5_4d\`. Graphify rebuilt **3042 nodes / 7888 edges / 146 communities** with only the pre-existing mobile/linux header warning and no LLM. REQUIREMENTS, OPEN_QUESTIONS, TEST_EVIDENCE and this log are updated; PROGRESS.md records the real line count and NEXT ACTION. Slice 5 remains `in_progress`. Commit before any reviewer; no reviewer was dispatched, no tag was created and no push occurred. `opencode.json` remains uncommitted/unchanged.

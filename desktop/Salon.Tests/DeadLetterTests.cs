@@ -140,7 +140,7 @@ public sealed class DeadLetterTests : IDisposable
             foreach (var line in File.ReadLines(path))
             {
                 lineNumber++;
-                Assert.False(dropTable.IsMatch(line) && !line.Contains("legacy_v3_", StringComparison.Ordinal),
+                Assert.False(dropTable.IsMatch(line) && !line.Contains("legacy_v3_", StringComparison.Ordinal) && !line.Contains("legacy_v9_", StringComparison.Ordinal),
                     $"{path}:{lineNumber} drops a table outside the versioned legacy rebuild.");
             }
         }

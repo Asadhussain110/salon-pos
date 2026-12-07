@@ -105,6 +105,7 @@ sealed class BoundaryClient(ISalonRestClient inner, string point) : ISalonRestCl
         if (point == "after-send") ChildSignal.Halt(point);
     }
     public Task PushUpdateAsync(string table, Guid id, string payload, ActorSession session, CancellationToken cancellationToken) => inner.PushUpdateAsync(table, id, payload, session, cancellationToken);
+    public Task PushRpcAsync(string function, string paramsJson, ActorSession session, CancellationToken cancellationToken) => inner.PushRpcAsync(function, paramsJson, session, cancellationToken);
     public Task<string> FetchRowAsync(string table, Guid id, ActorSession session, CancellationToken cancellationToken) => inner.FetchRowAsync(table, id, session, cancellationToken);
     public Task<string> FetchConflictRowAsync(string table, string key, string value, ActorSession session, CancellationToken cancellationToken) => inner.FetchConflictRowAsync(table, key, value, session, cancellationToken);
 }

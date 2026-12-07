@@ -135,11 +135,16 @@ public sealed class OutboxPushWorker
     }
 
     private Task SendAsync(PushCandidate first, IReadOnlyList<PushCandidate> rows, CancellationToken cancellationToken) =>
-        first.Row.Op == "update"
-            ? _rest.PushUpdateAsync(first.Row.Table, first.Row.RecordId,
-                OutboxUpdates.Sanitize(first.Row.Table, first.Row.Payload), first.Session, cancellationToken)
-            : _rest.PushInsertsAsync(first.Row.Table, rows.Select(row => OutboxPushPayload.Sanitize(first.Row.Table, row.Row.Payload)).ToArray(),
-                first.Session, cancellationToken);
+        first.Row.Op switch
+        {
+            "update" => _rest.PushUpdateAsync(first.Row.Table, first.Row.RecordId,
+                OutboxUpdates.Sanitize(first.Row.Table, first.Row.Payload), first.Session, cancellationToken),
+            "rpc" => _rest.PushRpcAsync(StaffPinRpc.Function,
+                StaffPinRpc.Params(first.Row.Payload), first.Session, cancellationToken),
+            _ => _rest.PushInsertsAsync(first.Row.Table,
+                rows.Select(row => OutboxPushPayload.Sanitize(first.Row.Table, row.Row.Payload)).ToArray(),
+                first.Session, cancellationToken),
+        };
 
     private void Fail(OutboxMessage row, Exception error, SyncFailureKind? forcedKind = null, string? safeMessage = null)
     {
@@ -156,16 +161,22 @@ public sealed class OutboxPushWorker
         };
         if (kind == SyncFailureKind.Auth) { _pausedActors.Add(row.ActorStaffId); Banner = "Actor sign-in required; that actor's sync is paused."; }
         if (kind == SyncFailureKind.License) { LicensePaused = true; Banner = "License is locked or read-only; the sync queue is paused."; }
+        var message = safeMessage ?? (error is SalonRestException rest ? rest.SafeMessage :
+            error is HttpRequestException or OperationCanceledException ? "Network failure; retry scheduled." :
+            $"Conflict remap failed ({error.GetType().Name}); retry scheduled.");
+        if (row.Op == "rpc" && StaffPinRpc.TryRead(row.Payload, out _, out var pin))
+            message = SyncErrorText.RedactExact(message, pin) ?? message;
+        var scrub = dead && row.Op == "rpc";
         using var transaction = _database.Connection.BeginTransaction(deferred: false);
         using var command = _database.Connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "update outbox set status=$status,next_attempt_at=$next,error_class=$class,error_message=$message where seq=$seq;";
+        command.CommandText = "update outbox set status=$status,next_attempt_at=$next,error_class=$class,error_message=$message" +
+            (scrub ? ",payload=$payload" : "") + " where seq=$seq;";
         command.Parameters.AddWithValue("$status", dead ? "dead" : "pending");
         command.Parameters.AddWithValue("$next", next is null ? DBNull.Value : next);
         command.Parameters.AddWithValue("$class", kind.ToString().ToLowerInvariant());
-        command.Parameters.AddWithValue("$message", safeMessage ?? (error is SalonRestException rest ? rest.SafeMessage :
-            error is HttpRequestException or OperationCanceledException ? "Network failure; retry scheduled." :
-            $"Conflict remap failed ({error.GetType().Name}); retry scheduled."));
+        command.Parameters.AddWithValue("$message", message);
+        if (scrub) command.Parameters.AddWithValue("$payload", StaffPinRpc.Scrub(row.Payload));
         command.Parameters.AddWithValue("$seq", row.Seq);
         command.ExecuteNonQuery();
         SyncErrorEvents.Record(_database, _time.GetUtcNow(), transaction);
@@ -190,6 +201,13 @@ public sealed class OutboxPushWorker
         foreach (var row in rows)
         {
             if (row.Status != "pending" || (row.NextAttemptAt is not null && row.NextAttemptAt > now)) continue;
+            if (row.Op == "rpc" && (!StaffPinRpc.TryRead(row.Payload, out var rpcTarget, out var pin) ||
+                                    pin is null || rpcTarget != row.RecordId))
+            {
+                Fail(row, new InvalidOperationException("Invalid set_staff_pin envelope."),
+                    SyncFailureKind.Validation, "The set_staff_pin request is invalid.");
+                continue;
+            }
             if (row.Op == "update")
             {
                 try { _ = OutboxUpdates.Sanitize(row.Table, row.Payload); } // money-shape guard fires before any HTTP call
@@ -217,13 +235,13 @@ public sealed class OutboxPushWorker
             if (batch.Count == 0)
             {
                 batch.Add(candidate);
-                if (row.Op == "update") break; // updates are PATCHed by id one at a time, never POST-batched
+                if (row.Op is "update" or "rpc") break; // updates and RPCs are sent one at a time
                 continue;
             }
             var first = batch[0].Row;
             // A row already isolated as a dependency failure must spend its remaining sends
             // individually; re-batching would give it extra transmissions beyond the bound of three.
-            if (first.Op == "update" || row.Op == "update" ||
+            if (first.Op is "update" or "rpc" || row.Op is "update" or "rpc" ||
                 first.ErrorClass == "dependency" || row.ErrorClass == "dependency" ||
                 row.Table != first.Table || row.ActorStaffId != first.ActorStaffId) break;
             batch.Add(candidate);
@@ -238,7 +256,7 @@ public sealed class OutboxPushWorker
         error is OperationCanceledException && !cancellationToken.IsCancellationRequested;
     private void ResetInflight(IReadOnlyList<PushCandidate> rows) => ChangeStatus(rows, "inflight", "status='pending'");
     private void MarkDone(IReadOnlyList<PushCandidate> rows) => ChangeStatus(rows, "inflight",
-        "status='done',next_attempt_at=null,error_class=null,error_message=null");
+        "status='done',next_attempt_at=null,error_class=null,error_message=null", scrubRpc: true);
 
     private void MarkInflight(IReadOnlyList<PushCandidate> rows)
     {
@@ -246,16 +264,19 @@ public sealed class OutboxPushWorker
         foreach (var row in rows) row.Row = row.Row with { Status = "inflight", Attempts = row.Row.Attempts + 1 };
     }
 
-    private void ChangeStatus(IReadOnlyList<PushCandidate> rows, string from, string set)
+    private void ChangeStatus(IReadOnlyList<PushCandidate> rows, string from, string set, bool scrubRpc = false)
     {
         using var transaction = _database.Connection.BeginTransaction(deferred: false);
         foreach (var row in rows)
         {
+            var scrub = scrubRpc && row.Row.Op == "rpc";
             using var command = _database.Connection.CreateCommand();
             command.Transaction = transaction;
-            command.CommandText = $"update outbox set {set} where seq=$seq and status=$from;";
+            command.CommandText = $"update outbox set {set}" +
+                (scrub ? ",payload=$payload" : "") + " where seq=$seq and status=$from;";
             command.Parameters.AddWithValue("$seq", row.Row.Seq);
             command.Parameters.AddWithValue("$from", from);
+            if (scrub) command.Parameters.AddWithValue("$payload", StaffPinRpc.Scrub(row.Row.Payload));
             if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("Outbox row changed unexpectedly.");
         }
         transaction.Commit();

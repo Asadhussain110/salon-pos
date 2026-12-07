@@ -441,6 +441,7 @@ public sealed class SyncFaultInjectionTests : IDisposable
         protected ISalonRestClient Inner { get; set; } = inner;
         public virtual Task PushInsertsAsync(string table, IReadOnlyList<string> payloads, ActorSession session, CancellationToken cancellationToken) => Inner.PushInsertsAsync(table, payloads, session, cancellationToken);
         public Task PushUpdateAsync(string table, Guid id, string payload, ActorSession session, CancellationToken cancellationToken) => Inner.PushUpdateAsync(table, id, payload, session, cancellationToken);
+        public Task PushRpcAsync(string function, string paramsJson, ActorSession session, CancellationToken cancellationToken) => Inner.PushRpcAsync(function, paramsJson, session, cancellationToken);
         public Task<string> FetchRowAsync(string table, Guid id, ActorSession session, CancellationToken cancellationToken) => Inner.FetchRowAsync(table, id, session, cancellationToken);
         public Task<string> FetchConflictRowAsync(string table, string key, string value, ActorSession session, CancellationToken cancellationToken) => Inner.FetchConflictRowAsync(table, key, value, session, cancellationToken);
     }
@@ -492,6 +493,7 @@ public sealed class SyncFaultInjectionTests : IDisposable
             if (_sends == 1 && point == "after-send" || point == "mid-batch" && payloads.Count > 1) throw new ProcessKillException(point);
         }
         public Task PushUpdateAsync(string table, Guid id, string payload, ActorSession session, CancellationToken cancellationToken) => inner.PushUpdateAsync(table, id, payload, session, cancellationToken);
+        public Task PushRpcAsync(string function, string paramsJson, ActorSession session, CancellationToken cancellationToken) => inner.PushRpcAsync(function, paramsJson, session, cancellationToken);
         public Task<string> FetchRowAsync(string table, Guid id, ActorSession session, CancellationToken cancellationToken) => inner.FetchRowAsync(table, id, session, cancellationToken);
         public Task<string> FetchConflictRowAsync(string table, string key, string value, ActorSession session, CancellationToken cancellationToken) => inner.FetchConflictRowAsync(table, key, value, session, cancellationToken);
     }

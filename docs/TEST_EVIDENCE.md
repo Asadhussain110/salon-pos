@@ -1,6 +1,72 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
+## Slice 5, Iteration 5.4c — queued set_staff_pin RPC, terminal scrub, redaction (2026-12-08)
+```
+STEP 0 (one suite at a time; no other agent session running):
+& .\tools\harness\setup_harness.ps1
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+& .\tools\test_functions.ps1
+> ok | 43 passed | 0 failed (30s)
+> Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed:     0, Passed:   388, Skipped:     0, Total:   388, Duration: 1 m 34 s
+
+Tests-first RED (expected, before implementation):
+dotnet test .\desktop\Salon.slnx --no-restore --filter FullyQualifiedName~StaffPinRpcTests
+> error CS1061: 'ISalonRestClient' does not contain a definition for 'PushRpcAsync'
+
+Focused GREEN after implementation:
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~StaffPinRpcTests|FullyQualifiedName~LocalDataSchemaTests|FullyQualifiedName~StaffPinTests"
+> Passed!  - Failed:     0, Passed:    21, Skipped:     0, Total:    21, Duration: 24 s
+
+Mutation check (temporarily disabled the dead-row scrub; immediately restored):
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~STF05_Worker_HostileEcho_DeadScrubs_RetryDoesNotSend"
+> Failed!  - Failed:     1, Passed:     0, Total:     1
+> Assert.Equal() Failure: the stored dead payload still contained p_pin (expected scrub).
+Restored the exact scrub predicate, same test:
+> Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 5 s
+
+Final full .NET gate:
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed:     0, Passed:   394, Skipped:     0, Total:   394, Duration: 2 m 24 s
+(388 baseline + 6 = 394; zero failed, zero skipped)
+
+Final full Deno gate:
+& .\tools\test_functions.ps1
+> ok | 43 passed | 0 failed (25s)
+> Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (512 files scanned, 15 rules)
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" tools\trace.py
+> Found 131 requirement IDs
+> STF-05: AUTO test in desktop\Salon.Tests\LocalDataSchemaTests.cs
+> SYN-01: AUTO test in desktop\Salon.Tests\LocalDataSchemaTests.cs
+> SEC-06: AUTO test in desktop\Salon.Tests\DeadLetterTests.cs
+> FAIL: 74 requirement(s) not covered by any test: (later slices; expected exit 1)
+> Coverage: 57 AUTO / 74 UNCOVERED / 0 manual
+
+Graphify rebuild:
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
+> [graphify watch] Rebuilt: 3042 nodes, 7888 edges, 146 communities
+> pre-existing mobile/linux/runner/my_application.h header warning only; no LLM used.
+
+Code+test line count (git diff --numstat -- desktop, additions + deletions):
+> 402 touched lines (about-400 cap; docs/evidence excluded)
+> 5.4d work (pull-protection test and real-harness manager/helper/refusal/repeat proof)
+> preserved outside the commit at C:\Users\Asad\AppData\Local\Temp\opencode\5_4d\.
+```
+
 ## Slice 5, Iteration 5.4b — STEP 0 / GENERATE / VERIFY (2026-12-07)
 ```
 STEP 0 (one suite at a time; no other agent session running):

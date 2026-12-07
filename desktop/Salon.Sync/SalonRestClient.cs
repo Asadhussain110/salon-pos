@@ -11,6 +11,7 @@ public interface ISalonRestClient
 {
     Task PushInsertsAsync(string table, IReadOnlyList<string> payloads, ActorSession session, CancellationToken cancellationToken);
     Task PushUpdateAsync(string table, Guid id, string payload, ActorSession session, CancellationToken cancellationToken);
+    Task PushRpcAsync(string function, string paramsJson, ActorSession session, CancellationToken cancellationToken);
     Task<string> FetchRowAsync(string table, Guid id, ActorSession session, CancellationToken cancellationToken);
     Task<string> FetchConflictRowAsync(string table, string businessKey, string value, ActorSession session, CancellationToken cancellationToken);
 }
@@ -78,6 +79,26 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
             throw new SalonRestException(table, response.StatusCode, code, message,
                 response.StatusCode == HttpStatusCode.Forbidden && await IsLicenseLockedAsync(session, cancellationToken));
         }
+    }
+
+    /// <summary>STF-05: one actor-JWT RPC call; the params object is the entire body, never batched.</summary>
+    public async Task PushRpcAsync(string function, string paramsJson, ActorSession session, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(function);
+        ArgumentException.ThrowIfNullOrWhiteSpace(paramsJson);
+        ArgumentNullException.ThrowIfNull(session);
+        if (JsonNode.Parse(paramsJson) is not JsonObject parameters)
+            throw new ArgumentException("RPC params must be a JSON object.", nameof(paramsJson));
+        var exactPin = parameters["p_pin"]?.GetValue<string>();
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            new Uri(_restBaseUri, "rpc/" + Uri.EscapeDataString(function)));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        request.Headers.TryAddWithoutValidation("Prefer", "return=minimal");
+        request.Content = new StringContent(parameters.ToJsonString(), Encoding.UTF8, "application/json");
+        using var response = await _http.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+            throw await ErrorAsync(StaffPinRpc.Table, response, session, cancellationToken,
+                "RPC " + function, exactPin);
     }
 
     public async Task<string> FetchConflictRowAsync(string table, string businessKey, string value, ActorSession session, CancellationToken cancellationToken)
@@ -173,7 +194,7 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
     }
 
     private async Task<SalonRestException> ErrorAsync(string table, HttpResponseMessage response, ActorSession session,
-        CancellationToken cancellationToken, string operation)
+        CancellationToken cancellationToken, string operation, string? exactSecret = null)
     {
         string? code = null, message = null;
         try
@@ -186,6 +207,7 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
             }
         }
         catch (JsonException) { }
+        message = SyncErrorText.RedactExact(message, exactSecret);
         return new SalonRestException(table, response.StatusCode, code, message,
             response.StatusCode == HttpStatusCode.Forbidden && await IsLicenseLockedAsync(session, cancellationToken), operation);
     }

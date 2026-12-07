@@ -91,6 +91,24 @@ public sealed class StaffPinAdminService(LocalDatabase database, TimeProvider cl
             audit.Parameters.AddWithValue("$now", nowText);
             audit.ExecuteNonQuery();
         }
+        var rpc = OutboxMessage.Create(StaffPinRpc.Table, "rpc", targetStaffId,
+            StaffPinRpc.Envelope(targetStaffId, pin), actorStaffId, createdAt: now);
+        using (var queued = Command(transaction, """
+            insert into outbox (id,"table",op,record_id,payload,actor_staff_id,depends_on,status,attempts,next_attempt_at,error_class,error_message,created_at)
+            values ($id,$table,$op,$record,$payload,$actor,null,$status,$attempts,null,null,null,$now);
+            """))
+        {
+            queued.Parameters.AddWithValue("$id", rpc.Id.ToString().ToUpperInvariant());
+            queued.Parameters.AddWithValue("$table", rpc.Table);
+            queued.Parameters.AddWithValue("$op", rpc.Op);
+            queued.Parameters.AddWithValue("$record", targetText);
+            queued.Parameters.AddWithValue("$payload", rpc.Payload);
+            queued.Parameters.AddWithValue("$actor", actorText);
+            queued.Parameters.AddWithValue("$status", rpc.Status);
+            queued.Parameters.AddWithValue("$attempts", rpc.Attempts);
+            queued.Parameters.AddWithValue("$now", nowText);
+            queued.ExecuteNonQuery();
+        }
         transaction.Commit();
         return new StaffPinChange(actorStaffId, targetStaffId, operation, now);
     }

@@ -36,11 +36,11 @@ public sealed class LocalDataSchemaTests : IDisposable
             while (reader.Read()) createSql[reader.GetString(0)] = reader.GetString(1);
         }
         Assert.Equal(10, createSql.Count);
-        Assert.Equal(8L, Scalar(db, "select version from schema_version where id = 1;"));
+        Assert.Equal(9L, Scalar(db, "select version from schema_version where id = 1;"));
         Assert.Contains("id = 1", createSql["local_device"], StringComparison.Ordinal);
         Assert.Contains("*[^A-Z0-9]*", createSql["local_device"], StringComparison.Ordinal);
         Assert.Contains("last_number >= 1", createSql["bill_counter"], StringComparison.Ordinal);
-        Assert.Contains("op in ('insert', 'update')", createSql["outbox"], StringComparison.Ordinal);
+        Assert.Contains("op in ('insert', 'update', 'rpc')", createSql["outbox"], StringComparison.Ordinal);
         Assert.Contains("status in ('pending', 'inflight', 'done', 'dead')", createSql["outbox"], StringComparison.Ordinal);
         Assert.Contains("length(trim(note)) > 0", createSql["dead_letter_resolutions"], StringComparison.Ordinal);
         Assert.Contains("primary key (table_name, cursor_column)", createSql["pull_cursors"], StringComparison.Ordinal);
@@ -102,7 +102,7 @@ public sealed class LocalDataSchemaTests : IDisposable
         for (var reopen = 0; reopen < 2; reopen++)
         {
             using var db = LocalDatabase.Open(dbPath, keyPath, new FakeKeyProtector());
-            Assert.Equal(8L, Scalar(db, "select version from schema_version where id = 1;"));
+            Assert.Equal(9L, Scalar(db, "select version from schema_version where id = 1;"));
             Assert.Equal(1L, Scalar(db, "select count(*) from sqlite_schema where type = 'table' and name = 'local_cash_payments';"));
             Assert.Equal(1L, Scalar(db, "select count(*) from sqlite_schema where type = 'table' and name = 'dead_letter_resolutions';"));
             Assert.Equal(1L, Scalar(db, "select count(*) from sqlite_schema where type = 'table' and name = 'pull_cursors';"));
@@ -153,6 +153,52 @@ public sealed class LocalDataSchemaTests : IDisposable
         // the version stamp rolled back with the tables (no partial upgrade was committed).
         var again = Assert.Throws<InvalidOperationException>(() => LocalDatabase.Open(dbPath, keyPath, new FakeKeyProtector()));
         Assert.Equal(error.Message, again.Message);
+    }
+
+    [Fact(DisplayName = "SYN-01/STF-05: v9 outbox upgrade preserves rows, seq and indexes and allows rpc")]
+    public void SYN01_STF05_OutboxRpcUpgrade_PreservesRowsAndIndexes()
+    {
+        var dbPath = Path.Combine(_directory, "rpc-upgrade.db");
+        var keyPath = Path.Combine(_directory, "rpc-upgrade.key");
+        var recordId = Guid.NewGuid();
+        long originalSeq;
+        using (var db = LocalDatabase.Open(dbPath, keyPath, new FakeKeyProtector()))
+        {
+            using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+            {
+                context.Outbox.Add(OutboxMessage.Create("branches", "insert", recordId, "{}", Guid.NewGuid()));
+                context.SaveChanges();
+            }
+            originalSeq = Scalar(db, "select seq from outbox;");
+            var create = Text(db, "select sql from sqlite_master where type='table' and name='outbox';");
+            var indexes = Text(db, "select group_concat(sql,';') from sqlite_master where type='index' and tbl_name='outbox' and sql is not null;");
+            Execute(db, "PRAGMA foreign_keys=OFF; alter table outbox rename to legacy_v8_outbox;");
+            Execute(db, create.Replace("op in ('insert', 'update', 'rpc')", "op in ('insert', 'update')"));
+            Execute(db, """
+                insert into outbox (seq,id,"table",op,record_id,payload,actor_staff_id,depends_on,status,attempts,next_attempt_at,error_class,error_message,created_at)
+                select seq,id,"table",op,record_id,payload,actor_staff_id,depends_on,status,attempts,next_attempt_at,error_class,error_message,created_at from legacy_v8_outbox;
+                """);
+            Execute(db, "drop table legacy_v8_outbox;");
+            Execute(db, indexes);
+            Execute(db, "update schema_version set version=8 where id=1; PRAGMA foreign_keys=ON;");
+        }
+        using (var db = LocalDatabase.Open(dbPath, keyPath, new FakeKeyProtector()))
+        {
+            Assert.Equal(9L, Scalar(db, "select version from schema_version where id = 1;"));
+            Assert.Equal(originalSeq, Scalar(db, "select seq from outbox;"));
+            Assert.Equal(2L, Scalar(db, "select count(*) from sqlite_master where type='index' and tbl_name='outbox' and sql is not null;"));
+            Assert.Contains("op in ('insert', 'update', 'rpc')",
+                Text(db, "select sql from sqlite_master where type='table' and name='outbox';"), StringComparison.Ordinal);
+            using var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
+            Assert.Equal(recordId, context.Outbox.Single().RecordId);
+        }
+    }
+
+    private static string Text(LocalDatabase db, string sql)
+    {
+        using var command = db.Connection.CreateCommand();
+        command.CommandText = sql;
+        return (string)command.ExecuteScalar()!;
     }
 
     /// <summary>

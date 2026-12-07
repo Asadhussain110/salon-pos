@@ -6,7 +6,7 @@ namespace Salon.Data;
 /// <summary>Versioned local SQLite schema. EnsureCreated bootstraps version 1 only; every later change is an ordered step.</summary>
 public static class LocalSchema
 {
-    public const int CurrentVersion = 8;
+    public const int CurrentVersion = 9;
     private static readonly IReadOnlyList<Action<SqliteConnection, SqliteTransaction>> UpgradeSteps =
     [
         AddLocalCashPayments,
@@ -16,7 +16,30 @@ public static class LocalSchema
         AddSyncErrorEventsV6,
         AddPinUnlockStatesV7,
         AddStaffPinAuditV8,
+        AddOutboxRpcV9,
     ];
+
+    /// <summary>
+    /// STF-05 version 9: the outbox op CHECK gains 'rpc'. The table is rebuilt because SQLite cannot
+    /// alter a CHECK in place; seq, rows, indexes and the dead-letter FK are preserved.
+    /// </summary>
+    private static void AddOutboxRpcV9(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        var existing = TableSql(connection, transaction, "outbox");
+        if (existing is null || existing.Contains("'rpc'", StringComparison.Ordinal)) return;
+        var columns = ColumnNames(connection, transaction, "outbox");
+        var indexes = IndexSql(connection, transaction, "outbox");
+        var (tables, _) = CanonicalDdl();
+        if (!tables.TryGetValue("outbox", out var createSql))
+            throw new InvalidOperationException("Local model has no canonical DDL for the outbox.");
+        Execute(connection, transaction, "alter table outbox rename to legacy_v9_outbox;");
+        Execute(connection, transaction, createSql);
+        var list = string.Join(", ", columns.Select(column => "\"" + column + "\""));
+        Execute(connection, transaction,
+            $"insert into outbox ({list}) select {list} from legacy_v9_outbox;");
+        Execute(connection, transaction, "drop table legacy_v9_outbox;");
+        foreach (var index in indexes) Execute(connection, transaction, index);
+    }
 
     /// <summary>STF-05/SEC-07: attributable local PIN set/reset audit; no PIN or hash column exists.</summary>
     private static void AddStaffPinAuditV8(SqliteConnection connection, SqliteTransaction transaction) =>
@@ -267,6 +290,28 @@ public static class LocalSchema
         using var command = connection.CreateCommand();
         command.CommandText = "select version from schema_version where id = 1;";
         return Convert.ToInt32(command.ExecuteScalar());
+    }
+
+    private static string? TableSql(SqliteConnection connection, SqliteTransaction transaction, string table)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "select sql from sqlite_master where type = 'table' and name = $table;";
+        command.Parameters.AddWithValue("$table", table);
+        return command.ExecuteScalar() as string;
+    }
+
+    private static IReadOnlyList<string> IndexSql(SqliteConnection connection, SqliteTransaction transaction, string table)
+    {
+        var indexes = new List<string>();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText =
+            "select sql from sqlite_master where type = 'index' and tbl_name = $table and sql is not null;";
+        command.Parameters.AddWithValue("$table", table);
+        using var reader = command.ExecuteReader();
+        while (reader.Read()) indexes.Add(reader.GetString(0));
+        return indexes;
     }
 
     private static bool TableExists(SqliteConnection connection, string table)
