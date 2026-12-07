@@ -105,11 +105,32 @@ public sealed class OfflinePinTests : IDisposable
         var sessions = new SalonAuthSessionProvider(new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") },
             new DpapiRefreshTokenStore(_directory, new XorProtector()), "test-anon-key");
         var service = new PinElevationService(new OfflinePinService(db, new FixedTimeProvider(Now)), sessions);
-        await service.ReauthenticateAsync(manager, operation, "manager@example.test", "correct horse", CancellationToken.None);
+        await service.ReauthenticateAsync(manager, operation, "manager@example.test", "correct horse",
+            CancellationToken.None, "fingerprint", true);
         Assert.Equal(1, handler.Count); Assert.Contains("grant_type=password", handler.Uri);
         Assert.Contains("correct horse", handler.Body); Assert.DoesNotContain("grant_type=refresh_token", handler.Uri);
         await Assert.ThrowsAsync<PinElevationException>(() => service.ReauthenticateAsync(
-            helper, operation, Pin, Pin, CancellationToken.None));
+            helper, operation, Pin, Pin, CancellationToken.None, "fingerprint", true));
+        Assert.Equal(1, handler.Count);
+    }
+
+    [Fact(DisplayName = "ATT-06 D9: add-fingerprint needs fingerprint mode plus vendor enablement before any password call")]
+    public async Task ATT06_AddFingerprint_ModeAndVendorGate()
+    {
+        var manager = Guid.NewGuid(); using var db = Open(); Seed(db, manager, "manager");
+        var handler = new AuthHandler();
+        var sessions = new SalonAuthSessionProvider(new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") },
+            new DpapiRefreshTokenStore(_directory, new XorProtector()), "test-anon-key");
+        var service = new PinElevationService(new OfflinePinService(db, new FixedTimeProvider(Now)), sessions);
+        await Assert.ThrowsAsync<PinElevationException>(() => service.ReauthenticateAsync(
+            manager, SensitiveStaffOperation.AddFingerprint, "manager@example.test", "correct horse",
+            CancellationToken.None, "pin", true));
+        await Assert.ThrowsAsync<PinElevationException>(() => service.ReauthenticateAsync(
+            manager, SensitiveStaffOperation.AddFingerprint, "manager@example.test", "correct horse",
+            CancellationToken.None, "fingerprint", false));
+        Assert.Equal(0, handler.Count);
+        await service.ReauthenticateAsync(manager, SensitiveStaffOperation.PinReset,
+            "manager@example.test", "correct horse", CancellationToken.None, "pin", false);
         Assert.Equal(1, handler.Count);
     }
 

@@ -21,7 +21,7 @@ public sealed class LocalDataSchemaTests : IDisposable
         context.Database.EnsureCreated();
 
         // The local-only set is exact; migration-managed tables are excluded too.
-        Assert.Equal(new[] { "bill_counter", "dead_letter_resolutions", "local_cash_payments", "local_device", "outbox", "pin_unlock_states", "pull_cursors", "schema_version", "sync_error_events" },
+        Assert.Equal(new[] { "bill_counter", "dead_letter_resolutions", "local_cash_payments", "local_device", "outbox", "pin_unlock_states", "pull_cursors", "schema_version", "staff_pin_audit", "sync_error_events" },
             OutboxTables.LocalOnly.OrderBy(name => name, StringComparer.Ordinal));
 
         foreach (var name in OutboxTables.LocalOnly)
@@ -31,12 +31,12 @@ public sealed class LocalDataSchemaTests : IDisposable
         var createSql = new Dictionary<string, string>(StringComparer.Ordinal);
         using (var cmd = db.Connection.CreateCommand())
         {
-            cmd.CommandText = "select name, sql from sqlite_master where type = 'table' and name in ('local_device', 'bill_counter', 'outbox', 'local_cash_payments', 'schema_version', 'dead_letter_resolutions', 'pin_unlock_states', 'pull_cursors', 'sync_error_events');";
+            cmd.CommandText = "select name, sql from sqlite_master where type = 'table' and name in ('local_device', 'bill_counter', 'outbox', 'local_cash_payments', 'schema_version', 'dead_letter_resolutions', 'pin_unlock_states', 'pull_cursors', 'sync_error_events', 'staff_pin_audit');";
             using var reader = cmd.ExecuteReader();
             while (reader.Read()) createSql[reader.GetString(0)] = reader.GetString(1);
         }
-        Assert.Equal(9, createSql.Count);
-        Assert.Equal(7L, Scalar(db, "select version from schema_version where id = 1;"));
+        Assert.Equal(10, createSql.Count);
+        Assert.Equal(8L, Scalar(db, "select version from schema_version where id = 1;"));
         Assert.Contains("id = 1", createSql["local_device"], StringComparison.Ordinal);
         Assert.Contains("*[^A-Z0-9]*", createSql["local_device"], StringComparison.Ordinal);
         Assert.Contains("last_number >= 1", createSql["bill_counter"], StringComparison.Ordinal);
@@ -47,6 +47,8 @@ public sealed class LocalDataSchemaTests : IDisposable
         Assert.Contains("occurred_at text not null", createSql["sync_error_events"], StringComparison.Ordinal);
         Assert.Contains("failed_count integer not null", createSql["pin_unlock_states"], StringComparison.Ordinal);
         Assert.Contains("failed_count between 0 and 5", createSql["pin_unlock_states"], StringComparison.Ordinal);
+        Assert.Contains("operation in ('set', 'reset')", createSql["staff_pin_audit"], StringComparison.Ordinal);
+        Assert.DoesNotContain("pin_hash", createSql["staff_pin_audit"], StringComparison.Ordinal);
 
         // F37 marker intentionally has no pay kind, payee, note or other salary_payments detail.
         using (var columns = db.Connection.CreateCommand())
@@ -100,12 +102,13 @@ public sealed class LocalDataSchemaTests : IDisposable
         for (var reopen = 0; reopen < 2; reopen++)
         {
             using var db = LocalDatabase.Open(dbPath, keyPath, new FakeKeyProtector());
-            Assert.Equal(7L, Scalar(db, "select version from schema_version where id = 1;"));
+            Assert.Equal(8L, Scalar(db, "select version from schema_version where id = 1;"));
             Assert.Equal(1L, Scalar(db, "select count(*) from sqlite_schema where type = 'table' and name = 'local_cash_payments';"));
             Assert.Equal(1L, Scalar(db, "select count(*) from sqlite_schema where type = 'table' and name = 'dead_letter_resolutions';"));
             Assert.Equal(1L, Scalar(db, "select count(*) from sqlite_schema where type = 'table' and name = 'pull_cursors';"));
             Assert.Equal(1L, Scalar(db, "select count(*) from sqlite_schema where type = 'table' and name = 'sync_error_events';"));
             Assert.Equal(1L, Scalar(db, "select count(*) from sqlite_schema where type = 'table' and name = 'pin_unlock_states';"));
+            Assert.Equal(1L, Scalar(db, "select count(*) from sqlite_schema where type = 'table' and name = 'staff_pin_audit';"));
             // The rebuilt tables really carry the /sql/02 foreign keys now.
             Assert.True(Scalar(db, "select count(*) from pragma_foreign_key_list('bill_payments');") > 0);
             Assert.Equal(0L, Scalar(db, "select count(*) from sqlite_schema where name like 'legacy_v3_%';"));

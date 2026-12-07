@@ -118,9 +118,13 @@ public sealed class PinElevationService(OfflinePinService pins, SalonAuthSession
     }
 
     public Task ReauthenticateAsync(Guid actorStaffId, SensitiveStaffOperation operation, string email,
-        string password, CancellationToken cancellationToken)
+        string password, CancellationToken cancellationToken, string attendanceMode = "pin",
+        bool fingerprintEnabled = false)
     {
         if (!Enum.IsDefined(operation) || pins.GetActiveActor(actorStaffId)?.Role is not ("manager" or "owner"))
+            throw new PinElevationException();
+        if (operation == SensitiveStaffOperation.AddFingerprint &&
+            !AttendanceAccess.Evaluate(attendanceMode, fingerprintEnabled).AddFingerprintVisible)
             throw new PinElevationException();
         return passwordSessions.SignInAsync(actorStaffId, email, password, cancellationToken);
     }

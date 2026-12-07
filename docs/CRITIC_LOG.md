@@ -2783,3 +2783,45 @@ No CRITICAL/HIGH/MEDIUM/LOW product finding was reproduced. Six adversarial risk
 ## STEP 6 RECORD
 
 Owner items 1, 2 and 4 are complete; ATT-04 and STF-05 moved intact to **5.4b** with the pull-protection/raw-PIN-scrubbing contract recorded in OPEN_QUESTIONS. Graphify rebuilt **2939 nodes / 7586 edges / 154 communities** with only the pre-existing mobile/linux header warning and no LLM. REQUIREMENTS, OPEN_QUESTIONS, TEST_EVIDENCE and this log are updated; PROGRESS.md records the real line count and NEXT ACTION. Slice 5 remains `in_progress`; NEXT ACTION is exactly **slice 5 iteration 5.4b: ATT-04 separation gate and STF-05 PIN set/reset (queued set_staff_pin), then 5.5**. Commit before any reviewer; no reviewer was dispatched, no tag was created and no push occurred. `opencode.json` remains uncommitted/unchanged.
+---
+
+# Slice 5, Iteration 5.4b - ATT-04 separation gate and STF-05 local PIN set/reset
+
+## STEP 0 blocking gate
+
+`git status --short` shows the expected owner README/LICENSE/merge state; `AGENTS.md` and `.opencode/command/continue.md` remain untracked and untouched. Harness setup passed with PostgREST 3000/3001 HTTP 200. Deno baseline **43/43** plus central baseline **18/18**; full .NET baseline **370/370**, zero skips. `/sql/02` confirms `salon_settings.attendance_mode`, `app_state.fingerprint_enabled`, `staff_private` bcrypt columns, `set_staff_pin(p_staff,p_pin)` and separate `verify_staff_pin`. No protected SQL or framework file changed.
+
+## STEP 1 PLAN (owner firm cap about 350 code+test lines; cap-first split)
+
+1. Deliver items **1-3**: pure ATT-01/ATT-04 attendance/login separation and add-fingerprint visibility gate, pure STF-05 role/PIN policy, and local bcrypt set/reset with lockout reset plus named-actor audit.
+2. Tests first in `AttendanceAccessTests`, `StaffPinTests` and extended `OfflinePinTests`; expected RED was compile failure because the gate/policy/service did not yet exist.
+3. Item **4** (queued `set_staff_pin`) is **5.4c**: a safe typed RPC needs outbox op/check migration, single-row RPC transport, terminal raw-PIN scrubbing, exact-PIN error redaction, pull-protection tests and real-harness JWT proof. It cannot fit honestly with items 1-3 under the firm cap. OPEN_QUESTIONS `STF05-RPC-OUTBOX` records the exact design; no fake table update or direct RPC is written.
+4. Local audit is a new local-only `staff_pin_audit` table (schema v8) with actor/target/operation/time only; no PIN/hash column. Local `staff_private` counters and `pin_unlock_states` reset together.
+5. VERIFY focused RED/GREEN, manager-target mutation RED/restore, then full .NET/Deno/build/scans/hash/trace, graphify, commit and record. No tag/push; `opencode.json` stays uncommitted.
+
+## STEP 3 VERIFY (final tree, 2026-12-07)
+
+Focused final tree: ATT/PIN/offline/schema/dead-letter guard **36/36**. Full .NET **388/388**, zero failed/skipped (370 baseline + 18); Deno **43/43** plus central baseline **18/18**; build **0 warnings / 0 errors**; secret scan clean **510 files/15 rules**; SQL/master hashes OK; trace **57 AUTO / 74 UNCOVERED**, expected exit 1. Mutation allowing manager -> manager/owner target produced **2 failed / 10 passed**; exact restore produced **12/12**, then full **388/388**. Real output is in TEST_EVIDENCE.md. No test was deleted, skipped or weakened.
+
+## STEP 4 CRITIQUE (self-critique role switch; no reviewer dispatched per owner instruction)
+
+| ID | Severity | Candidate / adversarial question | Evidence and disposition |
+|----|----------|----------------------------------|--------------------------|
+| C54B-1 | HIGH candidate | Can a manager set a manager/owner PIN, or a helper set anyone? | REJECTED: pure policy matrix covers owner any, manager helper-only, helper none; manager->manager/owner mutation RED 2 cases and exact restore GREEN. |
+| C54B-2 | HIGH candidate | Can PIN punching or add-fingerprint bypass the salon method/vendor state? | REJECTED: pin mode only punches; both fingerprint states refuse PIN punching; unknown method fails closed; add-fingerprint requires fingerprint mode AND vendor flag before any password call. PIN login stays available in every case. |
+| C54B-3 | MEDIUM candidate | Can a missing/inactive actor or malformed PIN reach bcrypt or SQLite? | REJECTED: policy checks actor id/role/active/left_on, target/private presence and 4-8 ASCII digits before hashing; parameterized ADO commands only; test covers null/empty/short/long/non-digit/space PINs. |
+| C54B-4 | MEDIUM candidate | Can the local set/reset leak PIN/hash or leave a stale lockout? | REJECTED: hash and counters update in one BEGIN IMMEDIATE; `pin_unlock_states` resets; audit schema has no PIN/hash column; test inspects audit text and result rendering. No outbox/server call exists in this split. |
+| C54B-5 | NOTE | Is the local-only PIN state mistaken for server propagation? | SPLIT: 5.4c is explicitly pending with exact design; REQUIREMENTS/PROGRESS say the new PIN is local-only until the queued RPC ships. No GoTrue/WPF/server parity claim. |
+
+No CRITICAL/HIGH/MEDIUM/LOW product finding was reproduced. Five adversarial risk classes were checked against code and runtime evidence; no independent/extra review was started.
+
+### Section 3.2 checklist (5.4b scope)
+
+- **Spec fidelity YES, scoped:** ATT-01/ATT-04/ATT-06/STF-05 have named AUTO tests; queued `set_staff_pin` stays 5.4c. D3/D9/K11 use encrypted staff/staff_private plus a local-only audit table; no SQL 01..04 identifier/action, dependency, framework or outbox protocol change.
+- **Money N/A:** no money/bill/payment/till/ledger code changed. **Sync/offline N/A for item 4:** local-only effect/audit only; pull protection and transport are 5.4c.
+- **Security YES within ADR-001:** BCrypt.Net-Next work factor 6 (pgcrypto-compatible), parameterized SQL, no PIN/hash in audit or result rendering, password-only add-fingerprint/PIN-reset reauthentication with fresh active role. Real GoTrue remains not verified; no real credential used.
+- **Quality YES:** final full build/tests/scans pass; mutation RED and exactly restored; no test skipped/deleted/weakened; WPF not added or claimed. Touched code+test total **341 <= ~350** (332 additions + 9 deletions); docs/evidence excluded.
+
+## STEP 6 RECORD
+
+Owner items 1, 2 and 3 are complete; item 4 moved intact to **5.4c** with the exact v9 RPC/scrub/pull-protection/harness design in OPEN_QUESTIONS. Graphify rebuilt **2997 nodes / 7715 edges / 158 communities** with only the pre-existing mobile/linux header warning and no LLM. REQUIREMENTS, OPEN_QUESTIONS, TEST_EVIDENCE and this log are updated; PROGRESS.md records the real line count and NEXT ACTION. Slice 5 remains `in_progress`; NEXT ACTION is exactly **slice 5 iteration 5.4c: queued set_staff_pin RPC, staff_private pull protection and terminal PIN scrubbing, then 5.5**. Commit before any reviewer; no reviewer was dispatched, no tag was created and no push occurred. `opencode.json` remains uncommitted/unchanged.

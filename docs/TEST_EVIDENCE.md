@@ -1,6 +1,75 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
+## Slice 5, Iteration 5.4b — STEP 0 / GENERATE / VERIFY (2026-12-07)
+```
+STEP 0 (one suite at a time; no other agent session running):
+& .\tools\harness\setup_harness.ps1
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+& .\tools\test_functions.ps1
+> ok | 43 passed | 0 failed (19s)
+> Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed:     0, Passed:   370, Skipped:     0, Total:   370, Duration: 1 m 48 s
+
+Tests-first RED (expected, before implementation):
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter "FullyQualifiedName~AttendanceAccessTests|FullyQualifiedName~StaffPinTests|FullyQualifiedName~LocalDataSchemaTests"
+> error CS0103: The name 'AttendanceAccess' does not exist
+> error CS0246: The type or namespace name 'StaffPinAdminService' could not be found
+> error CS1501: No overload for method 'ReauthenticateAsync' takes 7 arguments
+Focused GREEN after implementation:
+> Passed!  - Failed:     0, Passed:    30, Skipped:     0, Total:    30, Duration: 3 s
+
+Mutation check (temporary manager-target bypass; immediately restored):
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter "FullyQualifiedName~StaffPinTests"
+> Failed!  - Failed:     2, Passed:    10, Skipped:     0, Total:    12
+> STF05_RoleMatrix(actorRole: "manager", targetRole: "manager", ... allowed: False) [FAIL]
+> STF05_RoleMatrix(actorRole: "manager", targetRole: "owner", ... allowed: False) [FAIL]
+Restored exact policy, focused:
+> Passed!  - Failed:     0, Passed:    12, Skipped:     0, Total:    12, Duration: 1 s
+
+Final focused gate (ATT/PIN/offline/schema/dead-letter source guard):
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter "FullyQualifiedName~StaffPinTests|FullyQualifiedName~DeadLetterTests|FullyQualifiedName~LocalDataSchemaTests|FullyQualifiedName~OfflinePinTests|FullyQualifiedName~AttendanceAccessTests"
+> Passed!  - Failed:     0, Passed:    36, Skipped:     0, Total:    36, Duration: 4 s
+
+Final full .NET gate:
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed:     0, Passed:   388, Skipped:     0, Total:   388, Duration: 1 m 36 s
+(370 baseline + 18 = 388; zero failed, zero skipped)
+
+Final full Deno gate:
+& .\tools\test_functions.ps1
+> ok | 43 passed | 0 failed (19s)
+> Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+
+dotnet build .\desktop\Salon.slnx --no-restore
+> Build succeeded.
+>     0 Warning(s)
+>     0 Error(s)
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (510 files scanned, 15 rules)
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" tools\trace.py
+> Found 131 requirement IDs
+> ATT-01: AUTO test in desktop\Salon.Tests\AttendanceAccessTests.cs
+> ATT-04: AUTO test in desktop\Salon.Tests\AttendanceAccessTests.cs
+> ATT-06: AUTO test in desktop\Salon.Tests\OfflinePinTests.cs
+> STF-05: AUTO test in desktop\Salon.Tests\StaffPinTests.cs
+> FAIL: 74 requirement(s) not covered by any test: (later slices; expected exit 1)
+> Coverage: 57 AUTO / 74 UNCOVERED / 0 manual
+
+Code+test line count (git diff --cached --numstat -- desktop):
+> 332 additions, 9 deletions = 341 touched lines (docs/evidence excluded)
+```
+
 ## Slice 5, Iteration 5.4 — final tree VERIFY (2026-12-03)
 ```
 STEP 0 harness (one suite at a time; no other agent session running):
