@@ -10,6 +10,8 @@
 #   - central cluster's pg_hba.conf has loopback trust lines (see ADR-001 "pg_hba note")
 
 $ErrorActionPreference = 'Stop'
+# NOTICE lines are normal idempotent DDL chatter; keep them out of the error stream.
+$env:PGOPTIONS = '-c client_min_messages=warning'
 $pgBin = 'C:\Program Files\PostgreSQL\18\bin'
 if (-not (Test-Path "$pgBin\psql.exe")) { $pgBin = (Get-Item (Get-Command psql).Source).DirectoryName }
 $psql  = "$pgBin\psql.exe"
@@ -115,30 +117,39 @@ server-port = $($inst.ApiPort)
 "@ | Set-Content -Path $inst.Conf -Encoding ASCII
 }
 
-# 4. PostgREST instances
+# 4. PostgREST instances (start only when that config's process is not running)
+function Test-PostgrestRunning([string]$Name) {
+    $pattern = [regex]::Escape("$Name.conf")
+    [bool](Get-CimInstance Win32_Process -Filter "Name='postgrest.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -match $pattern })
+}
 foreach ($inst in @(
     @{ Name = 'central'; ApiPort = 3000 },
     @{ Name = 'salon';   ApiPort = 3001 })) {
-    $listening = Get-NetTCPConnection -State Listen -LocalPort $inst.ApiPort -ErrorAction SilentlyContinue
-    if (-not $listening) {
+    if (-not (Test-PostgrestRunning $inst.Name)) {
         Start-Process -FilePath "$harness\pgrst\postgrest.exe" -ArgumentList "$($inst.Name).conf" `
             -WorkingDirectory $harness -WindowStyle Hidden `
             -RedirectStandardOutput "$harness\pgrst-$($inst.Name).log" `
             -RedirectStandardError  "$harness\pgrst-$($inst.Name).err.log"
     }
 }
-Start-Sleep -Seconds 4
 
-# 5. Health checks
+# 5. Health checks (retry each for up to 30 seconds before reporting FAILED)
 $failed = $false
 foreach ($p in 3000, 3001) {
-    try {
-        $r = Invoke-WebRequest -Uri "http://127.0.0.1:$p/" -UseBasicParsing -TimeoutSec 10
-        Write-Output "PostgREST :$p -> HTTP $($r.StatusCode)"
-    } catch {
-        Write-Output "PostgREST :$p -> FAILED: $($_.Exception.Message)"
-        $failed = $true
-    }
+    $deadline = (Get-Date).AddSeconds(30)
+    $status = $null
+    $lastError = $null
+    do {
+        try {
+            $r = Invoke-WebRequest -Uri "http://127.0.0.1:$p/" -UseBasicParsing -TimeoutSec 5
+            if ($r.StatusCode -eq 200) { $status = $r.StatusCode; break }
+            $lastError = "HTTP $($r.StatusCode)"
+        } catch { $lastError = $_.Exception.Message }
+        Start-Sleep -Seconds 1
+    } while ((Get-Date) -lt $deadline)
+    if ($status) { Write-Output "PostgREST :$p -> HTTP $status" }
+    else { Write-Output "PostgREST :$p -> FAILED after 30s: $lastError"; $failed = $true }
 }
 if ($failed) { exit 1 }
 Write-Output 'Harness setup complete. Next: run tools\harness\test_rls.ps1'

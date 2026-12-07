@@ -1,7 +1,173 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
-## Slice 5, Iteration 5.4c — queued set_staff_pin RPC, terminal scrub, redaction (2026-12-08)
+## Slice 5, Iteration 5.4d - staff_private pull protection + real-harness set_staff_pin (2026-12-08)
+```
+STEP 0 (one suite at a time; no other agent session running):
+& .\tools\harness\setup_harness.ps1   # run 1 after hardening
+> CREATE SCHEMA
+> CREATE SCHEMA
+> DO
+> CREATE TABLE
+> ALTER TABLE
+> CREATE FUNCTION
+> CREATE FUNCTION
+> CREATE FUNCTION
+> GRANT
+> GRANT
+> GRANT
+> CREATE EXTENSION
+> CREATE EXTENSION
+> GRANT
+> GRANT
+> GRANT
+> ALTER DEFAULT PRIVILEGES
+> ALTER DEFAULT PRIVILEGES
+> ALTER DEFAULT PRIVILEGES
+> CREATE FUNCTION
+> GRANT
+> SET
+> central schema already loaded - skipping 01
+> CREATE SCHEMA
+> CREATE SCHEMA
+> DO
+> CREATE TABLE
+> ALTER TABLE
+> CREATE FUNCTION
+> CREATE FUNCTION
+> CREATE FUNCTION
+> GRANT
+> GRANT
+> GRANT
+> CREATE EXTENSION
+> CREATE EXTENSION
+> GRANT
+> GRANT
+> GRANT
+> ALTER DEFAULT PRIVILEGES
+> ALTER DEFAULT PRIVILEGES
+> ALTER DEFAULT PRIVILEGES
+> CREATE FUNCTION
+> GRANT
+> SET
+> salon schema already loaded - skipping 02 and seed
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+& .\tools\harness\setup_harness.ps1   # run 2, idempotent
+> CREATE SCHEMA
+> CREATE SCHEMA
+> DO
+> CREATE TABLE
+> ALTER TABLE
+> CREATE FUNCTION
+> CREATE FUNCTION
+> CREATE FUNCTION
+> GRANT
+> GRANT
+> GRANT
+> CREATE EXTENSION
+> CREATE EXTENSION
+> GRANT
+> GRANT
+> GRANT
+> ALTER DEFAULT PRIVILEGES
+> ALTER DEFAULT PRIVILEGES
+> ALTER DEFAULT PRIVILEGES
+> CREATE FUNCTION
+> GRANT
+> SET
+> central schema already loaded - skipping 01
+> CREATE SCHEMA
+> CREATE SCHEMA
+> DO
+> CREATE TABLE
+> ALTER TABLE
+> CREATE FUNCTION
+> CREATE FUNCTION
+> CREATE FUNCTION
+> GRANT
+> GRANT
+> GRANT
+> CREATE EXTENSION
+> CREATE EXTENSION
+> GRANT
+> GRANT
+> GRANT
+> ALTER DEFAULT PRIVILEGES
+> ALTER DEFAULT PRIVILEGES
+> ALTER DEFAULT PRIVILEGES
+> CREATE FUNCTION
+> GRANT
+> SET
+> salon schema already loaded - skipping 02 and seed
+> PostgREST :3000 -> HTTP 200
+> PostgREST :3001 -> HTTP 200
+> Harness setup complete. Next: run tools\harness\test_rls.ps1
+(no psql NOTICE lines rendered as errors in either run; each health check now retries up to 30s)
+& .\tools\test_functions.ps1
+> ok | 43 passed | 0 failed (21s)
+> Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed:     0, Passed:   394, Skipped:     0, Total:   394, Duration: 1 m 21 s
+
+Focused 5.4d tests (pull protection all states + one-of-two + real manager/helper/refusal/repeat + end-to-end):
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~StaffPinRpcTests|FullyQualifiedName~STF05_"
+> Passed!  - Failed:     0, Passed:    22, Skipped:     0, Total:    22, Duration: 3 s
+
+Mutation check (temporarily changed PullWorker.ProtectedRows to protect only status='done';
+this lets pull overwrite pending/inflight/dead rows; immediately restored the exact predicate):
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~StaffPinRpcTests"
+> Failed!  - Failed:     2, Passed:     5, Skipped:     0, Total:     7
+> SYN-06/STF-05: pending/inflight/dead rpc rows protect staff_private, done may pull [FAIL]
+> SYN-06/STF-05: one pending rpc protects only its own staff_private row [FAIL]
+> Expected: Tuple ("local-hash-0", 5, ...) / Actual: Tuple ("server-hash-0", 0, null)
+Restored exact pending/inflight/dead predicate, same focused set:
+> Passed!  - Failed:     0, Passed:    22, Skipped:     0, Total:    22, Duration: 3 s
+
+Final full .NET gate:
+dotnet test .\desktop\Salon.slnx --no-restore
+> Passed!  - Failed:     0, Passed:   398, Skipped:     0, Total:   398, Duration: 1 m 17 s
+(394 baseline + 4 = 398; zero failed, zero skipped)
+
+Final full Deno gate:
+& .\tools\test_functions.ps1
+> ok | 43 passed | 0 failed (20s)
+> Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+
+& .\tools\scan_secrets.ps1
+> SECRET SCAN: clean (512 files scanned, 15 rules)
+& .\tools\check_sql_hashes.ps1
+> OK: sql/01_admin_control.sql
+> OK: sql/02_salon_template.sql
+> OK: sql/03_admin_queries.sql
+> OK: sql/04_salon_queries.sql
+> OK: docs/MASTER_PROMPT.md
+> All SQL file hashes verified.
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" tools\trace.py
+> Found 131 requirement IDs
+> STF-05: AUTO test in desktop\Salon.Tests\LocalDataSchemaTests.cs
+> SYN-06: AUTO test in desktop\Salon.Tests\EntityRoundTripTests.cs
+> SEC-04: AUTO test in desktop\Salon.Tests\ActorSessionTests.cs
+> SEC-06: AUTO test in desktop\Salon.Tests\DeadLetterTests.cs
+> FAIL: 74 requirement(s) not covered by any test: (later slices; expected exit 1)
+> Coverage: 57 AUTO / 74 UNCOVERED / 0 manual
+
+Graphify rebuild:
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
+> warning: 1 file(s) had syntax errors ... mobile/linux/runner/my_application.h (pre-existing)
+> [graphify watch] Rebuilt: 3061 nodes, 7998 edges, 163 communities
+> no LLM used.
+
+Code+test line count (git diff --numstat -- desktop/Salon.Tests, additions + deletions):
+> OutboxPushWorkerHarnessTests.cs 208 + 0
+> StaffPinRpcTests.cs             129 + 13
+> TOTAL 350 touched lines (about-400 cap; docs/evidence/fixtures and the
+> 35-line setup_harness.ps1 hardening excluded). No production code change:
+> the existing generic ProtectedRows already covers staff_private rpc rows.
+```
+
+## Slice 5, Iteration 5.4c - queued set_staff_pin RPC, terminal scrub, redaction (2026-12-08)
 ```
 STEP 0 (one suite at a time; no other agent session running):
 & .\tools\harness\setup_harness.ps1

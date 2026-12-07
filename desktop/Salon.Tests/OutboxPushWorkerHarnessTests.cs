@@ -1,7 +1,11 @@
 using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Salon.Data;
+using Salon.Services.Auth;
 using Salon.Sync;
 
 namespace Salon.Tests;
@@ -251,6 +255,210 @@ public sealed class OutboxPushWorkerHarnessTests : IDisposable
                 delete from public.devices where id=@device;
                 """, ("first", firstBill), ("second", secondBill), ("phone", phone), ("device", secondDevice));
         }
+    }
+
+    [Fact(DisplayName = "STF-05/SEC-04: real PostgREST manager sets helper PIN, refuses manager/owner/helper, repeat is harmless")]
+    public async Task STF05_RealPostgREST_SetStaffPin_RoleEnforcementAndVerify()
+    {
+        const string pin = "1357";
+        var owner = await OwnerHarnessAsync();
+        var managerAuth = Guid.Parse("11111111-0000-0000-0000-000000000002");
+        var helperAuth = Guid.Parse("11111111-0000-0000-0000-000000000004");
+        var manager = await ScalarAsync<Guid>("select id from public.staff where auth_user_id=@auth;", ("auth", managerAuth));
+        var helper = await ScalarAsync<Guid>("select id from public.staff where auth_user_id=@auth;", ("auth", helperAuth));
+        var managerToken = await ScalarAsync<string>("select public.test_jwt(@auth,'authenticated',null)::text;", ("auth", managerAuth));
+        var helperToken = await ScalarAsync<string>("select public.test_jwt(@auth,'authenticated',null)::text;", ("auth", helperAuth));
+        var original = await PrivateAsync(helper);
+        try
+        {
+            using var db = _host.OpenInitialized("rpc-harness");
+            SeedLocal(db, manager, "manager", "4210100000002");
+            SeedLocal(db, helper, "helper", "4210100000003");
+            new StaffPinAdminService(db, new FixedTimeProvider(DateTimeOffset.UtcNow)).SetPin(manager, helper, pin);
+            using var http = new HttpClient();
+            var rest = new SalonRestClient(SalonRest, http);
+            var worker = new OutboxPushWorker(db, new FakeActorSessions().Add(manager, managerToken), rest);
+            Assert.Equal(1, await worker.PushPendingAsync());
+            using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+            {
+                var row = context.Outbox.Single();
+                Assert.Equal("done", row.Status);
+                Assert.Equal(StaffPinRpc.Scrubbed(helper), row.Payload);
+                Assert.False(Leaks(row.Payload, pin));
+            }
+            Assert.True(await VerifyAsync(managerToken, helper, pin));
+            var beforeRepeat = await PrivateAsync(helper);
+            Assert.Equal(0, await worker.PushPendingAsync()); // a done row is not sent again
+            var afterRepeat = await PrivateAsync(helper);
+            Assert.True(beforeRepeat.Hash == afterRepeat.Hash);
+            Assert.Equal((beforeRepeat.Failed, beforeRepeat.Locked), (afterRepeat.Failed, afterRepeat.Locked));
+            await rest.PushRpcAsync(StaffPinRpc.Function, StaffPinRpc.Params(StaffPinRpc.Envelope(helper, pin)),
+                new ActorSession(manager, managerToken), CancellationToken.None);
+            Assert.True(await VerifyAsync(managerToken, helper, pin));
+            Assert.Equal(1L, await ScalarAsync<long>(
+                "select count(*) from public.staff_private where staff_id=@id;", ("id", helper)));
+
+            using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+            {
+                context.Outbox.AddRange(
+                    OutboxMessage.Create(StaffPinRpc.Table, "rpc", manager, StaffPinRpc.Envelope(manager, pin), manager),
+                    OutboxMessage.Create(StaffPinRpc.Table, "rpc", owner.StaffId, StaffPinRpc.Envelope(owner.StaffId, pin), manager));
+                context.SaveChanges();
+            }
+            Assert.Equal(0, await worker.PushPendingAsync());
+            using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+            {
+                var refused = context.Outbox.Where(row => row.Status == "dead").ToList();
+                Assert.Equal(2, refused.Count);
+                Assert.All(refused, row =>
+                {
+                    Assert.Equal(StaffPinRpc.Scrubbed(row.RecordId), row.Payload);
+                    Assert.False(Leaks(row.ErrorMessage, pin, managerToken, helperToken, beforeRepeat.Hash));
+                    Assert.False(Leaks(row.ToString(), pin, managerToken, helperToken, beforeRepeat.Hash));
+                });
+                var deadText = string.Join("|", DeadLetters.List(db)
+                    .Select(entry => entry.ToString() + "|" + entry.ServerMessage));
+                Assert.False(Leaks(deadText, pin, managerToken, helperToken, beforeRepeat.Hash));
+            }
+
+            using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+            {
+                context.Outbox.Add(OutboxMessage.Create(StaffPinRpc.Table, "rpc", helper,
+                    StaffPinRpc.Envelope(helper, pin), helper));
+                context.SaveChanges();
+            }
+            var helperWorker = new OutboxPushWorker(db, new FakeActorSessions().Add(helper, helperToken), rest);
+            Assert.Equal(0, await helperWorker.PushPendingAsync());
+            using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+            {
+                var row = context.Outbox.Single(row => row.ActorStaffId == helper);
+                Assert.Equal("dead", row.Status);
+                Assert.Equal(StaffPinRpc.Scrubbed(helper), row.Payload);
+                Assert.False(Leaks(row.ErrorMessage, pin, helperToken, beforeRepeat.Hash));
+                Assert.False(Leaks(row.ToString(), pin, helperToken, beforeRepeat.Hash));
+            }
+        }
+        finally
+        {
+            await RestorePrivateAsync(helper, original);
+        }
+    }
+
+    [Fact(DisplayName = "STF-05/SYN-06/SEC-06: local set, queued send, scrub and real pull converge on the server hash")]
+    public async Task STF05_SYN06_RealPostgREST_LocalSetQueueSendScrubPull()
+    {
+        const string pin = "2468";
+        var owner = await OwnerHarnessAsync();
+        var managerAuth = Guid.Parse("11111111-0000-0000-0000-000000000002");
+        var helperAuth = Guid.Parse("11111111-0000-0000-0000-000000000004");
+        var manager = await ScalarAsync<Guid>("select id from public.staff where auth_user_id=@auth;", ("auth", managerAuth));
+        var helper = await ScalarAsync<Guid>("select id from public.staff where auth_user_id=@auth;", ("auth", helperAuth));
+        var managerToken = await ScalarAsync<string>("select public.test_jwt(@auth,'authenticated',null)::text;", ("auth", managerAuth));
+        var original = await PrivateAsync(helper);
+        try
+        {
+            using var db = _host.OpenInitialized("rpc-e2e");
+            SeedLocal(db, manager, "manager", "4210100000002");
+            SeedLocal(db, helper, "helper", "4210100000003");
+            var localClock = new FixedTimeProvider(DateTimeOffset.UtcNow.AddMinutes(-5));
+            new StaffPinAdminService(db, localClock).SetPin(manager, helper, pin);
+            using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+            {
+                var queued = context.Outbox.Single();
+                Assert.Equal("pending", queued.Status);
+                Assert.True(queued.Payload.Contains(pin, StringComparison.Ordinal));
+            }
+            using var http = new HttpClient();
+            var rest = new SalonRestClient(SalonRest, http);
+            var worker = new OutboxPushWorker(db, new FakeActorSessions().Add(manager, managerToken), rest);
+            Assert.Equal(1, await worker.PushPendingAsync());
+            var server = await PrivateAsync(helper);
+            Assert.False(string.IsNullOrEmpty(server.Hash));
+            using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+            {
+                var row = context.Outbox.Single();
+                Assert.Equal("done", row.Status);
+                Assert.Equal(StaffPinRpc.Scrubbed(helper), row.Payload);
+                Assert.False(Leaks(row.Payload, pin));
+                Assert.False(Leaks(row.ErrorMessage, pin));
+            }
+            var sessions = (FakeActorSessions)new FakeActorSessions()
+                .Add(owner.StaffId, owner.Token).UseSyncDown(owner.StaffId);
+            var pull = new PullWorker(db, sessions, rest);
+            await pull.PullAsync();
+            Assert.Null(pull.FailureKind);
+            using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+            {
+                var local = context.StaffPrivate.Single(row => row.StaffId == helper);
+                Assert.True(local.PinHash == server.Hash);
+                Assert.Equal(0, local.PinFailedCount);
+                Assert.Null(local.PinLockedUntil);
+            }
+        }
+        finally
+        {
+            await RestorePrivateAsync(helper, original);
+        }
+    }
+
+    private static void SeedLocal(LocalDatabase db, Guid id, string role, string cnic)
+    {
+        using var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
+        var now = DateTimeOffset.UtcNow;
+        context.Staff.Add(new Staff(id, null, role + " name", role, null, null,
+            new DateOnly(2026, 1, 1), null, true, now, now));
+        context.StaffPrivate.Add(new StaffPrivate(id, cnic, null, 0, null, null, null, now));
+        context.SaveChanges();
+    }
+
+    private static bool Leaks(string? text, params string?[] secrets) =>
+        text is not null && secrets.Any(secret => !string.IsNullOrEmpty(secret) &&
+            text.Contains(secret, StringComparison.Ordinal));
+
+    private static async Task<bool> VerifyAsync(string token, Guid staff, string pin)
+    {
+        using var http = new HttpClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(SalonRest, "rpc/verify_staff_pin"));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Content = new StringContent(JsonSerializer.Serialize(new { p_staff = staff, p_pin = pin }),
+            Encoding.UTF8, "application/json");
+        using var response = await http.SendAsync(request);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.IsSuccessStatusCode, $"HTTP {(int)response.StatusCode}");
+        return bool.Parse(body);
+    }
+
+    private static async Task<(string? Hash, int Failed, DateTimeOffset? Locked, DateTimeOffset UpdatedAt)> PrivateAsync(Guid staff)
+    {
+        await using var connection = new NpgsqlConnection(TestDb.ConnString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            "select pin_hash,pin_failed_count,pin_locked_until,updated_at from public.staff_private where staff_id=@id;", connection);
+        command.Parameters.AddWithValue("id", staff);
+        await using var reader = await command.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        return (reader.IsDBNull(0) ? null : reader.GetString(0), reader.GetInt32(1),
+            reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2), reader.GetFieldValue<DateTimeOffset>(3));
+    }
+
+    private static async Task RestorePrivateAsync(Guid staff,
+        (string? Hash, int Failed, DateTimeOffset? Locked, DateTimeOffset UpdatedAt) original)
+    {
+        await using var connection = new NpgsqlConnection(TestDb.ConnString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using var command = new NpgsqlCommand("""
+            alter table public.staff_private disable trigger trg_staff_private_updated;
+            update public.staff_private set pin_hash=@hash,pin_failed_count=@failed,pin_locked_until=@locked,updated_at=@updated where staff_id=@id;
+            alter table public.staff_private enable trigger trg_staff_private_updated;
+            """, connection, transaction);
+        command.Parameters.AddWithValue("hash", (object?)original.Hash ?? DBNull.Value);
+        command.Parameters.AddWithValue("failed", original.Failed);
+        command.Parameters.AddWithValue("locked", (object?)original.Locked ?? DBNull.Value);
+        command.Parameters.AddWithValue("updated", original.UpdatedAt);
+        command.Parameters.AddWithValue("id", staff);
+        await command.ExecuteNonQueryAsync();
+        await transaction.CommitAsync();
     }
 
     private static void SeedOfflineSale(LocalDatabase db, OwnerHarness owner, Guid deviceId, string prefix, Guid customerId, Guid billId, string phone, string name)

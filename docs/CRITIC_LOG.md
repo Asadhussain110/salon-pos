@@ -2866,3 +2866,52 @@ No CRITICAL/HIGH/MEDIUM/LOW product finding was reproduced. Six adversarial risk
 ## STEP 6 RECORD
 
 Owner items 1-4 are complete; items 5-6 moved to **5.4d** with the exact pull-protection/harness design in OPEN_QUESTIONS and preserved test files in `C:\Users\Asad\AppData\Local\Temp\opencode\5_4d\`. Graphify rebuilt **3042 nodes / 7888 edges / 146 communities** with only the pre-existing mobile/linux header warning and no LLM. REQUIREMENTS, OPEN_QUESTIONS, TEST_EVIDENCE and this log are updated; PROGRESS.md records the real line count and NEXT ACTION. Slice 5 remains `in_progress`. Commit before any reviewer; no reviewer was dispatched, no tag was created and no push occurred. `opencode.json` remains uncommitted/unchanged.
+---
+
+# Slice 5, Iteration 5.4d - staff_private pull protection + real-harness set_staff_pin proof
+
+## STEP 0 blocking gate
+
+`git status --short` was clean and `938aacd` was on top. Harness setup passed twice consecutively after hardening (PostgREST 3000/3001 HTTP 200, no psql NOTICE rendered as an error, idempotent). Baseline Deno **43/43** plus central baseline **18/18**; baseline .NET **394/394**, zero skips. `/sql/02` was re-read for `staff_private`, `set_staff_pin`, `verify_staff_pin` and its RLS; ADR-004, D3/D4/K11, SEC-04/SEC-06 and OPEN_QUESTIONS `STF05-RPC-OUTBOX` were applied. Preserved 5.4d tests were reviewed and restored, not trusted blindly. No protected SQL or framework file changed.
+
+## STEP 1 PLAN (owner firm cap about 400 code+test lines; tests first)
+
+1. Restore the preserved `StaffPinRpcTests` coverage for envelope/send/scrub/redaction and the four-state `staff_private` pull-protection test.
+2. Add the two-staff case: one pending `set_staff_pin` RPC protects only its own row, the sibling pulls, and the protected table cursor is held.
+3. Restore the real PostgREST mock-JWT manager/helper/refusal/repeat test; strengthen repeat to prove the worker does not resend and the server hash is unchanged, while a direct repeat still verifies with one row.
+4. Add the end-to-end real test: local set, queued RPC, real send, terminal scrub, then a real owner pull leaves the local helper hash equal to the server hash.
+5. Assert no PIN, server hash or JWT in payloads, stored errors, outbox/dead-letter renderings; use boolean assertions so a failure cannot print those values.
+6. Expect no production change: generic `ProtectedRows` already keys `staff_private` by `RecordId` for pending/inflight/dead; prove it instead of adding a special case.
+7. Harden `setup_harness.ps1`: start a missing PostgREST config process, retry each health check for 30s, suppress psql NOTICE via `client_min_messages=warning`, keep idempotent.
+8. Mutation: change protection to `done` only, require both pull-protection tests RED, restore exactly and require GREEN.
+9. Run full .NET, Deno, secret scan, SQL/master hashes, trace and graphify once; paste real output into TEST_EVIDENCE.md.
+10. Commit explicit paths before any reviewer; no tag, no push, no `opencode.json`; update PROGRESS with the real line count and NEXT ACTION 5.5.
+
+## STEP 3 VERIFY (final tree, 2026-12-08)
+
+Focused `StaffPinRpcTests|STF05_` **22/22**. Full .NET **398/398**, zero failed/skipped (394 baseline + 4); Deno **43/43** plus central baseline **18/18**; secret scan clean **512 files/15 rules**; SQL/master hashes OK; trace **57 AUTO / 74 UNCOVERED**, expected exit 1. Mutation to `done`-only protection produced **2 failed / 5 passed** with server hashes overwriting pending/dead local hashes; exact restore produced **22/22**, then full **398/398**. Real output is in TEST_EVIDENCE.md. No test was deleted, skipped or weakened.
+
+## STEP 4 CRITIQUE (self-critique role switch; no reviewer dispatched per owner instruction)
+
+| ID | Severity | Candidate / adversarial question | Evidence and disposition |
+|----|----------|----------------------------------|--------------------------|
+| C54D-1 | HIGH candidate | Can a pull overwrite a local PIN hash or lockout counters while the RPC is pending, inflight or dead? | REJECTED: all four states are exercised; pending/inflight/dead keep hash/counters and hold the cursor, and the done-only mutation turns both tests RED with the server values. Exact restore is GREEN. |
+| C54D-2 | HIGH candidate | Does one protected staff member block a sibling, or stay protected after done? | REJECTED: the two-staff test updates the unprotected sibling while holding only the protected row; the all-states test marks the row done and the next pull applies every server hash and saves the cursor. |
+| C54D-3 | HIGH candidate | Can a real manager set a manager/owner PIN, or a helper set any PIN? | REJECTED: real PostgREST returns P0001 for both manager targets and for the helper caller; all three rows are dead, scrubbed and absent from dead-letter output. The helper target succeeds only through the manager. |
+| C54D-4 | MEDIUM candidate | Does a repeated send duplicate the effect or leak the PIN/hash/token? | REJECTED: the worker returns 0 and the server hash is unchanged; a direct repeat still verifies with exactly one `staff_private` row. Boolean leak checks cover payloads, stored errors, `ToString`, dead letters and the server hash/JWT values. |
+| C54D-5 | MEDIUM candidate | Is the end-to-end pull a fake, or can timestamp/protection ordering hide a failure? | REJECTED: the test uses the real `SalonRestClient` and owner sync-down session; the local clock is five minutes behind, the RPC is done before pull, and the local helper hash is compared to the server hash after the real pull. |
+| C54D-6 | LOW candidate | Can fixture restore leave the server helper row changed? | FIXED: restore runs in one transaction with `trg_staff_private_updated` disabled so hash, counters and `updated_at` are restored; any error rolls the transaction back and re-enables the trigger. |
+| C54D-7 | NOTE | Can harness startup flake or print NOTICE as errors? | FIXED: a missing config process is started, each health check retries for 30s, and `client_min_messages=warning` suppresses NOTICE. Two consecutive runs are HTTP 200 and idempotent. Real GoTrue remains ADR-001-not-verified. |
+
+No CRITICAL/HIGH/MEDIUM/LOW product finding was reproduced. Seven adversarial risk classes were checked against code and runtime evidence; no independent/extra review was started.
+
+### Section 3.2 checklist (5.4d scope)
+
+- **Spec fidelity YES, scoped:** STF-05/SYN-06/SEC-04/SEC-06 have named AUTO tests. D3/D4/K11 and ADR-004 are preserved; no SQL 01..04 identifier/action, dependency, framework or protected-file change.
+- **Money N/A:** no money/bill/payment/till/ledger code changed. **Sync/offline YES within scope:** full-key protection and cursor holdback are proven for the `staff_private` RPC target; done releases the next pull.
+- **Security YES within ADR-001:** real PostgREST mock-JWT role enforcement, server `verify_staff_pin`, terminal scrub and no-leak assertions pass. Real GoTrue is not claimed.
+- **Quality YES:** final full build/tests/scans pass; mutation RED and exactly restored; no test skipped/deleted/weakened. Touched code+test total **350** (about-400 cap); docs/evidence/fixtures and the 35-line harness hardening excluded.
+
+## STEP 6 RECORD
+
+Owner items 1-4 are complete in **5.4d**: pull protection, real harness proof, end-to-end convergence and no-leak checks. Graphify rebuilt **3061 nodes / 7998 edges / 163 communities** with only the pre-existing mobile/linux header warning and no LLM. REQUIREMENTS, OPEN_QUESTIONS, TEST_EVIDENCE and this log are updated; PROGRESS.md records the real line count and NEXT ACTION **slice 5 iteration 5.5: branding, banners, finish-setup**. Slice 5 remains `in_progress`. Commit before any reviewer; no reviewer was dispatched, no tag was created and no push occurred. `opencode.json` remains uncommitted/unchanged.
