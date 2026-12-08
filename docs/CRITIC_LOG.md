@@ -2915,3 +2915,42 @@ No CRITICAL/HIGH/MEDIUM/LOW product finding was reproduced. Seven adversarial ri
 ## STEP 6 RECORD
 
 Owner items 1-4 are complete in **5.4d**: pull protection, real harness proof, end-to-end convergence and no-leak checks. Graphify rebuilt **3061 nodes / 7998 edges / 163 communities** with only the pre-existing mobile/linux header warning and no LLM. REQUIREMENTS, OPEN_QUESTIONS, TEST_EVIDENCE and this log are updated; PROGRESS.md records the real line count and NEXT ACTION **slice 5 iteration 5.5: branding, banners, finish-setup**. Slice 5 remains `in_progress`. Commit before any reviewer; no reviewer was dispatched, no tag was created and no push occurred. `opencode.json` remains uncommitted/unchanged.
+
+---
+
+# Slice 5, Iteration 5.5 — banners + D13 finish-setup (2026-12-08)
+
+## STEP 1 PLAN (firm cap 350 code+test lines)
+
+Owner cap-first split: deliver item 3 (UXX-04 banner ViewModel) and item 4 (D13 finish-setup ViewModel + service) in this iteration; hand items 1/2/5/6 to **5.5b**. Tests first in `Salon.Tests/PresentationSetupTests.cs`; production in platform-neutral `Salon.ViewModels`, with the D13 persistence service in `Salon.Services`. No WPF, SQL 01..04, master prompt, framework or dependency change. ADR-012 records main-till/parent ordering; ADR-013 records the R4S-7 decision. One test run at a time.
+
+## STEP 2/3 GENERATE + VERIFY
+
+- `BannerListViewModel`: fixed-priority license (due_soon/grace/read_only/locked/suspended), stale-token connect, rollback, drift (manager-only acknowledgement), unsynced/dead-letter, update-required/available and 5.2c announcement banners; key de-duplication, fixed templates, HTML-escaped announcement/update text, loading/empty/error/offline states.
+- `FinishSetupService`: active owner/manager, manager assigned branches only (RLS mirror), central activation `device_id` as `devices.id`, global D1/D2 next-free prefix including revoked rows, one-main-till rejection, windows-only device row plus insert outbox in one `LocalWriteSession`, then local `local_device` activation. `FinishSetupViewModel` adds loading/content/empty/error/offline/completed and safe error text.
+- Focused GREEN **4/4**; final full .NET **402/402**, Deno **43/43** + central baseline **18/18**, secret scan **518 files/15 rules**, hashes OK, trace **58 AUTO / 73 UNCOVERED** expected exit 1 (UXX-03 added).
+- Code+tests **347 lines** (346 in four new files + one test-project reference), within the firm cap.
+
+## STEP 4 CRITIQUE (self-critique role switch; no reviewer dispatched per owner instruction)
+
+| ID | Severity | Candidate / adversarial question | Evidence and disposition |
+|----|----------|----------------------------------|--------------------------|
+| C55-1 | HIGH candidate | Can a helper see the manager drift-acknowledgement banner? | REJECTED by `isManagerOrOwner` gate. Mutation exposed `drift-ack` to helpers and made the UXX test RED (1 failed); exact restore GREEN 4/4 then full 402/402. |
+| C55-2 | HIGH candidate | Can two main-till PCs or duplicate prefixes be created by retries/races? | REJECTED locally: service refuses a known non-revoked main till without demoting it; prefix is recomputed inside `BEGIN IMMEDIATE` from all local rows, global like the SQL unique constraint. ADR-012 documents the SQL filtered-unique/cross-PC race backstop and normal dead-letter handling. |
+| C55-3 | HIGH candidate | Can finish setup use a caller-chosen device id/platform or bypass role/branch rules? | REJECTED: id comes only from activation state, platform is hard-coded `windows`, `Actor()` requires active owner/manager and `EnsureBranchAccess` mirrors `devices_insert` RLS (manager assignment only). Tests cover helper refusal, manager success and unassigned branch refusal. |
+| C55-4 | MEDIUM candidate | Can raw announcement/update/error text become executable or leak credentials? | REJECTED: announcements use only the 5.2c HTML-escaped output, update version is encoded, counts are numeric, and errors are fixed templates; no token/key/fingerprint/PIN/password enters a banner or finish-setup message. |
+| C55-5 | MEDIUM candidate | Does finish setup leave local identity false or lose parent ordering? | REJECTED: device row + outbox insert commit atomically, then `DeviceIdentityStore.Activate` reads that local row; `GetRequired` still fails closed (F30). Normal sequence-ordered outbox pushes any earlier branch row first and this device before later business rows. |
+| C55-6 | NOTE | Are loading/empty/error/offline and real integration boundaries covered? | Both VMs expose UXX-03 states. WPF visuals are not run (5.5b); the device row/outbox contract is asserted locally and no new server path is claimed — the existing generic PostgREST outbox/RLS suites remain green. |
+
+No CRITICAL/HIGH/MEDIUM/LOW product finding was reproduced. Six adversarial risk classes were checked against code and runtime evidence; no independent/extra review was started.
+
+### Section 3.2 checklist (5.5 scope)
+
+- **Spec fidelity YES, scoped:** UXX-03/UXX-04 have named AUTO tests; D13 and ADR-012 are followed. LIC-07/LIC-08 and the R4S-7 desktop request model are explicitly 5.5b; no LIC/SEC item is claimed complete early.
+- **Money N/A:** no money/bill/payment/till/ledger code changed. **Sync/offline YES within scope:** local device + outbox insert are one transaction; identity remains fail-closed and sequence order preserves parent-before-child pushes.
+- **Security YES within ADR-001:** role/branch checks, global uniqueness, main-till constraint, fixed safe errors and escaped banner data are tested. Real GoTrue/email/WPF are not claimed.
+- **Quality YES:** final full tests/scans pass; role mutation RED and exactly restored; no test skipped/deleted/weakened. Touched code+test total **347** (firm 350 cap); docs/evidence excluded.
+
+## STEP 6 RECORD
+
+Items 3 and 4 are complete in **5.5**; items 1, 2, 5 and 6 move intact to **5.5b**. R4S-7's decision is recorded in ADR-013 with server work in slice 12. Graphify rebuilt **3159 nodes / 8233 edges / 167 communities** after the final code/docs changes. REQUIREMENTS, TEST_EVIDENCE and this log are updated; PROGRESS.md records the real line count and NEXT ACTION **slice 5 iteration 5.5b: branding, feature flags, R4S-7 desktop request model and remaining UXX-03 states**. Slice 5 remains `in_progress`. Commit before any reviewer; no reviewer was dispatched, no tag was created and no push occurred. `opencode.json` remains uncommitted/unchanged.

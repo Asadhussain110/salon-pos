@@ -1,6 +1,75 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
+## Slice 5, Iteration 5.5 - banners + D13 finish-setup (2026-12-08)
+
+Owner cap split: items 3 (UXX-04 banner VM) and 4 (D13 finish-setup) delivered; items 1/2/5/6 handed to 5.5b. No reviewer dispatched. One test run at a time; no other agent session.
+
+STEP 0 blocking gate (baseline tree, before edits):
+```
+& .\tools\harness\setup_harness.ps1
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+
+& .\tools\test_functions.ps1
+ok | 43 passed | 0 failed (21s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed: 0, Passed: 398, Skipped: 0, Total: 398, Duration: 1 m 30 s
+```
+
+Tests-first: `PresentationSetupTests` failed compilation against the missing ViewModels/service, then focused green:
+```
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --no-restore --filter FullyQualifiedName~PresentationSetupTests
+Passed!  - Failed: 0, Passed: 4, Skipped: 0, Total: 4, Duration: 1 s
+```
+
+Mutation check (helper must not receive the manager-only drift-ack banner). Temporarily changed `isManagerOrOwner ? "drift-ack" : "clock-drift"` to `"drift-ack"`:
+```
+Failed UXX-04/UXX-03: banners are deterministic, escaped, deduplicated, role-aware and stateful
+Assert.DoesNotContain() Failure: Filter matched in collection
+Collection: [BannerItem { Key = license-read-only ... }, ..., BannerItem { Key = drift-ack, Text = PC clock differs ... }, ...]
+Failed!  - Failed: 1, Passed: 0, Skipped: 0, Total: 1
+```
+Exact restore -> focused 4/4 GREEN (output above). No test deleted, skipped or weakened.
+
+Final gates on the exact final tree (one suite at a time):
+```
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed: 0, Passed: 402, Skipped: 0, Total: 402, Duration: 1 m 26 s
+
+& .\tools\test_functions.ps1
+ok | 43 passed | 0 failed (21s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+
+& .\tools\scan_secrets.ps1
+SECRET SCAN: clean (518 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+
+python .\tools\trace.py
+Found 131 requirement IDs
+UXX-03: AUTO test in desktop\Salon.Tests\PresentationSetupTests.cs
+UXX-04: AUTO test in desktop\Salon.Tests\HeartbeatNoticesTests.cs
+FAIL: 73 requirement(s) not covered by any test: ... (exit 1, EXPECTED before final project gate)
+AUTO 58 / UNCOVERED 73 (was 57 / 74; UXX-03 added; UXX-04 retained).
+```
+
+Scope evidence:
+- UXX-04 `BannerListViewModel`: fixed-priority license/stale/rollback/drift/unsynced/dead-letter/update/announcement banners, key de-duplication, manager-only drift acknowledgement, HTML-escaped announcement/update text, loading/empty/error/offline states. Mutation RED/restore above.
+- D13 `FinishSetupService` + `FinishSetupViewModel`: owner/manager + branch RLS mirror, central `devices.id`, global D1/D2 suggestion with collision skip, one-main-till rejection, windows-only device row + insert outbox in one local transaction, local identity activation, loading/content/empty/error/offline/completed states. ADR-012 records main-till and parent-order decisions.
+- R4S-7: ADR-013 records the owner-reissue/no-email decision; desktop request model handed to 5.5b and server operation to slice 12. No credential is displayed or logged.
+- Code+tests: **347 lines** (346 in four new files + one test-project reference), under the firm 350 cap. Docs/evidence excluded.
+- NOT VERIFIED: WPF visual binding (5.5b), a live PostgREST push of this new device row (existing generic outbox/RLS harness coverage is reused; this iteration asserts the local row/outbox contract), real GoTrue/email (ADR-001), update signature/install (slice 11).
+
 ## Slice 5, Iteration 5.4d - staff_private pull protection + real-harness set_staff_pin (2026-12-08)
 ```
 STEP 0 (one suite at a time; no other agent session running):
