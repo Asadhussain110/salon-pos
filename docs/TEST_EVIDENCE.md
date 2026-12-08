@@ -5746,3 +5746,87 @@ python -m graphify update .
 warning: 1 file(s) had syntax errors ... mobile/linux/runner/my_application.h (pre-existing)
 ```
 
+# Slice 5, iteration 5.6b - branding, feature flags, remaining UXX-03 states (2026-12-08)
+
+## STEP 0 baseline (before restoring Part A)
+```
+& .\tools\harness\setup_harness.ps1
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete.
+dotnet test .\desktop\Salon.slnx --no-restore --nologo
+Passed!  - Failed:     0, Passed:   411, Skipped:     0, Total:   411, Duration: 1 m 33 s
+& .\tools\test_functions.ps1
+ok | 43 passed | 0 failed (20s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+```
+
+## STEP 2 tests first + focused verification
+```
+dotnet test --filter FullyQualifiedName~BrandingFeatureTests   (tests copied, production files absent)
+error CS0103: FeatureFlags / BrandingViewModel does not exist -> exit 1 (EXPECTED RED)
+
+Production files restored from %TEMP%\opencode\5_6b:
+dotnet test --filter FullyQualifiedName~BrandingFeatureTests
+Passed!  - Failed:     0, Passed:    11, Skipped:     0, Total:    11, Duration: 89 ms
+```
+The restored files were reviewed, not blindly trusted: FeatureFlags is the pure known-six gate with unknown/missing/null/false off; BrandingViewModel trims/bounds/escapes display_name, validates absolute https logo_url, exposes Loading/Content/Empty/Error/Offline and holds no HttpClient. One SEC-01/LIC-07 non-disclosure test was added to the preserved suite (10 tests + 1 new = 11).
+
+## Mutation check (required 5.6b scenario: unknown flag let through as ON)
+```
+FeatureFlags.IsEnabled: Known.Contains(flag) -> (Known.Contains(flag) || true)
+dotnet test --filter FullyQualifiedName~BrandingFeatureTests
+Failed!  - Failed:     1, Passed:    10, Total:    11
+  LIC08_FeatureGate_KnownOnly line 63: Assert.False() Failure (unknown_flag enabled)
+
+Exact restore from %TEMP%\opencode\5_6b (SHA256 6ED43E03C97806416E76AB854A696574CCFBA942A412EC696467C1928BA3BF04 matches source and restored file),
+timestamp-forced rebuild, then:
+Passed!  - Failed:     0, Passed:    11, Skipped:     0, Total:    11, Duration: 52 ms
+```
+No residual mutation remains (the stale-timestamp first restore was rebuilt before accepting GREEN).
+
+## Final gates on the exact final tree
+```
+dotnet test .\desktop\Salon.slnx --no-restore --nologo
+Passed!  - Failed:     0, Passed:   422, Skipped:     0, Total:   422, Duration: 1 m 37 s
+(411 baseline + 11 new tests; zero failed/skipped)
+
+& .\tools\test_functions.ps1
+ok | 43 passed | 0 failed (21s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+
+& .\tools\scan_secrets.ps1
+SECRET SCAN: clean (524 files scanned, 15 rules)
+(first run flagged the new test's `token = "..."` fixture variable; renamed to credentialValue, no scanner rule changed, re-run clean)
+
+& .\tools\check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+
+python tools/trace.py
+Found 131 requirement IDs; 60 AUTO / 71 UNCOVERED; TRACE_EXIT=1 (EXPECTED before the final project gate)
+LIC-07: AUTO test in desktop\Salon.Tests\BrandingFeatureTests.cs
+LIC-08: AUTO test in desktop\Salon.Tests\BrandingFeatureTests.cs
+UXX-03: AUTO test in desktop\Salon.Tests\BrandingFeatureTests.cs
+```
+
+Code+tests: 187 lines (FeatureFlags.cs 24 + BrandingViewModel.cs 46 + BrandingFeatureTests.cs 117), docs/evidence/fixtures excluded, inside the firm ~250 cap. NOT VERIFIED: WPF visuals (ViewModels only), real GoTrue/email (ADR-001), real deployment.
+
+Post-RECORD gates (docs-only changes after the code/test runs):
+```
+& .\tools\scan_secrets.ps1
+SECRET SCAN: clean (524 files scanned, 15 rules)
+& .\tools\check_sql_hashes.ps1
+All SQL file hashes verified.
+python tools/trace.py
+AUTO=60 UNCOVERED=71; TRACE_EXIT=1 (EXPECTED)
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
+[graphify watch] No code-graph topology changes detected; outputs left untouched.
+Graph remains 3267 nodes, 8548 edges, 156 communities (2026-12-08, slice 5.6b).
+Pre-existing warning: mobile/linux/runner/my_application.h syntax error; no LLM used.
+```
+

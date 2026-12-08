@@ -2992,3 +2992,48 @@ No CRITICAL/HIGH/MEDIUM product finding was reproduced. Mutation check: removing
 
 Part B is complete in **5.6** at **334 code+test lines**. Part A is handed off as **5.6b** with its three files preserved in `%TEMP%\opencode\5_6b`. R4S-7 desktop request model is deferred to slice 8 or 9 (owner: slice 8/9 with the staff-login UI; ADR-013 remains the accepted decision; server operation slice 12). REQUIREMENTS, TEST_EVIDENCE and this log are updated; PROGRESS.md records the real line count, iteration counter, budget status and NEXT ACTION **slice 5 iteration 5.6b: branding, feature flags and remaining UXX-03 states**. Slice 5 remains `in_progress`. No tag, no push, no SQL/master/framework/dependency change; `opencode.json` remains uncommitted/unchanged. AGENTS.md and `.opencode/command/continue.md` remain untracked and were not re-added.
 Owner clarification (2026-12-08): the R4S-7 desktop request model owner is **slice 9** (staff/PIN screens); slice 8 is not an owner. ADR-013's Edge operation remains slice 12.
+# Slice 5, Iteration 5.6b - branding, feature flags, remaining UXX-03 states (2026-12-08)
+
+## STEP 1 PLAN (firm cap about 250 code+test lines, docs/evidence/fixtures excluded)
+
+1. Scope: restore the three preserved Part A files from %TEMP%\opencode\5_6b after reviewing them: Salon.Core/FeatureFlags.cs, Salon.ViewModels/BrandingViewModel.cs, Salon.Tests/BrandingFeatureTests.cs; no WPF, SQL 01..04, master prompt, framework, dependency or tag change. Tests are copied first and must fail to compile before production files are restored.
+2. LIC-07: bounded trimmed display_name (max 120) and absolute https-only logo_url (max 2048) exposed as HTML-escaped display values; the ViewModel has no HttpClient/fetch path and exposes Loading/Content/Empty/Error/Offline states.
+3. LIC-08: pure gate over exactly fingerprint, barcode, cash_drawer, thermal_printer, inventory, multi_branch; unknown, missing, false and null flag names/dictionaries are off; printer_port style per-PC hardware choices remain local settings and cannot be enabled by the token.
+4. UXX-03: re-assert the 5.5 BannerListViewModel and FinishSetupViewModel loading/empty/error/offline surfaces in the same suite; no new WPF visual claim. Add one SEC-01/LIC-07 non-disclosure assertion so activation token/anon key/device id cannot reach branding renderings.
+5. Contract/design: LIC-07, LIC-08, UXX-03, SEC-01; reuse ActivationState, ViewStatus, BannerListViewModel, FinishSetupViewModel; no new server path, SQL identifier, K# or D# change. Baseline before restore: harness healthy, .NET 411/411, Deno 43/43 + central 18/18.
+6. VERIFY: focused branding/feature tests first RED (compile) then GREEN after production restore; mutation check lets an unknown flag through as on, confirms the LIC-08 test fails, exact restore; then one full dotnet test (expect 421), tools/test_functions.ps1 (expect 43), secret scan, SQL hashes and trace once each.
+7. Real command output pasted into TEST_EVIDENCE.md; code+tests line count measured against the firm ~250 cap; docs/evidence/fixtures excluded.
+8. STEP 4 CRITIQUE by explicit self-critique role switch (no reviewer dispatched by owner instruction); independent DeepSeek review is the NEXT ACTION. Fix every reproduced CRITICAL/HIGH/MEDIUM before RECORD.
+9. RECORD: update REQUIREMENTS LIC-07/LIC-08/UXX-03 statuses, PROGRESS.md real line count, iterations used against 250 and NEXT ACTION exactly "slice 5 independent review (DeepSeek, own session)"; rebuild graphify; commit explicit paths only.
+10. Guardrails: no push, no tag, opencode.json uncommitted, AGENTS.md and .opencode/command/continue.md stay untracked; one test run at a time; PowerShell 5.1 .ps1 only.
+## STEP 2/3 GENERATE + VERIFY (5.6b final)
+
+- Tests copied first and proven RED (CS0103 missing FeatureFlags/BrandingViewModel). Production files restored from %TEMP%\opencode\5_6b after review; focused GREEN 11/11 (10 preserved + 1 new SEC-01/LIC-07 non-disclosure fact).
+- Reviewed implementation: FeatureFlags is the pure known-six gate (unknown/missing/false/null off); BrandingViewModel trims/bounds display_name (120), validates absolute https logo_url (2048), HTML-escapes display values, exposes Loading/Content/Empty/Error/Offline and contains no HttpClient/fetch path. Existing 5.5 banner/finish-setup state surfaces are re-asserted, not reimplemented.
+- Mutation check: changing Known.Contains(flag) to (Known.Contains(flag) || true) made LIC08_FeatureGate_KnownOnly RED (1 failed, 10 passed); exact restore from temp (SHA256 6ED43E03...BF04 identical) plus timestamp-forced rebuild returned GREEN 11/11. A first restore appeared red only because MSBuild skipped recompilation of an older-timestamped restored file; the forced rebuild proved the exact source green.
+- Final gates on the exact final tree: full .NET 422/422 (411 baseline + 11 new), zero failed/skipped (1 m 37 s); Deno 43/43 + central baseline 18/18; secret scan clean 524 files/15 rules; SQL/master hashes OK; trace 60 AUTO / 71 UNCOVERED expected exit 1 (LIC-07, LIC-08, UXX-03 AUTO).
+- Code+tests 187 lines (FeatureFlags 24 + BrandingViewModel 46 + BrandingFeatureTests 117), inside the firm ~250 cap. NOT VERIFIED: WPF visuals, real GoTrue/email (ADR-001), real deployment.
+
+## STEP 4 CRITIQUE (explicit self-critique role switch; no reviewer dispatched per owner instruction)
+
+| ID | Severity | Candidate / adversarial question | Evidence and disposition |
+|----|----------|----------------------------------|--------------------------|
+| C56b-1 | MEDIUM candidate | Did the new secret-non-disclosure test itself leak a credential pattern? | The scanner flagged 	oken = "token-value-must-not-render" as an assigned credential. FIXED by renaming the local to credentialValue; no scanner rule changed. Re-run clean 524 files/15 rules. |
+| C56b-2 | HIGH candidate | Can an unknown/per-PC flag be enabled by the token? | REJECTED by the Known gate; mutation (Known.Contains(flag) || true) made LIC08_FeatureGate_KnownOnly RED (1 failed); exact restore GREEN 11/11. printer_port is explicitly pinned false. |
+| C56b-3 | MEDIUM candidate | Can an http/javascript/protocol-relative/over-length logo URL reach the image loader? | REJECTED: ValidHttpsLogo requires a non-blank absolute URI, https scheme and <=2048 chars; theory covers http, javascript, //, relative, https:// and empty; over-length fact rejects. |
+| C56b-4 | MEDIUM candidate | Can activation token/anon key/device id appear in branding renderings? | REJECTED by construction (only DisplayName/LogoUrl/LogoUrlHtml/Status are exposed) and by LIC07_Branding_OmitsActivationSecrets; BrandingViewModel holds no ActivationState reference. |
+| C56b-5 | NOTE | Are 5.5 UXX-03 surfaces complete and preserved? | Banner loading/error/offline/empty and finish-setup loading/empty/offline/error are re-asserted; no new WPF visual claim. |
+| C56b-6 | NOTE | Plan estimated 421 final tests; actual is 422. | Arithmetic correction: 411 baseline + 10 preserved + 1 new SEC fact = 422. No test hidden, skipped or deleted. |
+
+No CRITICAL/HIGH/MEDIUM/LOW product finding was reproduced. Independent DeepSeek review remains the NEXT ACTION.
+
+### Section 3.2 checklist (5.6b scope)
+
+- **Spec fidelity YES, scoped:** LIC-07/LIC-08/UXX-03 are AUTO in BrandingFeatureTests; no new server path, SQL identifier, dependency, framework, WPF or tag change. R4S-7 stays deferred to slice 9 (ADR-013 stands).
+- **Money N/A:** no money/bill/till/ledger code changed. **Sync/offline YES within scope:** no sync path changed; branding/feature state is platform-neutral and offline state surfaces are tested.
+- **Security YES within ADR-001:** https-only bounded logo, escaped bounded display name, secret non-disclosure test, secret scan clean; no token/key/fingerprint/PIN/password is exposed by the new ViewModels. Real GoTrue/email/WPF remain unclaimed.
+- **Quality YES:** full .NET 422/422, Deno 43/43 + central 18/18, scan clean 524 files, hashes OK, trace 60 AUTO / 71 UNCOVERED expected exit 1; mutation RED/restore GREEN; no test skipped/deleted/weakened. Code+tests 187 lines, within the firm ~250 cap.
+
+## STEP 6 RECORD
+
+5.6b is complete at 187 code+test lines. REQUIREMENTS LIC-07/LIC-08/UXX-03, TEST_EVIDENCE and this log are updated; PROGRESS.md records the real line count, iteration counter against 250 and NEXT ACTION **slice 5 independent review (DeepSeek, own session)**. Slice 5 remains in_progress. No tag, no push, no SQL/master/framework/dependency change; opencode.json remains uncommitted; AGENTS.md and .opencode/command/continue.md remain untracked and were not re-added.
