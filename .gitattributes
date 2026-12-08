@@ -1,0 +1,9 @@
+# Line endings for hash-pinned files.
+# sql/SHA256SUMS pins exact bytes. Keep these files LF in the repository AND in the
+# working tree, otherwise a Windows checkout (core.autocrlf=true) rewrites them to CRLF and
+# tools/check_sql_hashes.ps1 fails on unchanged content. See docs/BUDGET_AMENDMENT.md.
+docs/MASTER_PROMPT.md text eol=lf
+sql/01_admin_control.sql text eol=lf
+sql/02_salon_template.sql text eol=lf
+sql/03_admin_queries.sql text eol=lf
+sql/04_salon_queries.sql text eol=lf

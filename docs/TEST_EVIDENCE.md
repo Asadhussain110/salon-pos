@@ -1,6 +1,84 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
+## Budget amendment (2026-12-08) - iteration cap 100 -> 250 (owner-authorized; not a slice iteration)
+
+Scope: `docs/MASTER_PROMPT.md` §4.3/§4.4 numbers only (100 -> 250), recorded in
+`docs/BUDGET_AMENDMENT.md`. No source, test, migration or requirement row changed.
+Per-commit intent: content commit `d65ffb7` leaves the hash gate RED on purpose; the
+gate commit (this evidence + `sql/SHA256SUMS` + `.gitattributes`) makes it GREEN.
+
+Before the edit, baseline gate on the unmodified tree:
+```
+& .\tools\check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+EXIT=0
+```
+
+After editing the master prompt, before re-pinning (intentional RED - the gate caught the edit):
+```
+& .\tools\check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+Hash mismatch for docs/MASTER_PROMPT.md
+  Expected: 7f973808dbbee3925e0e0dc966d739327263126d046375ecf90703c3fd2239b5
+  Actual:   56b43ef42c190131c1aa5cbb5987f10e9aa43e73a1d6dfd4fc535eab5b6c6b35
+SHA256SUMS verification FAILED
+EXIT=1
+```
+
+Same check run against the *committed* content commit `d65ffb7` (blobs exported to a temp
+tree, so the uncommitted re-pin cannot mask it):
+```
+& .\tools\check_sql_hashes.ps1 -SumsFile sql\SHA256SUMS      # in the d65ffb7 blob export
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+Hash mismatch for docs/MASTER_PROMPT.md
+  Expected: 7f973808dbbee3925e0e0dc966d739327263126d046375ecf90703c3fd2239b5
+  Actual:   56b43ef42c190131c1aa5cbb5987f10e9aa43e73a1d6dfd4fc535eab5b6c6b35
+SHA256SUMS verification FAILED
+EXIT=1
+```
+
+After the deliberate re-pin (`sql/SHA256SUMS` line 5 -> `56b43ef4...`):
+```
+& .\tools\check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+EXIT=0
+```
+
+Secret scan on the amended tree:
+```
+& .\tools\scan_secrets.ps1
+SECRET SCAN: clean (520 files scanned, 15 rules)
+EXIT=0
+```
+
+Hash provenance: `git cat-file blob 12f949e:docs/MASTER_PROMPT.md` hashes to the old
+`7f9738...93b5`; `git cat-file blob d65ffb7:docs/MASTER_PROMPT.md` hashes to the new
+`56b43e...6b35`. Both blobs are LF; `.gitattributes` now pins `text eol=lf` for the five
+hash-pinned files so a Windows `core.autocrlf=true` checkout cannot rewrite line endings
+and fail the gate on unchanged content.
+
+NOT RUN: `dotnet test`, `tools/test_functions.ps1`, `tools/trace.py`. This change touches
+no code, test name or REQ row, so their last recorded results (2026-12-08 slice 5.5:
+.NET 402/402, Deno 43/43 + 18/18 baseline, trace 58 AUTO / 73 UNCOVERED) are unchanged
+and were not re-measured here.
+
 ## Slice 5, Iteration 5.5 - banners + D13 finish-setup (2026-12-08)
 
 Owner cap split: items 3 (UXX-04 banner VM) and 4 (D13 finish-setup) delivered; items 1/2/5/6 handed to 5.5b. No reviewer dispatched. One test run at a time; no other agent session.
