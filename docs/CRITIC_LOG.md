@@ -2954,3 +2954,40 @@ No CRITICAL/HIGH/MEDIUM/LOW product finding was reproduced. Six adversarial risk
 ## STEP 6 RECORD
 
 Items 3 and 4 are complete in **5.5**; items 1, 2, 5 and 6 move intact to **5.5b**. R4S-7's decision is recorded in ADR-013 with server work in slice 12. Graphify rebuilt **3159 nodes / 8233 edges / 167 communities** after the final code/docs changes. REQUIREMENTS, TEST_EVIDENCE and this log are updated; PROGRESS.md records the real line count and NEXT ACTION **slice 5 iteration 5.5b: branding, feature flags, R4S-7 desktop request model and remaining UXX-03 states**. Slice 5 remains `in_progress`. Commit before any reviewer; no reviewer was dispatched, no tag was created and no push occurred. `opencode.json` remains uncommitted/unchanged.
+# Slice 5, Iteration 5.6 (merged 5.5b) - branding, feature flags, fault/security tests (2026-12-08)
+
+## STEP 1 PLAN (firm cap about 400 code+test lines; Part B first if it does not fit)
+
+1. Scope: owner-merged 5.6/5.5b. Part A = LIC-07 branding, LIC-08 feature-flag gate, remaining UXX-03 state coverage. Part B = slice-5 fault/security scenarios. R4S-7 desktop request model is SKIPPED and deferred to slice 8 or 9; ADR-013 stands (owner recorded below).
+2. New files: `Salon.Core/FeatureFlags.cs`, `Salon.ViewModels/BrandingViewModel.cs`, `Salon.Tests/BrandingFeatureTests.cs`, `Salon.Tests/Slice5FaultTests.cs`. No SQL 01..04, master prompt, framework or dependency change.
+3. Branding: bounded trimmed display name + https-only absolute logo URL, HTML-escaped display values; the ViewModel holds no HttpClient and never fetches. Feature gate: exactly fingerprint, barcode, cash_drawer, thermal_printer, inventory, multi_branch; unknown/missing/false all off; per-PC hardware choices stay local settings (not flags).
+4. UXX-03: new branding VM exposes Loading/Content/Empty/Error/Offline; re-assert the 5.5 banner/finish-setup state surfaces (already complete) in the same suite. No WPF visual claim.
+5. Faults: tampered/truncated stored token fails closed; clock rollback blocks checkout; revoked heartbeat refused then offline token ladder reaches locked; consumed refresh token + kill before atomic save recovers or asks password once without a loop; D10 restore registers a new device/prefix while restored unsent outbox payloads keep original device_id (reuse FinishSetupService/outbox, test only); max_seen deletion fails closed through the provider; two PCs/two actors isolation.
+6. Security: capture Console plus exception/store renderings for token, key, PIN, password and machine fingerprint across the fault scenarios; assert none appears. Also assert safe fixed errors.
+7. Contract/design: D2 (max_seen/rollback/offline ladder), D3 (per-actor refresh/session isolation), D10 (restore identity/prefix/outbox), LIC-02/03/06/07/08/10, SEC-01/03/04, UXX-03. Reuse existing production logic; no new server path or SQL identifier.
+8. Verification: focused tests, one full `dotnet test` (expect 402+new), one `tools/test_functions.ps1` (expect 43), secret scan, SQL hashes, trace, graphify; mutation check (allow rollback checkout OR accept truncated token) RED then exact restore; paste real output into TEST_EVIDENCE.md.
+9. No in-session reviewer (owner instruction); independent review runs as its own DeepSeek session. Commit explicit paths only; no tag, no push, `opencode.json` uncommitted, AGENTS.md/continue.md untracked and not re-added.
+10. RECORD: real line count, iteration counter/budget in PROGRESS.md; NEXT ACTION exactly `slice 5 independent review (DeepSeek, own session)`; stop and report.
+## STEP 4 CRITIQUE (self-critique role switch; no reviewer dispatched per owner instruction)
+
+| ID | Severity | Candidate / adversarial question | Evidence and disposition |
+|----|----------|----------------------------------|--------------------------|
+| C56-1 | HIGH candidate | Does a revoked device actually stop refreshing and reach locked, or only throw? | Heartbeat 401 throws fixed `HeartbeatException`, saves nothing, then the stored token's D2 offline ladder reaches `Locked` at valid_until+30 with checkout/new writes false. Test `LIC10_RevokedHeartbeat_AppReachesLocked`. Real Deno revocation refusal remains green. |
+| C56-2 | HIGH candidate | Can a consumed refresh token after a kill loop forever? | Save fault at Rename leaves the old DPAPI file; a restarted provider's single refresh gets 400, sets `NeedsPasswordSignIn`, the next call makes no HTTP request (RefreshCalls stays 2), and password sign-in clears the flag. Test `SEC03_ConsumedRefreshThenKill_PasswordOnceNoLoop`. |
+| C56-3 | MEDIUM candidate | Does the D10 restore test weaken or invent production logic? | Test-only: copies a closed SQLCipher DB+key, reuses `FinishSetupService` to register the central id with next free global prefix D2, and asserts the restored unsent customer outbox payload still carries the original `device_id`; `DeviceIdentityStore.GetRequired` returns the new identity. No restore implementation claimed (slice 11). |
+| C56-4 | MEDIUM candidate | Can secrets leak through captured logs/stored errors? | Captured Console + activation/heartbeat/sign-in exception text + activation/PIN renderings + DPAPI refresh file bytes contain no token, anon key, raw machine fingerprint, activation code, email, password or PIN. Fixed safe errors only. Existing suite-wide redaction tests remain green. |
+| C56-5 | NOTE | Are the other fault scenarios real? | Tampered/truncated stored token fails closed through `StoredLicenseStateProvider`; clock rollback blocks checkout and new writes; deleted max_seen fails closed through the provider; two PCs/two actors have isolated per-PC refresh files and per-PC highest-role sync-down. All 9 tests pass. |
+| C56-6 | NOTE | Cap and handoff | Combined Part A+B measured 506 lines, over the firm ~400 cap. Part B delivered at 334 lines; Part A moved intact (already green with these tests) to `%TEMP%\opencode\5_6b` as 5.6b. No test was deleted or weakened; the branding/feature tests move with their files. |
+
+No CRITICAL/HIGH/MEDIUM product finding was reproduced. Mutation check: removing `!rollback` from `IsCheckoutAllowed` made `LIC06_ClockMovedBack_BlocksCheckout` RED (1 failed), exact restore returned 9/9 and left no diff.
+
+### Section 3.2 checklist (5.6 Part B scope)
+
+- **Spec fidelity YES, scoped:** LIC-02/03/06/10, SEC-01/03/04 and D2/D3/D10 fault coverage added. LIC-07/LIC-08 and remaining branding UXX-03 states are explicitly 5.6b; R4S-7 desktop request model deferred to slice 8 or 9 with ADR-013 unchanged.
+- **Money N/A:** no money/bill/till/ledger code changed. **Sync/offline YES within scope:** D10 restored outbox device_id preservation and per-PC actor/session isolation are tested; no new sync path.
+- **Security YES within ADR-001:** fail-closed token/clock/max_seen/revocation/refresh-crash paths and captured-log/stored-error secret assertions are green. Real GoTrue/email/WPF/backup transport remain unclaimed.
+- **Quality YES:** full .NET 411/411, Deno 43/43 + central 18/18, secret scan clean 521 files, hashes OK, trace 58 AUTO / 73 UNCOVERED expected exit 1; mutation RED/restore proven; no test skipped/deleted/weakened. Code+tests 334 lines (Part B only), within the firm cap.
+
+## STEP 6 RECORD
+
+Part B is complete in **5.6** at **334 code+test lines**. Part A is handed off as **5.6b** with its three files preserved in `%TEMP%\opencode\5_6b`. R4S-7 desktop request model is deferred to slice 8 or 9 (owner: slice 8/9 with the staff-login UI; ADR-013 remains the accepted decision; server operation slice 12). REQUIREMENTS, TEST_EVIDENCE and this log are updated; PROGRESS.md records the real line count, iteration counter, budget status and NEXT ACTION **slice 5 iteration 5.6b: branding, feature flags and remaining UXX-03 states**. Slice 5 remains `in_progress`. No tag, no push, no SQL/master/framework/dependency change; `opencode.json` remains uncommitted/unchanged. AGENTS.md and `.opencode/command/continue.md` remain untracked and were not re-added.

@@ -5672,3 +5672,77 @@ python -m graphify update .
 
 NOT VERIFIED: real Supabase and GoTrue, the real Edge runtime, and real deployment/ingress behavior. Migrations 000, 001, 002, 003 and 004 are local-only and await human review before any deployment. No `/sql/01..04` or master-prompt file changed; `opencode.json` remains uncommitted.
 
+## Slice 5 iteration 5.6 (Part B only; cap split) - fault/security tests (2026-12-08)
+
+Owner cap rule: combined Part A + Part B measured 506 code+test lines, over the firm ~400 cap. Part B (fault/security, 334 lines) is delivered; Part A (branding/feature flags/UXX-03 states) is handed off as 5.6b. Its three green files are preserved at `%TEMP%\opencode\5_6b` (FeatureFlags.cs, BrandingViewModel.cs, BrandingFeatureTests.cs). R4S-7 desktop request model is skipped and deferred to slice 8 or 9; ADR-013 stands.
+
+STEP 0 baseline (before changes):
+```
+& .\tools\harness\setup_harness.ps1
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete.
+
+& .\tools\test_functions.ps1
+ok | 43 passed | 0 failed (44s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed: 0, Passed: 402, Skipped: 0, Total: 402, Duration: 2 m 12 s
+```
+
+New Part B tests (focused):
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~Slice5FaultTests"
+Passed!  - Failed: 0, Passed: 9, Skipped: 0, Total: 9
+```
+
+Mutation check (deliberate product mutation, then exact restore):
+```
+# LicenseStateMachine.Compute: IsCheckoutAllowed without !rollback
+dotnet test --filter "FullyQualifiedName~Slice5FaultTests.LIC06_ClockMovedBack"
+Failed LIC-06: clock moved back blocks checkout
+Assert.False() Failure: Expected False, Actual True
+Failed! - Failed: 1, Passed: 0, Skipped: 0, Total: 1
+# exact restore -> focused 9/9 green; git diff shows no LicenseStateMachine.cs change
+```
+
+Final gates on the exact final tree:
+```
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed: 0, Passed: 411, Skipped: 0, Total: 411, Duration: 1 m 17 s
+
+& .\tools\test_functions.ps1
+ok | 43 passed | 0 failed (19s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+
+& .\tools\scan_secrets.ps1
+SECRET SCAN: clean (521 files scanned, 15 rules)
+
+& .\tools\check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+
+python tools/trace.py
+Found 131 requirement IDs; 58 AUTO / 73 UNCOVERED; TRACE_EXIT=1 (EXPECTED before the final project gate)
+```
+
+Code+tests: 334 lines (Slice5FaultTests.cs only), docs/evidence/fixtures excluded. No product code changed in this iteration; all fault scenarios reuse existing production logic. NOT VERIFIED: WPF visuals (5.6b), real GoTrue/email (ADR-001), live backup/restore (slice 11; D10 local restore/outbox contract tested only), real deployment.
+
+Post-doc-update gate re-run (same tree):
+```
+& .\tools\scan_secrets.ps1
+SECRET SCAN: clean (521 files scanned, 15 rules)
+& .\tools\check_sql_hashes.ps1
+All SQL file hashes verified.
+python tools/trace.py
+Found 131 requirement IDs; 58 AUTO / 73 UNCOVERED; TRACE_EXIT=1 (EXPECTED)
+python -m graphify update .
+[graphify watch] Rebuilt: 3230 nodes, 8467 edges, 164 communities
+warning: 1 file(s) had syntax errors ... mobile/linux/runner/my_application.h (pre-existing)
+```
+
