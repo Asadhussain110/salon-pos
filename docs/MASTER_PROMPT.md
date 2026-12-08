@@ -562,7 +562,7 @@ Stop ONLY when every gate holds at the same time in the final regression pass:
 ## 4.3 Stall and safety stops
 
 - STALL: two consecutive iterations of one slice with the same set of open findings → stop iterating that slice, change approach (simplify or split), log why.
-- BUDGET: hard limit of 100 total iterations (sessions may be resumed). At the limit write the final report with the real state and remaining work in priority order.
+- BUDGET: hard limit of 250 total iterations (sessions may be resumed). Amendment 2026-12-08 raised this from 100 at the owner's direction; see `/docs/BUDGET_AMENDMENT.md`. At the limit write the final report with the real state and remaining work in priority order.
 - RISK: a change that would break a hard rule in 1.10 is stopped and logged. Never "temporarily" break a rule.
 - Never mark COMPLETE to end the loop.
 
@@ -571,7 +571,7 @@ Stop ONLY when every gate holds at the same time in the final regression pass:
 ```
 FINAL REPORT
 Status: COMPLETE | INCOMPLETE (reason)
-Iterations used: N of 100
+Iterations used: N of 250
 Gates: G1..G12 each PASS/FAIL with evidence file and line
 Requirement coverage: count covered / total, list of any manual-only IDs
 Open findings: table by severity with IDs
