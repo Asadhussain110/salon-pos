@@ -68,6 +68,28 @@ SECRET SCAN: clean (520 files scanned, 15 rules)
 EXIT=0
 ```
 
+Fresh-checkout stability check (this machine has `core.autocrlf=true`; local clone of the
+gate commit, i.e. the tree a reviewer or a new session actually gets):
+```
+git clone . %TEMP%\salonpos_gateclone
+cd %TEMP%\salonpos_gateclone
+git log --oneline -1
+0c602ac chore: re-pin MASTER_PROMPT hash after owner budget amendment
+git check-attr text eol -- docs/MASTER_PROMPT.md
+docs/MASTER_PROMPT.md: text: set
+docs/MASTER_PROMPT.md: eol: lf
+(Get-FileHash docs\MASTER_PROMPT.md -Algorithm SHA256).Hash.ToLower()
+56b43ef42c190131c1aa5cbb5987f10e9aa43e73a1d6dfd4fc535eab5b6c6b35
+& .\tools\check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+EXIT=0
+```
+
 Hash provenance: `git cat-file blob 12f949e:docs/MASTER_PROMPT.md` hashes to the old
 `7f9738...93b5`; `git cat-file blob d65ffb7:docs/MASTER_PROMPT.md` hashes to the new
 `56b43e...6b35`. Both blobs are LF; `.gitattributes` now pins `text eol=lf` for the five
