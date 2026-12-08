@@ -5674,7 +5674,7 @@ NOT VERIFIED: real Supabase and GoTrue, the real Edge runtime, and real deployme
 
 ## Slice 5 iteration 5.6 (Part B only; cap split) - fault/security tests (2026-12-08)
 
-Owner cap rule: combined Part A + Part B measured 506 code+test lines, over the firm ~400 cap. Part B (fault/security, 334 lines) is delivered; Part A (branding/feature flags/UXX-03 states) is handed off as 5.6b. Its three green files are preserved at `%TEMP%\opencode\5_6b` (FeatureFlags.cs, BrandingViewModel.cs, BrandingFeatureTests.cs). R4S-7 desktop request model is skipped and deferred to slice 8 or 9; ADR-013 stands.
+Owner cap rule: combined Part A + Part B measured 506 code+test lines, over the firm ~400 cap. Part B (fault/security, 334 lines) is delivered; Part A (branding/feature flags/UXX-03 states) is handed off as 5.6b. Its three green files are preserved at `%TEMP%\opencode\5_6b` (FeatureFlags.cs, BrandingViewModel.cs, BrandingFeatureTests.cs). R4S-7 desktop request model is skipped and deferred to slice 9 (owner in CRITIC_LOG.md); ADR-013 stands.
 
 STEP 0 baseline (before changes):
 ```
