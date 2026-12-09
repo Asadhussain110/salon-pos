@@ -4,6 +4,7 @@ using System.Text.Json;
 using Salon.Core;
 using Salon.Data;
 using Salon.Services.Activation;
+using Salon.Services.Licensing;
 
 namespace Salon.Tests;
 
@@ -96,6 +97,18 @@ public sealed class ActivationClientTests : IDisposable
         Assert.Equal(0, store.SaveCount);
     }
 
+    [Fact(DisplayName = "LIC-03 R5-2: activation initializes the max_seen baseline and marks the activation record")]
+    public async Task LIC03_R5_2_ActivationInitializesMaxSeen()
+    {
+        var store = new MemoryStore();
+        var max = new RecordingMaxSeen();
+        var (client, _, _) = Client(store, Token(), maxSeen: max);
+        var state = await client.ActivateAsync("ABCDE-12345", "Front PC", CancellationToken.None);
+        Assert.Equal(1, max.InitializeCalls);
+        Assert.True(state.MaxSeenInitialized);
+        Assert.True((await store.LoadAsync(CancellationToken.None))!.MaxSeenInitialized);
+    }
+
     [Fact(DisplayName = "SEC-03: real Windows DPAPI protects activation token and anon key at rest")]
     public async Task SEC03_RealDpapi_ActivationRoundTrip()
     {
@@ -184,14 +197,15 @@ public sealed class ActivationClientTests : IDisposable
 
     private static (ActivationClient Client, StubHandler Handler, FakeIdentifier Source) Client(
         IActivationStore store, string token, DateTimeOffset? now = null, string? device = null,
-        string? body = null, System.Net.HttpStatusCode status = System.Net.HttpStatusCode.OK, bool transportFailure = false)
+        string? body = null, System.Net.HttpStatusCode status = System.Net.HttpStatusCode.OK,
+        bool transportFailure = false, IMaxSeenUtcStore? maxSeen = null)
     {
         var handler = new StubHandler(body ?? Response(token, device ?? Device), status, transportFailure);
         var source = new FakeIdentifier("test-only-raw-machine-guid");
         var keys = new Dictionary<string, byte[]> { [Vector.RootElement.GetProperty("handler_kid").GetString()!] =
             Base64Url(Vector.RootElement.GetProperty("handler_public_key").GetString()!) };
         return (new ActivationClient(new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") },
-            store, source, keys, new FixedClock(now ?? Now)), handler, source);
+            store, source, keys, new FixedClock(now ?? Now), maxSeen), handler, source);
     }
 
     private static ActivationState State(string token) => new("http://127.0.0.1:3001", "test-public-anon",
@@ -256,8 +270,30 @@ public sealed class ActivationClientTests : IDisposable
     private sealed class MemoryStore : IActivationStore
     {
         public int SaveCount { get; private set; }
-        public ValueTask SaveAsync(ActivationState state, CancellationToken cancellationToken) { SaveCount++; return ValueTask.CompletedTask; }
-        public ValueTask<ActivationState?> LoadAsync(CancellationToken cancellationToken) => ValueTask.FromResult<ActivationState?>(null);
+        public ActivationState? Current { get; private set; }
+        public ValueTask SaveAsync(ActivationState state, CancellationToken cancellationToken)
+        {
+            SaveCount++;
+            Current = state;
+            return ValueTask.CompletedTask;
+        }
+        public ValueTask<ActivationState?> LoadAsync(CancellationToken cancellationToken) => ValueTask.FromResult(Current);
+    }
+
+    private sealed class RecordingMaxSeen : IMaxSeenUtcStore
+    {
+        public int InitializeCalls { get; private set; }
+        public bool Initialized { get; private set; }
+        public ValueTask InitializeAsync(DateTimeOffset now, CancellationToken cancellationToken)
+        {
+            InitializeCalls++;
+            Initialized = true;
+            return ValueTask.CompletedTask;
+        }
+        public ValueTask<DateTimeOffset> ObserveAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(now);
+        public ValueTask<bool> HasBeenInitializedAsync(CancellationToken cancellationToken) =>
+            ValueTask.FromResult(Initialized);
     }
     public void Dispose() { if (Directory.Exists(_directory)) Directory.Delete(_directory, true); }
 }

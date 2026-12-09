@@ -2,11 +2,12 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Salon.Core;
+using Salon.Services.Licensing;
 
 namespace Salon.Services.Activation;
 
 public sealed class ActivationClient(HttpClient http, IActivationStore store, IMachineIdentifierSource identifiers,
-    IReadOnlyDictionary<string, byte[]> publicKeysByKid, TimeProvider clock)
+    IReadOnlyDictionary<string, byte[]> publicKeysByKid, TimeProvider clock, IMaxSeenUtcStore? maxSeen = null)
 {
     public async Task<ActivationState> ActivateAsync(string code, string deviceName, CancellationToken cancellationToken)
     {
@@ -25,16 +26,35 @@ public sealed class ActivationClient(HttpClient http, IActivationStore store, IM
             using var json = await ParseBounded(response.Content, cancellationToken);
             var root = json.RootElement;
             var branding = root.GetProperty("branding");
+            var salonId = Text(root, "salon_id");
+            if (!Guid.TryParse(salonId, out var salonGuid)) throw new ActivationException();
             var state = new ActivationState(Text(root, "salon_url"), Text(root, "anon_key"), Text(branding, "display_name"),
                 branding.GetProperty("logo_url").GetString(), root.GetProperty("features").Deserialize<Dictionary<string, bool>>()
-                ?? throw new ActivationException(), Text(root, "token"), Text(root, "device_id"));
+                ?? throw new ActivationException(), Text(root, "token"), Text(root, "device_id"), salonId);
             if (!ValidSalonUrl(state.SalonUrl) || string.IsNullOrWhiteSpace(state.AnonKey) || !Guid.TryParse(state.DeviceId, out var deviceId))
                 throw new ActivationException();
             var payload = LicenseStateMachine.VerifyToken(state.Token, publicKeysByKid);
             if (clock.GetUtcNow() > payload.ValidUntil || !Guid.TryParse(payload.Device, out var tokenDevice) || tokenDevice != deviceId ||
+                !Guid.TryParse(payload.Salon, out var tokenSalon) || tokenSalon != salonGuid ||
                 !string.Equals(payload.DisplayName, state.DisplayName, StringComparison.Ordinal) || !SameFeatures(payload.Features, state.Features))
                 throw new ActivationException();
             await store.SaveAsync(state, cancellationToken);
+            if (maxSeen is not null)
+            {
+                try
+                {
+                    // R5-2: activation is the production caller of InitializeAsync.
+                    await maxSeen.InitializeAsync(clock.GetUtcNow(), cancellationToken);
+                    state = state with { MaxSeenInitialized = true };
+                    await store.SaveAsync(state, cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+                catch
+                {
+                    // The activation record is durable; the first licence evaluation
+                    // performs the same safe repair if initialization did not finish.
+                }
+            }
             return state;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }

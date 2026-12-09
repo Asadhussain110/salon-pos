@@ -113,6 +113,7 @@ public sealed class LocalDataSchemaTests : IDisposable
             // The rebuilt tables really carry the /sql/02 foreign keys now.
             Assert.True(Scalar(db, "select count(*) from pragma_foreign_key_list('bill_payments');") > 0);
             Assert.Equal(0L, Scalar(db, "select count(*) from sqlite_schema where name like 'legacy_v3_%';"));
+            Assert.Equal(0L, Scalar(db, "select count(*) from sqlite_master where sql is not null and instr(sql, 'legacy_') > 0;"));
             using var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
             Assert.Equal("Keep me", context.Branches.Single(row => row.Id == branch).Name);
             Assert.Equal(branch, context.Devices.Single(row => row.Id == device).BranchId);

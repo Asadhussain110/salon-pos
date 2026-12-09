@@ -12,21 +12,38 @@ public interface IMaxSeenUtcStore
 {
     ValueTask InitializeAsync(DateTimeOffset now, CancellationToken cancellationToken);
     ValueTask<DateTimeOffset> ObserveAsync(DateTimeOffset now, CancellationToken cancellationToken);
+    ValueTask<bool> HasBeenInitializedAsync(CancellationToken cancellationToken);
 }
 
-/// <summary>Only first activation calls InitializeAsync; missing data thereafter fails closed.</summary>
+/// <summary>
+/// First activation calls InitializeAsync and writes a separate initialization marker.
+/// Missing data thereafter fails closed: the marker distinguishes a store that was
+/// deleted after first use from one that was never initialized (safe first-run repair).
+/// </summary>
 public sealed class DpapiMaxSeenUtcStore(string path, ILocalKeyProtector protector) : IMaxSeenUtcStore
 {
+    private string MarkerPath => path + ".initialized";
+
     public async ValueTask InitializeAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         try
         {
             using var gate = await AcquireAsync(cancellationToken);
-            if (File.Exists(path)) { await ReadAsync(cancellationToken); return; }
+            if (File.Exists(path)) { await ReadAsync(cancellationToken); WriteMarker(); return; }
             await WriteAsync(now, cancellationToken);
+            WriteMarker();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (ClockStateException) { throw; }
+        catch { throw new ClockStateException(); }
+    }
+
+    public ValueTask<bool> HasBeenInitializedAsync(CancellationToken cancellationToken) =>
+        ValueTask.FromResult(File.Exists(MarkerPath));
+
+    private void WriteMarker()
+    {
+        try { File.WriteAllText(MarkerPath, "1"); }
         catch { throw new ClockStateException(); }
     }
 
@@ -120,7 +137,29 @@ public sealed class StoredLicenseStateProvider(IActivationStore activations, IMa
         {
             var activation = await activations.LoadAsync(cancellationToken) ?? throw new LicenseStateException();
             var now = clock.GetUtcNow();
-            var maximum = await maxSeen.ObserveAsync(now, cancellationToken);
+            DateTimeOffset maximum;
+            try
+            {
+                maximum = await maxSeen.ObserveAsync(now, cancellationToken);
+                if (!activation.MaxSeenInitialized)
+                {
+                    // First successful evaluation after activation: record that the
+                    // max_seen baseline exists so later deletion fails closed.
+                    activation = activation with { MaxSeenInitialized = true };
+                    await activations.SaveAsync(activation, cancellationToken);
+                }
+            }
+            catch (ClockStateException) when (!activation.MaxSeenInitialized)
+            {
+                // Safe repair only for a store that was never initialized (for example
+                // a crash between saving activation and initializing max_seen). A store
+                // deleted after first use has the marker and still fails closed.
+                if (await maxSeen.HasBeenInitializedAsync(cancellationToken)) throw;
+                await maxSeen.InitializeAsync(now, cancellationToken);
+                activation = activation with { MaxSeenInitialized = true };
+                await activations.SaveAsync(activation, cancellationToken);
+                maximum = await maxSeen.ObserveAsync(now, cancellationToken);
+            }
             return LicenseStateMachine.Compute(new LicenseStateContext(now, activation.Token, publicKeysByKid,
                 null, previousEffectiveState, hasOpenBill, isIdle, maximum));
         }

@@ -84,7 +84,7 @@ export async function activate(request: Request, deps: ActivationDeps): Promise<
   }
   try {
     if (redeemed.deviceId !== proposedDeviceId) token = await issueToken(redeemed.deviceId);
-    return jsonResponse({ salon_url: c.salonUrl, anon_key: c.anonKey, branding: { display_name: c.displayName, logo_url: c.logoUrl }, features: c.features, token, device_id: redeemed.deviceId });
+    return jsonResponse({ salon_id: prepared.salonId, salon_url: c.salonUrl, anon_key: c.anonKey, branding: { display_name: c.displayName, logo_url: c.logoUrl }, features: c.features, token, device_id: redeemed.deviceId });
   } catch { return errorResponse("internal_error", 500); }
 }
 

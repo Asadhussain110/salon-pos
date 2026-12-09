@@ -32,12 +32,25 @@ public static class LocalSchema
         var (tables, _) = CanonicalDdl();
         if (!tables.TryGetValue("outbox", out var createSql))
             throw new InvalidOperationException("Local model has no canonical DDL for the outbox.");
-        Execute(connection, transaction, "alter table outbox rename to legacy_v9_outbox;");
-        Execute(connection, transaction, createSql);
+        // R5-3: SQLite's default ALTER TABLE RENAME rewrites dead_letter_resolutions'
+        // REFERENCES to the legacy name even with foreign_keys=OFF, and dropping the
+        // legacy table then leaves a dangling FK. legacy_alter_table=ON restores the
+        // old behaviour: the rename does not touch other tables' FK clauses, so the
+        // dependent FK keeps pointing at the name "outbox" throughout the rebuild.
         var list = string.Join(", ", columns.Select(column => "\"" + column + "\""));
-        Execute(connection, transaction,
-            $"insert into outbox ({list}) select {list} from legacy_v9_outbox;");
-        Execute(connection, transaction, "drop table legacy_v9_outbox;");
+        Execute(connection, transaction, "PRAGMA legacy_alter_table = ON;");
+        try
+        {
+            Execute(connection, transaction, "alter table outbox rename to legacy_v9_outbox;");
+            Execute(connection, transaction, createSql);
+            Execute(connection, transaction,
+                $"insert into outbox ({list}) select {list} from legacy_v9_outbox;");
+            Execute(connection, transaction, "drop table legacy_v9_outbox;");
+        }
+        finally
+        {
+            Execute(connection, transaction, "PRAGMA legacy_alter_table = OFF;");
+        }
         foreach (var index in indexes) Execute(connection, transaction, index);
     }
 

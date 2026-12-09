@@ -63,7 +63,7 @@ Deno.test("LIC-01 LIC-02 activate returns config and a handler-signed token with
   assert(body.salon_url === config.salonUrl && body.anon_key === config.anonKey && body.device_id);
   assert(body.branding.display_name === "Test Salon" && body.features.barcode === true);
   const payload = await verifyLicenseToken(body.token, { "test-key": sign.publicKey }, now());
-  assert(payload.device === body.device_id && payload.plan === "pro" && payload.valid_until === "2026-12-09T00:00:00.000Z");
+  assert(payload.device === body.device_id && payload.salon === body.salon_id && payload.plan === "pro" && payload.valid_until === "2026-12-09T00:00:00.000Z");
   const serialized = JSON.stringify(body);
   assert(!serialized.includes("service_role") && !serialized.includes("db_password") && !serialized.includes("f".repeat(64)));
 });

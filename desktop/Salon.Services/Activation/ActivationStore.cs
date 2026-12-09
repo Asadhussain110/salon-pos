@@ -7,7 +7,8 @@ namespace Salon.Services.Activation;
 public sealed class ActivationException() : InvalidOperationException("Activation failed. Check the code and try again.");
 
 public sealed record ActivationState(string SalonUrl, string AnonKey, string DisplayName, string? LogoUrl,
-    Dictionary<string, bool> Features, string Token, string DeviceId)
+    Dictionary<string, bool> Features, string Token, string DeviceId, string SalonId = "",
+    bool MaxSeenInitialized = false)
 {
     public override string ToString() => $"ActivationState {{ DeviceId = {DeviceId} }}";
 }
