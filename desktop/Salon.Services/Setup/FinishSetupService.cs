@@ -4,6 +4,8 @@ namespace Salon.Services.Setup;
 public sealed record BranchOption(Guid Id, string Name);
 public sealed record FinishSetupResult(Guid DeviceId, Guid BranchId, string BillPrefix, bool IsMainTillPc);
 public sealed class FinishSetupException(string message) : InvalidOperationException(message);
+public enum FinishSetupStep { BeforeDeviceCommit, AfterDeviceCommit, BeforeIdentityActivate, AfterIdentityActivate }
+public interface IFinishSetupFaultHook { void Before(FinishSetupStep step); }
 public interface IFinishSetupService
 {
     Task<IReadOnlyList<BranchOption>> LoadBranchesAsync(CancellationToken cancellationToken);
@@ -14,7 +16,8 @@ public interface IFinishSetupService
 /// D13: desktop-only "finish setup". Creates the salon devices row with the central
 /// activation id and queues it through the normal outbox before recording local identity.
 /// </summary>
-public sealed class FinishSetupService(LocalDatabase database, IActivationStore activations, Guid actorStaffId, TimeProvider clock) : IFinishSetupService
+public sealed class FinishSetupService(LocalDatabase database, IActivationStore activations, Guid actorStaffId,
+    TimeProvider clock, IFinishSetupFaultHook? faultHook = null) : IFinishSetupService
 {
     public Task<IReadOnlyList<BranchOption>> LoadBranchesAsync(CancellationToken cancellationToken)
     {
@@ -29,7 +32,9 @@ public sealed class FinishSetupService(LocalDatabase database, IActivationStore 
     }
     public Task<string> SuggestPrefixAsync(Guid branchId, CancellationToken cancellationToken)
     {
+        var actor = Actor();
         using var context = Context();
+        EnsureBranchAccess(context, actor, branchId);
         return Task.FromResult(NextPrefix(context));
     }
     public async Task<FinishSetupResult> CompleteAsync(Guid branchId, string deviceName, bool isMainTill, CancellationToken cancellationToken)
@@ -42,21 +47,38 @@ public sealed class FinishSetupService(LocalDatabase database, IActivationStore 
             ?? throw new FinishSetupException("Activate this PC before finishing setup.");
         if (!Guid.TryParse(activation.DeviceId, out var deviceId) || deviceId == Guid.Empty)
             throw new FinishSetupException("Activation is invalid. Activate this PC again.");
+        Device device;
         using (var write = LocalWriteSession.Begin(database, actor.Id))
         {
             var context = write.Context;
             EnsureBranchAccess(context, actor, branchId);
-            if (context.Devices.Any(device => device.Id == deviceId))
-                throw new FinishSetupException("This PC is already set up.");
-            if (isMainTill && context.Devices.Any(device => device.BranchId == branchId && device.IsMainTillPc && !device.IsRevoked))
-                throw new FinishSetupException("This branch already has a main till PC.");
-            var now = clock.GetUtcNow(); var device = new Device(deviceId, branchId, name, NextPrefix(context), "windows", isMainTill, false, now, now);
-            write.Add(device, "devices", "insert", deviceId);
-            write.Commit();
+            var existing = context.Devices.SingleOrDefault(row => row.Id == deviceId);
+            if (existing is not null)
+            {
+                // R5-5: a previous attempt committed the device and its outbox row but
+                // crashed before local identity activation. The activation id is this
+                // PC's central device id, so finishing setup may safely complete it.
+                if (existing.IsRevoked)
+                    throw new FinishSetupException("This PC has been revoked; ask the owner to activate a replacement.");
+                EnsureBranchAccess(context, actor, existing.BranchId);
+                device = existing;
+            }
+            else
+            {
+                if (isMainTill && context.Devices.Any(device => device.BranchId == branchId && device.IsMainTillPc && !device.IsRevoked))
+                    throw new FinishSetupException("This branch already has a main till PC.");
+                var now = clock.GetUtcNow();
+                device = new Device(deviceId, branchId, name, NextPrefix(context), "windows", isMainTill, false, now, now);
+                write.Add(device, "devices", "insert", deviceId);
+                faultHook?.Before(FinishSetupStep.BeforeDeviceCommit);
+                write.Commit();
+            }
         }
-        // F30: the row is now local, so Activate/GetRequired can re-validate it and fail closed.
+        faultHook?.Before(FinishSetupStep.AfterDeviceCommit);
+        faultHook?.Before(FinishSetupStep.BeforeIdentityActivate);
         var identity = DeviceIdentityStore.Activate(database, deviceId);
-        return new FinishSetupResult(identity.DeviceId, identity.BranchId, identity.BillPrefix, isMainTill);
+        faultHook?.Before(FinishSetupStep.AfterIdentityActivate);
+        return new FinishSetupResult(identity.DeviceId, identity.BranchId, identity.BillPrefix, device.IsMainTillPc);
     }
     private Staff Actor()
     {

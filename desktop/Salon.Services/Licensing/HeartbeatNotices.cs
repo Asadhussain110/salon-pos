@@ -78,7 +78,10 @@ public sealed record HeartbeatNotices(IReadOnlyList<SalonAnnouncement> Announcem
 
     private static bool AllowedSalon(JsonElement entry, string salonId)
     {
-        if (!entry.TryGetProperty("target_salon_id", out var target)) return false;
+        // D14 does not require target_salon_id: an omitted target is a global
+        // announcement, exactly like an explicit null. Only a different salon id
+        // (or a malformed non-string/non-null value) is excluded.
+        if (!entry.TryGetProperty("target_salon_id", out var target)) return true;
         return target.ValueKind == JsonValueKind.Null ||
             (target.ValueKind == JsonValueKind.String && string.Equals(target.GetString(), salonId, StringComparison.OrdinalIgnoreCase));
     }

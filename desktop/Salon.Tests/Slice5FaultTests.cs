@@ -256,7 +256,8 @@ public sealed class Slice5FaultTests : IDisposable
     }
 
     private static SalonAuthSessionProvider Provider(AuthStub handler, IRefreshTokenStore store) =>
-        new(new HttpClient(handler) { BaseAddress = new Uri("http://localhost:3001/") }, store, "test-anon");
+        new(new HttpClient(handler) { BaseAddress = new Uri("http://localhost:3001/") }, store, "test-anon",
+            new FixedStaffAuthBinding());
 
     private static ActivationState State(string token) => new("https://salon.example", "test-anon",
         "Test Salon", null, new Dictionary<string, bool> { ["barcode"] = true }, token, "device-1");
@@ -315,7 +316,7 @@ public sealed class Slice5FaultTests : IDisposable
         }
         public static HttpResponseMessage Json(string access, string refresh) => new(HttpStatusCode.OK)
         {
-            Content = new StringContent($"{{\"access_token\":\"{access}\",\"refresh_token\":\"{refresh}\"}}",
+            Content = new StringContent($"{{\"access_token\":\"{TestJwt.For(access)}\",\"refresh_token\":\"{refresh}\"}}",
                 Encoding.UTF8, "application/json")
         };
     }

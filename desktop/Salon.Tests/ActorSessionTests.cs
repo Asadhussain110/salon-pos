@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Salon.Data;
 using Salon.Services.Auth;
 using Salon.Sync;
@@ -15,7 +16,7 @@ public sealed class ActorSessionTests : IDisposable
     {
         var handler = new AuthHandler(); var store = Store(); var provider = Create(handler, store); var actor = Guid.NewGuid();
         var session = await provider.SignInAsync(actor, "staff@example.test", "correct horse", CancellationToken.None);
-        Assert.Equal("password-access-1", session.AccessToken);
+        Assert.Equal(TestJwt.For("password-access-1"), session.AccessToken);
         Assert.Equal("password-refresh-1", await store.LoadAsync(actor, CancellationToken.None));
         Assert.Equal("auth/v1/token?grant_type=password", handler.Uris.Single());
         Assert.Contains("staff@example.test", handler.Bodies.Single()); Assert.Contains("correct horse", handler.Bodies.Single());
@@ -53,7 +54,7 @@ public sealed class ActorSessionTests : IDisposable
         Assert.Null(await provider.RefreshSessionAsync(owner, CancellationToken.None));
         Assert.Null(await provider.GetSessionAsync(owner, CancellationToken.None));
         Assert.True(provider.NeedsPasswordSignIn(owner)); Assert.False(provider.NeedsPasswordSignIn(helper));
-        Assert.Equal("password-access-1", (await provider.GetSessionAsync(helper, CancellationToken.None))!.AccessToken);
+        Assert.Equal(TestJwt.For("password-access-1"), (await provider.GetSessionAsync(helper, CancellationToken.None))!.AccessToken);
         Assert.Equal(3, handler.Count); Assert.Equal(1, handler.RefreshCount);
         handler.Responder = AuthHandler.Default;
         Assert.NotNull(await provider.SignInAsync(owner, "owner@example.test", "new pw", CancellationToken.None));
@@ -68,12 +69,12 @@ public sealed class ActorSessionTests : IDisposable
         await provider.SignInAsync(actor, "a@b.test", "pw", CancellationToken.None);
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        handler.Responder = async (_, _) => { started.SetResult(); await release.Task; return AuthHandler.Json("rotated-access", "rotated-refresh"); };
+        handler.Responder = async (_, _) => { started.SetResult(); await release.Task; return AuthHandler.Json(TestJwt.For("rotated-access"), "rotated-refresh"); };
         var first = provider.RefreshSessionAsync(actor, CancellationToken.None).AsTask(); await started.Task;
         var second = provider.RefreshSessionAsync(actor, CancellationToken.None).AsTask(); release.SetResult();
         var sessions = await Task.WhenAll(first, second);
         Assert.Same(sessions[0], sessions[1]); Assert.Equal(1, handler.RefreshCount);
-        Assert.Equal("rotated-access", sessions[0]!.AccessToken);
+        Assert.Equal(TestJwt.For("rotated-access"), sessions[0]!.AccessToken);
         Assert.Equal("rotated-refresh", await store.LoadAsync(actor, CancellationToken.None));
     }
 
@@ -97,9 +98,73 @@ public sealed class ActorSessionTests : IDisposable
         Assert.DoesNotContain("real-dpapi-test-token", Directory.GetFiles(_directory).Select(File.ReadAllText).Single());
     }
 
+    [Fact(DisplayName = "SEC-03 R5-6: an access token issued to a different auth user cannot be paired with the staff id")]
+    public async Task SEC03_R5_6_SignInRejectsTokenForDifferentStaff()
+    {
+        var handler = new AuthHandler
+        {
+            Responder = (_, _) => Task.FromResult(AuthHandler.Json(TestJwt.ForSubject(Guid.NewGuid(), "intruder"), "refresh"))
+        };
+        var store = Store();
+        var provider = Create(handler, store);
+        await Assert.ThrowsAsync<ActorSessionException>(() =>
+            provider.SignInAsync(Guid.NewGuid(), "a@b.test", "pw", CancellationToken.None));
+        Assert.False(Directory.Exists(_directory) && Directory.GetFiles(_directory).Length > 0);
+    }
+
+    [Fact(DisplayName = "SEC-03 R5-6: an opaque non-JWT access token is refused")]
+    public async Task SEC03_R5_6_OpaqueAccessToken_IsRejected()
+    {
+        var handler = new AuthHandler
+        {
+            Responder = (_, _) => Task.FromResult(AuthHandler.Json("access-for-any-user", "refresh"))
+        };
+        var provider = Create(handler, Store());
+        await Assert.ThrowsAsync<ActorSessionException>(() =>
+            provider.SignInAsync(Guid.NewGuid(), "a@b.test", "pw", CancellationToken.None));
+    }
+
+    [Fact(DisplayName = "SEC-03 R5-6: a refreshed token for another auth user is refused and the old refresh token survives")]
+    public async Task SEC03_R5_6_RefreshRejectsTokenForDifferentStaff()
+    {
+        var handler = new AuthHandler();
+        var store = Store();
+        var provider = Create(handler, store);
+        var actor = Guid.NewGuid();
+        await provider.SignInAsync(actor, "a@b.test", "pw", CancellationToken.None);
+        handler.Responder = (_, _) => Task.FromResult(
+            AuthHandler.Json(TestJwt.ForSubject(Guid.NewGuid(), "intruder"), "intruder-refresh"));
+        Assert.Null(await provider.RefreshSessionAsync(actor, CancellationToken.None));
+        Assert.Equal("password-refresh-1", await store.LoadAsync(actor, CancellationToken.None));
+    }
+
+    [Fact(DisplayName = "SEC-03 R5-6: the production binding requires an active linked staff row")]
+    public void SEC03_R5_6_LocalBinding_RequiresActiveLinkedStaff()
+    {
+        var dbPath = Path.Combine(_directory, "binding.db");
+        var keyPath = Path.Combine(_directory, "binding.key");
+        using var db = LocalDatabase.Open(dbPath, keyPath, new XorProtector());
+        var auth = Guid.NewGuid();
+        var staff = Guid.NewGuid();
+        var inactive = Guid.NewGuid();
+        using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+        {
+            context.Staff.Add(new Staff(staff, auth, "Helper", "helper", null, null,
+                new DateOnly(2026, 1, 1), null, true, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow));
+            context.Staff.Add(new Staff(inactive, Guid.NewGuid(), "Gone", "helper", null, null,
+                new DateOnly(2026, 1, 1), new DateOnly(2026, 2, 1), false, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow));
+            context.SaveChanges();
+        }
+        var binding = new LocalStaffAuthBinding(db);
+        Assert.Equal(auth, binding.AuthUserIdFor(staff));
+        Assert.Null(binding.AuthUserIdFor(inactive));
+        Assert.Null(binding.AuthUserIdFor(Guid.NewGuid()));
+    }
+
     private DpapiRefreshTokenStore Store(IRefreshSaveHook? hook = null) => new(_directory, new XorProtector(), hook);
     private static SalonAuthSessionProvider Create(AuthHandler handler, IRefreshTokenStore store) =>
-        new(new HttpClient(handler) { BaseAddress = new Uri("http://localhost:3001/") }, store, "test-anon-key");
+        new(new HttpClient(handler) { BaseAddress = new Uri("http://localhost:3001/") }, store, "test-anon-key",
+            new FixedStaffAuthBinding());
     public void Dispose() { if (Directory.Exists(_directory)) Directory.Delete(_directory, true); }
 
     private sealed class XorProtector : ILocalKeyProtector
@@ -115,8 +180,8 @@ public sealed class ActorSessionTests : IDisposable
     private sealed class AuthHandler : HttpMessageHandler
     {
         public static readonly Func<int, string, Task<HttpResponseMessage>> Default = (number, body) => Task.FromResult(
-            body.Contains("refresh_token") ? Json($"refresh-access-{number}", $"refresh-refresh-{number}") :
-            Json($"password-access-{number}", $"password-refresh-{number}"));
+            body.Contains("refresh_token") ? Json(TestJwt.For($"refresh-access-{number}"), $"refresh-refresh-{number}") :
+            Json(TestJwt.For($"password-access-{number}"), $"password-refresh-{number}"));
         private int _count;
         public Func<int, string, Task<HttpResponseMessage>> Responder { get; set; } = Default;
         public List<string> Bodies { get; } = []; public List<string> Uris { get; } = [];
@@ -133,4 +198,27 @@ public sealed class ActorSessionTests : IDisposable
         public static HttpResponseMessage Json(string access, string refresh) => new(HttpStatusCode.OK)
         { Content = new StringContent($"{{\"access_token\":\"{access}\",\"refresh_token\":\"{refresh}\"}}", Encoding.UTF8, "application/json") };
     }
+}
+
+/// <summary>Test-only JWT shape: the provider must read the subject but never validate a signature (TLS endpoint).</summary>
+internal static class TestJwt
+{
+    public static readonly Guid AuthUserId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+
+    public static string For(string label) => ForSubject(AuthUserId, label);
+
+    public static string ForSubject(Guid subject, string label)
+    {
+        var header = Base64Url(Encoding.UTF8.GetBytes("{\"alg\":\"none\",\"typ\":\"JWT\"}"));
+        var payload = Base64Url(JsonSerializer.SerializeToUtf8Bytes(new { sub = subject, label }));
+        return $"{header}.{payload}.signature";
+    }
+
+    private static string Base64Url(byte[] bytes) =>
+        Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+}
+
+internal sealed class FixedStaffAuthBinding : IStaffAuthBinding
+{
+    public Guid? AuthUserIdFor(Guid staffId) => TestJwt.AuthUserId;
 }

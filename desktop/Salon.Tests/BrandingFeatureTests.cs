@@ -12,6 +12,7 @@ public sealed class BrandingFeatureTests
     {
         var vm = BrandingViewModel.From(State("<Salon & Co>", "https://cdn.example/logo.png?a=1&b=2"));
         Assert.Equal(ViewStatus.Content, vm.Status);
+        Assert.Equal("<Salon & Co>", vm.DisplayNamePlain);
         Assert.Equal("&lt;Salon &amp; Co&gt;", vm.DisplayName);
         Assert.Equal("https://cdn.example/logo.png?a=1&b=2", vm.LogoUrl);
         Assert.Equal("https://cdn.example/logo.png?a=1&amp;b=2", vm.LogoUrlHtml);
@@ -22,6 +23,7 @@ public sealed class BrandingFeatureTests
         Assert.Equal(ViewStatus.Offline, BrandingViewModel.Offline().Status);
         var longName = BrandingViewModel.From(State(new string('x', 500), null));
         Assert.Equal(BrandingViewModel.MaxDisplayNameLength, longName.DisplayName.Length);
+        Assert.Equal(BrandingViewModel.MaxDisplayNameLength, longName.DisplayNamePlain.Length);
     }
 
     [Theory(DisplayName = "LIC-07: only bounded absolute https logo URLs are exposed")]
@@ -96,7 +98,7 @@ public sealed class BrandingFeatureTests
         var state = new ActivationState("https://salon.example", anon, "Salon", "https://cdn.example/l.png",
             new Dictionary<string, bool>(), credentialValue, deviceId);
         var vm = BrandingViewModel.From(state);
-        var rendered = string.Join("|", vm.Status, vm.DisplayName, vm.LogoUrl, vm.LogoUrlHtml, vm);
+        var rendered = string.Join("|", vm.Status, vm.DisplayNamePlain, vm.DisplayName, vm.LogoUrl, vm.LogoUrlHtml, vm);
         Assert.DoesNotContain(credentialValue, rendered);
         Assert.DoesNotContain(anon, rendered);
         Assert.DoesNotContain(deviceId, rendered);

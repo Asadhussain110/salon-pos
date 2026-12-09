@@ -159,6 +159,63 @@ public sealed class PresentationSetupTests : IDisposable
         Assert.Equal(1, check.Outbox.Count(row => row.Table == "devices"));
     }
 
+    [Theory(DisplayName = "D13 R5-5: a thrown fault at every finish-setup step is recoverable")]
+    [InlineData(FinishSetupStep.BeforeDeviceCommit)]
+    [InlineData(FinishSetupStep.AfterDeviceCommit)]
+    [InlineData(FinishSetupStep.BeforeIdentityActivate)]
+    [InlineData(FinishSetupStep.AfterIdentityActivate)]
+    public async Task D13_R5_5_FaultAtEveryStep_Recovers(FinishSetupStep step)
+    {
+        using var db = Open();
+        var branch = Guid.NewGuid(); var actor = Guid.NewGuid(); var central = Guid.NewGuid();
+        using (var context = Context(db))
+        {
+            context.Branches.Add(Branch(branch, "Main"));
+            context.Staff.Add(Staff(actor, "owner"));
+            context.SaveChanges();
+        }
+        var failing = new FinishSetupService(db, new FakeActivation(central), actor,
+            new FixedTimeProvider(Now), new ThrowAt(step));
+        await Assert.ThrowsAsync<IOException>(() => failing.CompleteAsync(branch, "Front desk", true, default));
+        var retry = new FinishSetupService(db, new FakeActivation(central), actor, new FixedTimeProvider(Now));
+        Assert.Equal(new FinishSetupResult(central, branch, "D1", true),
+            await retry.CompleteAsync(branch, "Front desk", true, default));
+        Assert.Equal(new DeviceIdentity(central, branch, "D1"), DeviceIdentityStore.GetRequired(db));
+        using var check = Context(db);
+        Assert.Equal(1, check.Devices.Count());
+        Assert.Equal(1, check.Outbox.Count(row => row.Table == "devices"));
+    }
+
+    [Fact(DisplayName = "D13 R5-13: prefix suggestions require the same role and branch access as finish setup")]
+    public async Task D13_R5_13_SuggestPrefix_RequiresActorAndBranch()
+    {
+        using var db = Open();
+        var branch = Guid.NewGuid(); var other = Guid.NewGuid();
+        var owner = Guid.NewGuid(); var manager = Guid.NewGuid(); var helper = Guid.NewGuid();
+        using (var context = Context(db))
+        {
+            context.Branches.AddRange(Branch(branch, "Main"), Branch(other, "Second"));
+            context.Staff.AddRange(Staff(owner, "owner"), Staff(manager, "manager"), Staff(helper, "helper"));
+            context.StaffBranches.Add(new StaffBranch(manager, branch));
+            context.SaveChanges();
+        }
+        var helperService = new FinishSetupService(db, new FakeActivation(Guid.NewGuid()), helper, new FixedTimeProvider(Now));
+        await Assert.ThrowsAsync<FinishSetupException>(() => helperService.SuggestPrefixAsync(branch, default));
+        var managerService = new FinishSetupService(db, new FakeActivation(Guid.NewGuid()), manager, new FixedTimeProvider(Now));
+        Assert.Equal("D1", await managerService.SuggestPrefixAsync(branch, default));
+        await Assert.ThrowsAsync<FinishSetupException>(() => managerService.SuggestPrefixAsync(other, default));
+        var ownerService = new FinishSetupService(db, new FakeActivation(Guid.NewGuid()), owner, new FixedTimeProvider(Now));
+        Assert.Equal("D1", await ownerService.SuggestPrefixAsync(other, default));
+    }
+
+    private sealed class ThrowAt(FinishSetupStep step) : IFinishSetupFaultHook
+    {
+        public void Before(FinishSetupStep actual)
+        {
+            if (actual == step) throw new IOException("injected finish-setup fault");
+        }
+    }
+
     private static SalonDbContext Context(LocalDatabase db) => new(db.CreateContextOptions<SalonDbContext>());
     private static Branch Branch(Guid id, string name) => new(id, name, null, null, true, Now, Now);
     private static Staff Staff(Guid id, string role) => new(id, null, role, role, null, null, new DateOnly(2026, 1, 1), null, true, Now, Now);

@@ -86,7 +86,17 @@ try {
     if ($LASTEXITCODE -eq 0) { $salonUp = $true }
 } catch { }
 if (-not $salonUp) {
-    & $pgctl -D $salonData -l "$salonData\postgres.log" -o '-p 5433' start
+    # R5-15: pg_ctl writes "another server might be running" to stderr on a warm
+    # harness. Under the script's EAP=Stop that becomes a terminating
+    # NativeCommandError when the caller captures output; the psql health check
+    # below is the real gate, so keep stderr non-terminating here.
+    $previousPreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        & $pgctl -D $salonData -l "$salonData\postgres.log" -o '-p 5433' start 2>&1
+    } finally {
+        $ErrorActionPreference = $previousPreference
+    }
     Start-Sleep -Seconds 2
     $null = & $psql -U postgres -h localhost -p 5433 -w -d postgres -At -c 'select 1;' 2>$null
     if ($LASTEXITCODE -ne 0) { throw "salon cluster did not come up on 5433" }

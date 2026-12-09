@@ -13,15 +13,19 @@ public sealed class BrandingViewModel
     public const int MaxDisplayNameLength = 120;
     public const int MaxLogoUrlLength = 2048;
 
-    private BrandingViewModel(ViewStatus status, string displayName = "", string? logoUrl = null, string? logoUrlHtml = null)
+    private BrandingViewModel(ViewStatus status, string displayNamePlain = "", string? logoUrl = null, string? logoUrlHtml = null)
     {
         Status = status;
-        DisplayName = displayName;
+        DisplayNamePlain = displayNamePlain;
+        DisplayName = WebUtility.HtmlEncode(displayNamePlain);
         LogoUrl = logoUrl;
         LogoUrlHtml = logoUrlHtml;
     }
 
     public ViewStatus Status { get; }
+    /// <summary>Plain bounded display name for WPF text (TextBlock/title bar/receipt fallback).</summary>
+    public string DisplayNamePlain { get; }
+    /// <summary>HTML-escaped display name for HTML/markup contexts.</summary>
     public string DisplayName { get; }
     public string? LogoUrl { get; }
     public string? LogoUrlHtml { get; }
@@ -36,7 +40,7 @@ public sealed class BrandingViewModel
         if (name.Length == 0) return new BrandingViewModel(ViewStatus.Empty);
         if (name.Length > MaxDisplayNameLength) name = name[..MaxDisplayNameLength];
         var logo = ValidHttpsLogo(state!.LogoUrl) ? state.LogoUrl : null;
-        return new BrandingViewModel(ViewStatus.Content, WebUtility.HtmlEncode(name),
+        return new BrandingViewModel(ViewStatus.Content, name,
             logo, logo is null ? null : WebUtility.HtmlEncode(logo));
     }
 

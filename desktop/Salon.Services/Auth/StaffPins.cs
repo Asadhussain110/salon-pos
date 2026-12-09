@@ -13,7 +13,7 @@ public static class StaffPinPolicy
     public static bool IsPin(string? pin) =>
         pin is { Length: >= 4 and <= 8 } && pin.All(char.IsAsciiDigit);
     public static StaffPinDecision Evaluate(Guid actorId, string? actorRole, bool actorActive,
-        Guid targetId, string? targetRole, string? pin)
+        Guid targetId, string? targetRole, string? pin, bool targetActive = true)
     {
         if (actorId == Guid.Empty || actorRole is null)
             return Deny("The acting staff member is not available.");
@@ -23,6 +23,8 @@ public static class StaffPinPolicy
             return Deny("Only a manager or owner can set staff PINs.");
         if (targetId == Guid.Empty || targetRole is null)
             return Deny("The target staff member is not available.");
+        if (!targetActive)
+            return Deny("The target staff member is inactive.");
         if (!IsPin(pin))
             return Deny("PIN must be 4 to 8 digits.");
         if (actorRole == "manager" && targetRole != "helper")
@@ -49,9 +51,10 @@ public sealed class StaffPinAdminService(LocalDatabase database, TimeProvider cl
         var target = (from staff in context.Staff.AsNoTracking()
                       join secret in context.StaffPrivate.AsNoTracking() on staff.Id equals secret.StaffId
                       where staff.Id == targetStaffId
-                      select new { staff.Role, secret.PinHash }).SingleOrDefault();
+                      select new { staff.Role, staff.IsActive, staff.LeftOn, secret.PinHash }).SingleOrDefault();
         var decision = StaffPinPolicy.Evaluate(actorStaffId, actor?.Role,
-            actor is { IsActive: true, LeftOn: null }, targetStaffId, target?.Role, pin);
+            actor is { IsActive: true, LeftOn: null }, targetStaffId, target?.Role, pin,
+            target is { IsActive: true, LeftOn: null });
         if (!decision.Allowed)
             throw new StaffPinAuthorizationException(decision.Reason);
         var operation = target!.PinHash is null ? "set" : "reset";

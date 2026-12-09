@@ -18,6 +18,12 @@ public interface IRefreshTokenStore
     ValueTask SaveAsync(Guid actorStaffId, string refreshToken, CancellationToken cancellationToken);
 }
 
+/// <summary>R5-6: resolves the auth user linked to a staff row so a token cannot be paired with the wrong staff id.</summary>
+public interface IStaffAuthBinding
+{
+    Guid? AuthUserIdFor(Guid staffId);
+}
+
 /// <summary>One PC-local DPAPI file per staff member; plaintext never reaches the durable file.</summary>
 public sealed class DpapiRefreshTokenStore(string directory, ILocalKeyProtector protector, IRefreshSaveHook? hook = null) : IRefreshTokenStore
 {
@@ -66,7 +72,8 @@ public sealed class DpapiRefreshTokenStore(string directory, ILocalKeyProtector 
 }
 
 /// <summary>D3 salon Auth sessions. Access tokens are process-memory only; no credential is logged.</summary>
-public sealed class SalonAuthSessionProvider(HttpClient http, IRefreshTokenStore store, string anonKey) : IActorSessionProvider
+public sealed class SalonAuthSessionProvider(HttpClient http, IRefreshTokenStore store, string anonKey,
+    IStaffAuthBinding? binding = null) : IActorSessionProvider
 {
     private readonly ConcurrentDictionary<Guid, ActorSession> _access = new();
     private readonly ConcurrentDictionary<Guid, Lazy<Task<ActorSession?>>> _refreshes = new();
@@ -79,6 +86,7 @@ public sealed class SalonAuthSessionProvider(HttpClient http, IRefreshTokenStore
             if (actorStaffId == Guid.Empty || string.IsNullOrWhiteSpace(email) || email.Length > 320 ||
                 string.IsNullOrEmpty(password) || password.Length > 4096) throw new ActorSessionException();
             var tokens = await ExchangeAsync("password", new { email, password }, cancellationToken);
+            EnsureBound(actorStaffId, tokens.AccessToken);
             await store.SaveAsync(actorStaffId, tokens.RefreshToken, cancellationToken);
             var session = new ActorSession(actorStaffId, tokens.AccessToken);
             _access[actorStaffId] = session; _passwordRequired.TryRemove(actorStaffId, out _);
@@ -111,6 +119,7 @@ public sealed class SalonAuthSessionProvider(HttpClient http, IRefreshTokenStore
             var refreshToken = await store.LoadAsync(actorStaffId, cancellationToken);
             if (refreshToken is null) return null;
             var tokens = await ExchangeAsync("refresh_token", new { refresh_token = refreshToken }, cancellationToken);
+            EnsureBound(actorStaffId, tokens.AccessToken);
             await store.SaveAsync(actorStaffId, tokens.RefreshToken, cancellationToken); // old file survives until this completes
             var session = new ActorSession(actorStaffId, tokens.AccessToken); _access[actorStaffId] = session;
             return session;
@@ -118,6 +127,34 @@ public sealed class SalonAuthSessionProvider(HttpClient http, IRefreshTokenStore
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (ActorSessionException) { _passwordRequired[actorStaffId] = 0; return null; }
         catch { return null; }
+    }
+
+    /// <summary>
+    /// R5-6: the token endpoint's subject is the Supabase auth user. Bind it to the
+    /// staff row's auth_user_id before the session, refresh file or outbox actor can
+    /// use the caller-supplied staff id. Missing binding, malformed JWT or mismatch
+    /// fails closed.
+    /// </summary>
+    private void EnsureBound(Guid actorStaffId, string accessToken)
+    {
+        if (binding?.AuthUserIdFor(actorStaffId) is not { } expected ||
+            !TryGetSubject(accessToken, out var subject) || subject != expected)
+            throw new ActorSessionException();
+    }
+
+    private static bool TryGetSubject(string token, out Guid subject)
+    {
+        subject = default;
+        var parts = token.Split('.');
+        if (parts.Length != 3 || parts[1].Length is 0 or > 12288) return false;
+        try
+        {
+            var payload = parts[1].Replace('-', '+').Replace('_', '/');
+            payload += new string('=', (4 - payload.Length % 4) % 4);
+            using var json = JsonDocument.Parse(Convert.FromBase64String(payload));
+            return Guid.TryParse(json.RootElement.GetProperty("sub").GetString(), out subject) && subject != Guid.Empty;
+        }
+        catch { return false; }
     }
 
     private async Task<AuthTokens> ExchangeAsync(string grant, object payload, CancellationToken cancellationToken)

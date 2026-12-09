@@ -103,7 +103,7 @@ public sealed class OfflinePinTests : IDisposable
         Seed(db, manager, role); Seed(db, helper, "helper");
         var handler = new AuthHandler();
         var sessions = new SalonAuthSessionProvider(new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") },
-            new DpapiRefreshTokenStore(_directory, new XorProtector()), "test-anon-key");
+            new DpapiRefreshTokenStore(_directory, new XorProtector()), "test-anon-key", new FixedStaffAuthBinding());
         var service = new PinElevationService(new OfflinePinService(db, new FixedTimeProvider(Now)), sessions);
         await service.ReauthenticateAsync(manager, operation, "manager@example.test", "correct horse",
             CancellationToken.None, "fingerprint", true);
@@ -120,7 +120,7 @@ public sealed class OfflinePinTests : IDisposable
         var manager = Guid.NewGuid(); using var db = Open(); Seed(db, manager, "manager");
         var handler = new AuthHandler();
         var sessions = new SalonAuthSessionProvider(new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") },
-            new DpapiRefreshTokenStore(_directory, new XorProtector()), "test-anon-key");
+            new DpapiRefreshTokenStore(_directory, new XorProtector()), "test-anon-key", new FixedStaffAuthBinding());
         var service = new PinElevationService(new OfflinePinService(db, new FixedTimeProvider(Now)), sessions);
         await Assert.ThrowsAsync<PinElevationException>(() => service.ReauthenticateAsync(
             manager, SensitiveStaffOperation.AddFingerprint, "manager@example.test", "correct horse",
@@ -135,7 +135,7 @@ public sealed class OfflinePinTests : IDisposable
     }
 
     private SalonAuthSessionProvider PasswordSessions() => new(new HttpClient(new AuthHandler()) { BaseAddress = new Uri("http://localhost/") },
-        new DpapiRefreshTokenStore(_directory, new XorProtector()), "test-anon-key");
+        new DpapiRefreshTokenStore(_directory, new XorProtector()), "test-anon-key", new FixedStaffAuthBinding());
     private LocalDatabase Open() => LocalDatabase.Open(Path.Combine(_directory, "salon.db"), Path.Combine(_directory, "salon.key"), new XorProtector());
     private static void Seed(LocalDatabase db, Guid id, string role, bool active = true, string? hash = Hash)
     {
@@ -164,7 +164,7 @@ public sealed class OfflinePinTests : IDisposable
         {
             Count++; Uri = request.RequestUri!.PathAndQuery; Body = await request.Content!.ReadAsStringAsync(cancellationToken);
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(
-                "{\"access_token\":\"access\",\"refresh_token\":\"refresh\"}", Encoding.UTF8, "application/json") };
+                $"{{\"access_token\":\"{TestJwt.For("access")}\",\"refresh_token\":\"refresh\"}}", Encoding.UTF8, "application/json") };
         }
     }
 }

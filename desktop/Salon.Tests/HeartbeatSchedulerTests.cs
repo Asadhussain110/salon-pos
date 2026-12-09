@@ -54,6 +54,34 @@ public sealed class HeartbeatSchedulerTests : IDisposable
         var idle = await provider.BillFinishedAndQueuedAsync(CancellationToken.None);
         Assert.Equal(LicenseState.Locked, idle.EffectiveState); Assert.False(idle.IsCheckoutAllowed);
     }
+    [Fact(DisplayName = "LIC-06 R5-12: a heartbeat with no signed-in actor is a successful beat")]
+    public async Task LIC06_R5_12_NoActorSession_IsNotAFailure()
+    {
+        using var db = _host.OpenInitialized("no-actor");
+        var heartbeat = new FakeHeartbeat(Now, TimeSpan.FromMinutes(1));
+        var idle = new FakeIdle();
+        var cycle = new HeartbeatCycle(heartbeat, idle, db, new SyncActivity(), new FakeReporter(),
+            new FakeActorSessions(), new FileDriftAcknowledgementStore(
+                Path.Combine(Path.GetTempPath(), "SalonPosTests", Guid.NewGuid().ToString("N"), "drift.txt")),
+            new FixedTimeProvider(Now), "1.2.3", (pending, errors) => new HeartbeatHealth(pending, errors, 1, null, null));
+        await using var scheduler = new HeartbeatScheduler(ct => cycle.RunAsync(ct), new FixedTimeProvider(Now), new FakeTimer());
+        Assert.True(await scheduler.TryRunOnceAsync(CancellationToken.None));
+        Assert.Null(scheduler.LastError);
+        Assert.NotNull(cycle.Current);
+        Assert.Equal(1, idle.Refreshes);
+    }
+
+    [Fact(DisplayName = "LIC-05 R5-14: idle refresh is bounded under continuous activity")]
+    public async Task LIC05_R5_14_RefreshIsBounded()
+    {
+        var stored = new ChangingStoredState();
+        var provider = new IdleLicenseStateProvider(stored);
+        stored.OnRead = provider.BillOpened;
+        var result = await provider.RefreshAsync(CancellationToken.None);
+        Assert.Equal(8, stored.Calls);
+        Assert.Equal(LicenseState.Active, result.EffectiveState);
+    }
+
     [Fact(DisplayName = "SYN-07 LIC-09 UXX-04: heartbeat drift, real counts and notices feed banners and device_sync_status")]
     public async Task SYN07_HeartbeatCycle_ReportsRealCountsAndDailyAcknowledgement()
     {
@@ -186,6 +214,21 @@ public sealed class HeartbeatSchedulerTests : IDisposable
             return Delays.Count <= CompleteWaits ? Task.CompletedTask : Task.Delay(Timeout.Infinite, cancellationToken);
         }
     }
+    private sealed class ChangingStoredState : IStoredLicenseStateProvider
+    {
+        public Action? OnRead;
+        public int Calls;
+        public Task<LicenseStateResult> GetAsync(LicenseState? previous = null, bool open = false,
+            bool idle = true, CancellationToken ct = default)
+        {
+            Calls++;
+            if (Calls > 20) throw new InvalidOperationException("unbounded refresh");
+            OnRead?.Invoke();
+            return Task.FromResult(new LicenseStateResult(LicenseState.Active, LicenseState.Active,
+                false, false, true, true, null));
+        }
+    }
+
     private sealed class FakeStoredState : IStoredLicenseStateProvider
     {
         public LicenseState State { get; set; } = LicenseState.Active;

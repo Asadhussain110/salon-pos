@@ -95,12 +95,19 @@ public sealed class IdleLicenseStateProvider(IStoredLicenseStateProvider stored)
         await _refresh.WaitAsync(cancellationToken);
         try
         {
-            while (true)
+            // R5-14: bound the retry loop. Continuous bill activity must not starve
+            // the refresh in DPAPI reads and Ed25519 verifications forever. On the
+            // final attempt never claim idle, so an open bill still gets LIC-05 deferral.
+            for (var attempt = 0; ; attempt++)
             {
                 long version; int open; LicenseState? previous;
                 lock (_sync) { version = _activityVersion; open = _openBills; previous = _current?.EffectiveState; }
-                var next = await stored.GetAsync(previous, open > 0, open == 0, cancellationToken);
-                lock (_sync) { if (version == _activityVersion) return _current = next; }
+                var finalAttempt = attempt >= 7;
+                var next = await stored.GetAsync(previous, open > 0, !finalAttempt && open == 0, cancellationToken);
+                lock (_sync)
+                {
+                    if (version == _activityVersion || finalAttempt) return _current = next;
+                }
             }
         }
         finally { _refresh.Release(); }
@@ -140,7 +147,14 @@ public sealed class HeartbeatCycle(IHeartbeatClient heartbeat, IIdleLicenseState
         var drift = LicenseStateMachine.EvaluateClockDrift(result.ServerMinusLocal, KarachiDay, acknowledgements.Read());
         lock (_sync) _current = new HeartbeatPresentation(drift, counts.PendingCount, counts.DeadCount, result.Notices);
         await licenses.RefreshAsync(cancellationToken);
-        var session = await sessions.GetSyncDownSessionAsync(cancellationToken) ?? throw new HeartbeatException();
+        var session = await sessions.GetSyncDownSessionAsync(cancellationToken);
+        if (session is null)
+        {
+            // R5-12: the licence refresh and presentation already succeeded. The
+            // status upsert needs an authenticated actor; on a signed-out PC there
+            // is nothing to report, so this beat is a success, not a failure.
+            return;
+        }
         var activitySnapshot = activity.Snapshot();
         var status = DeviceSyncStatus.Build(database, Guid.Parse(result.Activation.DeviceId), result.ServerMinusLocal,
             appVersion, activitySnapshot.LastSuccessfulPushAt, activitySnapshot.LastSuccessfulPullAt);

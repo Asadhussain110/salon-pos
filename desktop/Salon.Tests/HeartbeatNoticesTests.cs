@@ -83,6 +83,19 @@ public sealed class HeartbeatNoticesTests
         Assert.Empty(notices.Announcements); Assert.Null(notices.Release); Assert.False(notices.MustUpdateAtNextIdle);
     }
 
+    [Fact(DisplayName = "LIC-09 R5-11: an omitted target_salon_id is a global announcement")]
+    public void LIC09_R5_11_OmittedTarget_IsGlobal()
+    {
+        using var document = JsonDocument.Parse("""
+            {"announcements":[
+              {"id":"c5c5c5c5-c5c5-c5c5-c5c5-c5c5c5c5c5c5","title":"For every salon","body":"global","starts_at":"2026-11-25T11:00:00Z","ends_at":null}
+            ],"release":null}
+            """);
+        var notices = HeartbeatNotices.Parse(document.RootElement,
+            "11111111-1111-1111-1111-111111111111", new FixedTimeProvider(Now));
+        Assert.Equal("For every salon", Assert.Single(notices.Announcements).Title);
+    }
+
     private static async Task<HeartbeatResult> SendAsync(string announcements, string? release)
     {
         var handler = new StubHandler(Response(announcements, release));

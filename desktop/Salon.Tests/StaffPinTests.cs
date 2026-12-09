@@ -82,12 +82,31 @@ public sealed class StaffPinTests : IDisposable
         Assert.DoesNotContain(NewPin, reset.ToString());
         Assert.DoesNotContain(stored.PinHash!, reset.ToString());
     }
+    [Fact(DisplayName = "STF-05 R5-10: inactive or departed staff cannot receive a PIN")]
+    public void STF05_R5_10_InactiveTarget_IsRefused()
+    {
+        var id = Guid.NewGuid();
+        Assert.False(StaffPinPolicy.Evaluate(id, "owner", true, Guid.NewGuid(), "helper", "1234",
+            targetActive: false).Allowed);
+        var manager = Guid.NewGuid(); var helper = Guid.NewGuid();
+        using var db = Open();
+        SeedStaff(db, manager, "manager", "Manager Name", "4210100000002");
+        SeedStaff(db, helper, "helper", "Helper Name", "4210100000003", pinHash: null,
+            active: false, leftOn: new DateOnly(2026, 2, 1));
+        var service = new StaffPinAdminService(db, new FixedTimeProvider(Now));
+        Assert.Throws<StaffPinAuthorizationException>(() => service.SetPin(manager, helper, Pin));
+        Assert.Null(Private(db, helper).PinHash);
+        using var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
+        Assert.Empty(context.Outbox);
+    }
+
     private LocalDatabase Open() => LocalDatabase.Open(
         Path.Combine(_directory, "salon.db"), Path.Combine(_directory, "salon.key"), new XorProtector());
-    private static void SeedStaff(LocalDatabase db, Guid id, string role, string name, string cnic, string? pinHash = "$2a$06$enjSUyF6UZYl9dd/PoLkOuDwUFSF8ST59y6Qt3ID3QVbaPIqJtU62")
+    private static void SeedStaff(LocalDatabase db, Guid id, string role, string name, string cnic, string? pinHash = "$2a$06$enjSUyF6UZYl9dd/PoLkOuDwUFSF8ST59y6Qt3ID3QVbaPIqJtU62",
+        bool active = true, DateOnly? leftOn = null)
     {
         using var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
-        context.Staff.Add(new Staff(id, null, name, role, null, null, new DateOnly(2026, 1, 1), null, true, Now, Now));
+        context.Staff.Add(new Staff(id, null, name, role, null, null, new DateOnly(2026, 1, 1), leftOn, active, Now, Now));
         context.StaffPrivate.Add(new StaffPrivate(id, cnic, pinHash, 3, Now.AddMinutes(5), null, null, Now));
         context.SaveChanges();
     }
