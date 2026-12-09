@@ -118,6 +118,47 @@ public sealed class PresentationSetupTests : IDisposable
         await error.LoadAsync();
         Assert.Equal(ViewStatus.Error, error.Status); Assert.Equal("fixed safe error", error.ErrorMessage);
     }
+    [Fact(DisplayName = "D13 R5-5: a crash after the device commit but before identity activation is recoverable")]
+    public async Task D13_R5_5_CrashAfterDeviceCommit_Recovers()
+    {
+        using var db = Open();
+        var branch = Guid.NewGuid(); var actor = Guid.NewGuid(); var central = Guid.NewGuid();
+        using (var context = Context(db))
+        {
+            context.Branches.Add(Branch(branch, "Main"));
+            context.Staff.Add(Staff(actor, "owner"));
+            context.Devices.Add(Device(central, branch, "D1", true));
+            context.Outbox.Add(OutboxMessage.Create("devices", "insert", central, "{}", actor));
+            context.SaveChanges();
+        }
+        var service = new FinishSetupService(db, new FakeActivation(central), actor, new FixedTimeProvider(Now));
+        Assert.Equal(new FinishSetupResult(central, branch, "D1", true),
+            await service.CompleteAsync(branch, "Front desk", true, default));
+        Assert.Equal(new DeviceIdentity(central, branch, "D1"), DeviceIdentityStore.GetRequired(db));
+        using var check = Context(db);
+        Assert.Equal(1, check.Devices.Count());
+        Assert.Equal(1, check.Outbox.Count(row => row.Table == "devices"));
+    }
+
+    [Fact(DisplayName = "D13 R5-5: retrying a completed setup is idempotent and never duplicates the device")]
+    public async Task D13_R5_5_RetryAfterIdentity_IsIdempotent()
+    {
+        using var db = Open();
+        var branch = Guid.NewGuid(); var actor = Guid.NewGuid(); var central = Guid.NewGuid();
+        using (var context = Context(db))
+        {
+            context.Branches.Add(Branch(branch, "Main"));
+            context.Staff.Add(Staff(actor, "owner"));
+            context.SaveChanges();
+        }
+        var service = new FinishSetupService(db, new FakeActivation(central), actor, new FixedTimeProvider(Now));
+        var first = await service.CompleteAsync(branch, "Front desk", true, default);
+        Assert.Equal(first, await service.CompleteAsync(branch, "Front desk", true, default));
+        using var check = Context(db);
+        Assert.Equal(1, check.Devices.Count());
+        Assert.Equal(1, check.Outbox.Count(row => row.Table == "devices"));
+    }
+
     private static SalonDbContext Context(LocalDatabase db) => new(db.CreateContextOptions<SalonDbContext>());
     private static Branch Branch(Guid id, string name) => new(id, name, null, null, true, Now, Now);
     private static Staff Staff(Guid id, string role) => new(id, null, role, role, null, null, new DateOnly(2026, 1, 1), null, true, Now, Now);

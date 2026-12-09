@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Salon.Data;
+using Salon.Sync;
 
 namespace Salon.Tests;
 
@@ -193,6 +194,75 @@ public sealed class LocalDataSchemaTests : IDisposable
             Assert.Equal(recordId, context.Outbox.Single().RecordId);
         }
     }
+
+    [Fact(DisplayName = "SYN-05 R5-3: a real v8 to v9 upgrade keeps dead-letter resolutions on the real outbox")]
+    public void SYN05_R5_3_V8ToV9_DeadLetterResolutionsStayUsable()
+    {
+        var dbPath = Path.Combine(_directory, "v8-dead-letter.db");
+        var keyPath = Path.Combine(_directory, "v8-dead-letter.key");
+        var manager = Guid.NewGuid();
+        var resolvedRecord = Guid.NewGuid();
+        var resolveRecord = Guid.NewGuid();
+        var retryRecord = Guid.NewGuid();
+        long resolvedSeq, resolveSeq, retrySeq;
+        using (var db = LocalDatabase.Open(dbPath, keyPath, new FakeKeyProtector()))
+        {
+            using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+            {
+                context.Staff.Add(new Staff(manager, null, "Manager", "manager", null, null,
+                    new DateOnly(2026, 1, 1), null, true, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow));
+                context.Outbox.AddRange(
+                    OutboxMessage.Create("customers", "insert", resolvedRecord, "{}", manager) with { Status = "dead" },
+                    OutboxMessage.Create("customers", "insert", resolveRecord, "{}", manager) with { Status = "dead" },
+                    OutboxMessage.Create("customers", "insert", retryRecord, "{}", manager) with { Status = "dead" });
+                context.SaveChanges();
+            }
+            resolvedSeq = SeqOf(db, resolvedRecord);
+            resolveSeq = SeqOf(db, resolveRecord);
+            retrySeq = SeqOf(db, retryRecord);
+            var create = Text(db, "select sql from sqlite_master where type='table' and name='outbox';");
+            var indexes = Text(db, "select group_concat(sql,';') from sqlite_master where type='index' and tbl_name='outbox' and sql is not null;");
+            Execute(db, "PRAGMA foreign_keys=OFF; alter table outbox rename to legacy_v8_outbox;");
+            Execute(db, create.Replace("op in ('insert', 'update', 'rpc')", "op in ('insert', 'update')"));
+            Execute(db, """
+                insert into outbox (seq,id,"table",op,record_id,payload,actor_staff_id,depends_on,status,attempts,next_attempt_at,error_class,error_message,created_at)
+                select seq,id,"table",op,record_id,payload,actor_staff_id,depends_on,status,attempts,next_attempt_at,error_class,error_message,created_at from legacy_v8_outbox;
+                """);
+            Execute(db, "drop table legacy_v8_outbox;");
+            Execute(db, indexes);
+            // A genuine v8 database has dead_letter_resolutions referencing the real outbox.
+            Execute(db, "drop table dead_letter_resolutions;");
+            Execute(db, """
+                create table dead_letter_resolutions (
+                  id text not null primary key,
+                  outbox_seq integer not null unique references outbox (seq),
+                  actor_staff_id text not null references staff (id),
+                  note text not null check (length(trim(note)) > 0),
+                  resolved_at text not null);
+                """);
+            Execute(db, $"insert into dead_letter_resolutions (id,outbox_seq,actor_staff_id,note,resolved_at) values ('{Guid.NewGuid()}',{resolvedSeq},'{manager.ToString().ToUpperInvariant()}','fixed before upgrade','2026-12-08T00:00:00Z');");
+            Execute(db, "update schema_version set version=8 where id=1; PRAGMA foreign_keys=ON;");
+        }
+
+        for (var reopen = 0; reopen < 2; reopen++)
+        {
+            using var db = LocalDatabase.Open(dbPath, keyPath, new FakeKeyProtector());
+            Assert.Equal(9L, Scalar(db, "select version from schema_version where id = 1;"));
+            Assert.Equal(0L, Scalar(db, "select count(*) from sqlite_schema where name like 'legacy_v9_%';"));
+            Assert.Equal("outbox", Text(db, "select \"table\" from pragma_foreign_key_list('dead_letter_resolutions') where \"from\"='outbox_seq';"));
+            Assert.Equal(1L, Scalar(db, $"select count(*) from dead_letter_resolutions where outbox_seq={resolvedSeq};"));
+            if (reopen == 0)
+            {
+                DeadLetters.Resolve(db, resolveSeq, manager, "fixed after upgrade",
+                    new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero));
+                DeadLetters.Retry(db, retrySeq, manager);
+                Assert.Equal("pending", Text(db, $"select status from outbox where seq={retrySeq};"));
+            }
+        }
+    }
+
+    private static long SeqOf(LocalDatabase db, Guid recordId) =>
+        Scalar(db, $"select seq from outbox where record_id='{recordId.ToString().ToUpperInvariant()}';");
 
     private static string Text(LocalDatabase db, string sql)
     {

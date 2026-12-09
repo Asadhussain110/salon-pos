@@ -160,6 +160,30 @@ public sealed class Slice5FaultTests : IDisposable
         Assert.DoesNotContain("max_seen", error.ToString());
     }
 
+    [Fact(DisplayName = "LIC-03 R5-2: a freshly activated PC evaluates licence without throwing")]
+    public async Task LIC03_R5_2_FreshActivation_FirstEvaluationRepairsMaxSeen()
+    {
+        var path = Path.Combine(Dir("fresh-max"), "clock.dpapi");
+        var max = new DpapiMaxSeenUtcStore(path, new Xor());
+        var provider = new StoredLicenseStateProvider(new MemoryActivation(State(Token())), max,
+            LicenseStateMachineTests.Keys(), new FixedTimeProvider(Now));
+        var state = await provider.GetAsync();
+        Assert.Equal(LicenseState.Active, state.EffectiveState);
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact(DisplayName = "LIC-06 R5-2: deleting max_seen after the first evaluation still fails closed")]
+    public async Task LIC06_R5_2_MaxSeenDeletedAfterFirstEvaluation_FailsClosed()
+    {
+        var path = Path.Combine(Dir("fresh-max-delete"), "clock.dpapi");
+        var max = new DpapiMaxSeenUtcStore(path, new Xor());
+        var provider = new StoredLicenseStateProvider(new MemoryActivation(State(Token())), max,
+            LicenseStateMachineTests.Keys(), new FixedTimeProvider(Now));
+        await provider.GetAsync();
+        File.Delete(path);
+        await Assert.ThrowsAsync<LicenseStateException>(() => provider.GetAsync());
+    }
+
     [Fact(DisplayName = "SEC-03 SEC-04: two PCs keep two actors' sessions isolated")]
     public async Task SEC03_TwoPcsTwoActors_SessionsIsolated()
     {

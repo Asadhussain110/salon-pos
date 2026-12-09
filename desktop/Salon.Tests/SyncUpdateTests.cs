@@ -100,14 +100,15 @@ public sealed class SyncUpdateTests : IDisposable
             context.SaveChanges();
         }
         var time = new FixedTimeProvider(Now);
+        var failedActivity = new SyncActivity();
         rest.Failure = _ => new SalonRestException("customers", HttpStatusCode.ServiceUnavailable);
-        await new OutboxPushWorker(db, new FakeActorSessions().Add(actor), rest, time, activity: activity).PushPendingAsync();
-        Assert.Equal(Now, activity.LastSuccessfulPushAt); // a wholly failed round is not a successful push
+        await new OutboxPushWorker(db, new FakeActorSessions().Add(actor), rest, time, activity: failedActivity).PushPendingAsync();
+        Assert.Null(failedActivity.LastSuccessfulPushAt); // a wholly failed round is not a successful push
         Assert.Empty(rest.Updates); // the parent insert failed; its update must not be PATCHed
         rest.Failure = null;
         time.Now = Now.AddMinutes(1); // advance past the network backoff window
-        await new OutboxPushWorker(db, new FakeActorSessions().Add(actor), rest, time, activity: activity).PushPendingAsync();
-        Assert.Equal(Now.AddMinutes(1), activity.LastSuccessfulPushAt);
+        await new OutboxPushWorker(db, new FakeActorSessions().Add(actor), rest, time, activity: failedActivity).PushPendingAsync();
+        Assert.Equal(Now.AddMinutes(1), failedActivity.LastSuccessfulPushAt);
         Assert.Equal("Held", JsonDocument.Parse(rest.Updates[0].Payload).RootElement.GetProperty("full_name").GetString());
     }
 

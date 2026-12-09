@@ -1,6 +1,68 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
+## Slice 5 remediation 5.7a - STEP 0 baseline and RED probes (2026-12-09)
+
+Baseline on the unmodified tree (HEAD `facde70`):
+```
+& .\tools\harness\setup_harness.ps1
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+EXIT=0
+
+& .\tools\test_functions.ps1
+ok | 43 passed | 0 failed (23s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed:     0, Passed:   422, Skipped:     0, Total:   422, Duration: 1 m 36 s
+```
+
+Reviewer probes committed as failing tests (RED, before any product fix):
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~R5_"
+[xUnit.net 00:00:00.35]     LIC-02 R5-4: activation rejects a signed token issued for a different salon [FAIL]
+  Error Message:
+   Assert.Throws() Failure: No exception was thrown
+Expected: typeof(Salon.Services.Activation.ActivationException)
+[xUnit.net 00:00:01.50]     SYN-05 R5-3: a real v8 to v9 upgrade keeps dead-letter resolutions on the real outbox [FAIL]
+  Error Message:
+   Assert.Equal() Failure: Strings differ
+Expected: "outbox"
+Actual:   "legacy_v9_outbox"
+[xUnit.net 00:00:01.62]     D13 R5-5: retrying a completed setup is idempotent and never duplicates the device [FAIL]
+  Error Message:
+   Salon.Services.Setup.FinishSetupException : This PC is already set up.
+[xUnit.net 00:00:01.76]     D13 R5-5: a crash after the device commit but before identity activation is recoverable [FAIL]
+  Error Message:
+   Salon.Services.Setup.FinishSetupException : This PC is already set up.
+[xUnit.net 00:00:01.77]     LIC-03 R5-2: a freshly activated PC evaluates licence without throwing [FAIL]
+  Error Message:
+   Salon.Services.Licensing.LicenseStateException : License state is unavailable. Check activation and PC date/time.
+[xUnit.net 00:00:01.78]     LIC-06 R5-2: deleting max_seen after the first evaluation still fails closed [FAIL]
+  Error Message:
+   Salon.Services.Licensing.LicenseStateException : License state is unavailable. Check activation and PC date/time.
+Failed!  - Failed:     6, Passed:     0, Skipped:     0, Total:     6, Duration: 1 s
+EXIT=1
+```
+
+R5-8 non-vacuous SYN-07 assertion, RED under the reviewer's M4 mutation (`_activity?.NotePush(_time.GetUtcNow())` added to `OutboxPushWorker.Fail`, then reverted):
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~SYN04_Updates_ArePatchByIdInSeqOrderAfterDependencies"
+[xUnit.net 00:00:01.76]     SYN-04: updates are PATCHed by id in seq order after their dependencies [FAIL]
+  Error Message:
+   Assert.Null() Failure: Value of type 'Nullable<DateTimeOffset>' has a value
+Expected: null
+Actual:   2026-11-23T12:00:00.0000000+00:00
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1
+EXIT=1
+```
+After exact revert of M4, the same test plus the existing max-seen deletion guard:
+```
+Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2
+```
+
 ## Budget amendment (2026-12-08) - iteration cap 100 -> 250 (owner-authorized; not a slice iteration)
 
 Scope: `docs/MASTER_PROMPT.md` §4.3/§4.4 numbers only (100 -> 250), recorded in

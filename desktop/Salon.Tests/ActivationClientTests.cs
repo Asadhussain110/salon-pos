@@ -69,6 +69,33 @@ public sealed class ActivationClientTests : IDisposable
             Assert.DoesNotContain(sensitive, error.ToString());
     }
 
+    [Fact(DisplayName = "LIC-02 R5-4: activation rejects a signed token issued for a different salon")]
+    public async Task LIC02_R5_4_ActivationRejectsTokenForDifferentSalon()
+    {
+        var salonA = "11111111-1111-1111-1111-111111111111";
+        var salonB = "33333333-3333-3333-3333-333333333333";
+        var token = LicenseStateMachineTests.ValidToken(issuedAt: Now.AddDays(-1),
+            salon: salonB, device: Device, displayName: "Test Salon");
+        var body = JsonSerializer.Serialize(new
+        {
+            salon_id = salonA,
+            salon_url = "http://127.0.0.1:3001",
+            anon_key = "test-public-anon",
+            branding = new { display_name = "Test Salon", logo_url = (string?)null },
+            features = new Dictionary<string, bool> { ["barcode"] = true },
+            token,
+            device_id = Device
+        });
+        var store = new MemoryStore();
+        var handler = new StubHandler(body, System.Net.HttpStatusCode.OK, false);
+        var client = new ActivationClient(new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") },
+            store, new FakeIdentifier("test-only-raw-machine-guid"),
+            LicenseStateMachineTests.Keys(), new FixedClock(Now));
+        await Assert.ThrowsAsync<ActivationException>(() =>
+            client.ActivateAsync("ABCDE-12345", "Front PC", CancellationToken.None));
+        Assert.Equal(0, store.SaveCount);
+    }
+
     [Fact(DisplayName = "SEC-03: real Windows DPAPI protects activation token and anon key at rest")]
     public async Task SEC03_RealDpapi_ActivationRoundTrip()
     {
@@ -170,6 +197,7 @@ public sealed class ActivationClientTests : IDisposable
     private static ActivationState State(string token) => new("http://127.0.0.1:3001", "test-public-anon",
         "Handler Salon", null, new Dictionary<string, bool> { ["barcode"] = true, ["inventory"] = false }, token, Device);
     private static string Response(string token, string device) => JsonSerializer.Serialize(new {
+        salon_id = "11111111-1111-1111-1111-111111111111",
         salon_url = "http://127.0.0.1:3001", anon_key = "test-public-anon",
         branding = new { display_name = "Handler Salon", logo_url = (string?)null },
         features = new Dictionary<string, bool> { ["barcode"] = true, ["inventory"] = false }, token, device_id = device });
