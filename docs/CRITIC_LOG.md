@@ -3214,3 +3214,85 @@ baseline **18/18**, secret scan clean **527 files/15 rules**, SQL/master hashes 
 communities**. Mutation checks for R5-3, R5-2, R5-4 and R5-8 are RED-before-restore as recorded.
 Open after remediation: **0 CRITICAL / 0 HIGH / 0 new MEDIUM**, R5-9 LOW backlogged to slice 14;
 pre-existing backlog unchanged (3 MEDIUM, 17 LOW).
+
+---
+
+# Independent re-check, slice 5 remediation 5.7 (2026-12-11)
+
+**Mode:** report-only. No product code, test, SQL or doc claim was altered; no tag was created or
+moved; nothing was pushed. `docs/MASTER_PROMPT.md` and `/sql/01..04` untouched (hash check below).
+The implementation session's dispositions, PROGRESS counts and TEST_EVIDENCE claims were treated as
+claims to falsify, not as input. Temporary probe tests were written, run, recorded and deleted; the
+final suites were then re-run on the restored tree.
+
+**Tree reviewed:** HEAD `8bbffa4`; remediation range `facde70..HEAD` = 32 files, **1340 insertions /
+112 deletions**; commits `43b692c`, `26d0831`, `879fbeb`, `6d711f4`, `da9dcaf`, `8bbffa4`.
+`git status --porcelain` clean before the final runs (only the untracked owner files existed).
+
+## STEP 0 baseline (exact tree)
+
+| Command | Result |
+|---------|--------|
+| `tools\harness\setup_harness.ps1` x2 | both runs `PostgREST :3000 -> HTTP 200`, `:3001 -> HTTP 200`, exit 0 |
+| `tools\test_functions.ps1` x3 | `ok \| 43 passed \| 0 failed` (27s / 26s / 25s); `Central fixture content baseline unchanged: 18/18 tables` each time; exit 0 |
+| `dotnet test .\desktop\Salon.slnx --no-restore` | `Passed! - Failed: 0, Passed: 445, Skipped: 0, Total: 445` (2 m 7 s); exit 0 |
+
+Baseline is green and matches the PROGRESS claim (445 / 43 / 18).
+
+## Item-by-item result
+
+| # | Check | Verdict | Evidence |
+|---|-------|---------|----------|
+| 1 | R5-3 v9 dead-letter upgrade | **PASS** | Real v8 DB with `dead_letter_resolutions` upgraded v8->v9 twice: version 9, zero `legacy_%` objects, FK target `outbox`, resolution row kept, `PRAGMA foreign_key_check` clean, `DeadLetters.Resolve` + `Retry` work. A populated v2-shaped DB upgraded v1->v9 twice without row loss and with working dead letters. A simulated kill mid-v9 (rename then rollback) reopened and upgraded cleanly. |
+| 2 | R5-2 max_seen lifecycle | **PASS** | Activation is a real caller of `InitializeAsync`; file + `.initialized` marker exist and `MaxSeenInitialized` is true. First evaluation is `Active`. Deleting only the marker still evaluates; deleting the store (marker kept or deleted) throws `LicenseStateException`. Crash between activation save and store init repairs on first evaluation. Two stores initialising the same path concurrently both succeed. Repair cannot re-initialise when the marker proves prior existence. |
+| 3 | R5-4 salon binding | **PASS** | Wrong signed-token salon, wrong device, expired `valid_until`, and response `salon_id` != token salon are all rejected with `ActivationException`. **New LOW R5R-1:** a token with `issued_at` in the future is accepted; only `now > valid_until` is checked, so `valid_until = issued_at + 14 d` grants up to 44 future days. |
+| 4 | R5-5 finish-setup recovery | **PASS** | Fault at every step (`BeforeDeviceCommit`, `AfterDeviceCommit`, `BeforeIdentityActivate`, `AfterIdentityActivate`) recovers on retry with exactly one device and one outbox insert; completed setup is idempotent. Two isolated offline PCs both suggest and claim `D1`/main till - the server remains the only cross-PC backstop, which is the existing documented design. |
+| 5 | R5-6 JWT subject binding | **PASS** | Wrong `sub` on sign-in and on refresh is refused; opaque non-JWT is refused; another staff member's token cannot borrow the staff id; the production `LocalStaffAuthBinding` requires an active, non-departed linked row. The old refresh token survives a refused refresh. |
+| 6 | R5-7 + LOW fixes | **PASS** | `DisplayNamePlain` is raw and bounded while `DisplayName` stays escaped; inactive/departed PIN targets are refused; omitted `target_salon_id` is treated as global; helper cannot call `SuggestPrefixAsync`; signed-out heartbeat succeeds; idle refresh stops at <= 8 attempts. |
+| 7 | R5-1 composition root | **PASS** | One heartbeat from a second `Start`; dispose during a running beat completes; `Start` after dispose does not throw (it also does not beat); a throwing heartbeat factory propagates from `InitializeAsync`; missing activation routes to `Activation`; corrupted activation throws and `App.OnStartup` disposes/shuts down; two compositions in one process each beat once; a heartbeat before max_seen is ready repairs it; signed-out then sign-in reports status on the next beat. |
+| 8 | Backlog owners | **PASS** | R5-9 is explicitly owner slice 14; N1/N2/N3/N5/N7 owner slice 14, N6 owner slice 12, N4 covered by the Core deferral tests. None is silently dropped. |
+| 9 | Mutation checks | **PASS** | One mutation per fix, each RED, then restored: R5-3 removed `legacy_alter_table` -> `Failed SYN-05 R5-3` (`Failed: 1, Passed: 4`); R5-2 removed the activation `InitializeAsync` call -> `Failed LIC-03 R5-2` (`Failed: 1, Passed: 22`); R5-4 removed the salon comparison -> `Failed LIC-02 R5-4` (`Failed: 1, Passed: 22`); R5-5 restored the old "already set up" refusal -> 5 R5-5 tests failed; R5-6 disabled the binding rejection -> 3 SEC-03 R5-6 tests failed (`Failed: 3, Passed: 10`). |
+| 10 | Process checks | **PASS (with notes)** | Line counts: `43b692c` 172 code+test, `26d0831` 144 (=316); `879fbeb` 413; `6d711f4` 63; `da9dcaf` 411 - all match the 5.7 statement. No deleted file, no removed `[Fact]`/`[Theory]`/`Skip`, no weakened assertion (the changed SYN-07 assertion is stricter; branding assertions were added). No `.csproj`/`.props`/`global.json` change; no new package, so no missing `DEPENDENCIES.md` row. No invented SQL identifier: the only new response field is `salon_id`, present in the central schema and the `activate` function; schema changes use existing `outbox`/`dead_letter_resolutions` names. Iteration 51/250 = 36 (slices 0-4) + 15 (slice 5) matches the recorded history. "0 CRITICAL / 0 HIGH / 0 new MEDIUM" is true; "R5-9 is the only new open LOW" is **no longer true** after this re-check (see R5R-1..R5R-4). |
+| 11 | WPF smoke test in `docs/MANUAL_TESTS.md` | **FAIL (LOW, owner slice 6)** | The file covers printer, drawer, scanner, fingerprint, WhatsApp, Drive, installer, real Supabase and FCM, but has **no Windows WPF smoke section** (launch, second instance refused, exactly one heartbeat at startup, no crash on fresh install). The code supports all four (`SingleInstanceGuard`, `AppComposition.Start`), and the guard has an automated test, but the manual evidence step is missing. |
+
+## Final restored-tree verification
+
+| Gate | Result |
+|------|--------|
+| probes | `Passed! - Failed: 0, Passed: 22, Skipped: 0, Total: 22` (15 s), then the probe file was deleted |
+| `dotnet test .\desktop\Salon.slnx --no-restore` | `Failed: 0, Passed: 445, Skipped: 0, Total: 445` (1 m 52 s), exit 0 |
+| `tools\test_functions.ps1` | `43 passed \| 0 failed` (33 s); central `18/18`; exit 0 |
+| `python tools\trace.py` | **60 AUTO / 71 UNCOVERED** (exit 1 expected) |
+| `tools\scan_secrets.ps1` | `SECRET SCAN: clean (527 files scanned, 15 rules)` |
+| `tools\check_sql_hashes.ps1` | all four SQL files + `docs/MASTER_PROMPT.md` OK |
+| `setup_harness.ps1` captured output (`2>&1 \| Tee-Object`) | exit 0, both PostgRESTs HTTP 200 - R5-15's recorded path is fixed |
+
+## New findings from this re-check
+
+| ID | Severity | Where | Finding | Evidence |
+|----|----------|-------|---------|----------|
+| R5R-1 | LOW | `ActivationClient.cs` (validity check) | A signed token whose `issued_at` is in the future is accepted; because `valid_until = issued_at + 14 d`, a server clock error or a deliberately future-dated token extends online validity. No forgery is possible (Ed25519), and heartbeat re-validates, so impact is bounded to date claims. | Probe accepted `issued_at = now + 30 d` and verified `ValidUntil = now + 44 d`. |
+| R5R-2 | LOW (latent / doc wording) | `LocalSchema.AddForeignKeysV3` | The v3 rebuild does not set `legacy_alter_table=ON`. If the v3 step is ever re-run against a database that already contains the v4/v7 local tables (forced `schema_version=2` plus stripped replicated FKs in the probe), `pin_unlock_states`/`dead_letter_resolutions` end up referencing `legacy_v3_staff` and later inserts fail with `no such table: main.legacy_v3_staff`. No shipped upgrade path reproduces this: a real v2 DB has no such local tables, and a real v9 DB with a lost `schema_version` still has `bill_payments` FKs, so v3 skips. The disposition's sentence "no dependent FK survives on a legacy name" is nonetheless too broad. | Probe capture: `pin_unlock_states->legacy_v3_staff; ... laterInsert=rejected: SQLite Error 1: 'no such table: main.legacy_v3_staff'`. |
+| R5R-3 | LOW (docs) | `docs/MANUAL_TESTS.md` | Missing the Windows WPF smoke test (item 11). Automated composition/guard coverage exists; the manual launch/single-instance/one-heartbeat/fresh-install procedure does not. Owner slice 6 (WPF visuals already deferred there). | File inspection; see item 11. |
+| R5R-4 | LOW | `AppComposition` / `Salon.App` | `Outbox` and `Pull` are constructed and surfaced, and `AppCompositionTests` asserts non-null, but no production code calls `PushPendingAsync`/`PullAsync` (only `Salon.SyncFaultWorker` and tests do). Push/pull therefore do not run in the shipped app; ownership for the hosting loop needs to be recorded (slice 6/7) or implemented. | `git grep PushPendingAsync\|PullAsync -- desktop` -> workers, `SyncFaultWorker`, tests only. |
+
+No new NOTE-level issues: the observed `Start()` after `DisposeAsync()` is a silent no-op with no
+unobserved exception; `DisposeAsync` is idempotent; a throwing startup factory leaves no scheduler.
+
+## Verdict
+
+**PASS for remediation 5.7**: all sixteen findings are fixed as claimed (R5-1..R5-8 verified by
+independent probes and mutations; R5-9 correctly backlogged; R5-10..R5-16 verified), with no new
+CRITICAL, HIGH or MEDIUM. Item 11 is a **FAIL** only as a documentation gap, recorded as R5R-3 (LOW,
+owner slice 6). The four new LOWs above must be carried in PROGRESS/REQUIREMENTS before the owner
+decides on a tag; this re-check does not create or move one.
+
+| Severity | Open | IDs |
+|----------|------|-----|
+| CRITICAL | **0** | - |
+| HIGH | **0** | - |
+| MEDIUM | **0** | - |
+| LOW | **22** | pre-existing 18 (17 + R5-9) + **R5R-1, R5R-2, R5R-3, R5R-4** |
+| NOTE | 7 | R5-N1 ... R5-N7 (unchanged) |
+
+Pre-existing backlog is unchanged: 3 MEDIUM (F29, R3RR-5, X3-4; all owner slice 14) and 17 LOW.
