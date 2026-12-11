@@ -2506,7 +2506,7 @@ Independent re-critique closed all six: **0 open CRITICAL/HIGH/MEDIUM/LOW**, han
 - **Spec fidelity YES:** LIC-01/LIC-02/SEC-01/SEC-03 have named AUTO tests. Only D13 `activate` is called; no SQL identifiers/actions, 1.9 feature, K-gap change, dependency or framework edit. D2 expiry and K10 token-as-credential are preserved.
 - **Money N/A. Sync/offline N/A except SEC-03 storage:** no outbox/business rows changed. F36 first-key race is closed by deterministic concurrent proof; actual second app process refusal is proven.
 - **Security/licensing YES:** canonical compact Ed25519, signed device/branding/features binding, fresh-token expiry, bounded fail-closed parsing, fixed safe errors and DPAPI atomic storage are green. Hosted TLS/Edge/GoTrue and production keys remain unverified by ADR-001; no real credentials were touched.
-- **Quality YES with recorded cap variance:** signature-skip mutation was RED and restored; reviewer encoding/oversize reproductions were RED before fixes; all final gates pass. Final code+tests = **448 changed lines** (460 additions/12 deletions from slice-4 handoff), 12% over the ~400 guide because six independent findings added 12 regression cases and real App composition. The cohesive remediation was completed rather than handing off known HIGH defects.
+- **Quality YES with recorded cap variance:** signature-skip mutation was RED and restored; reviewer encoding/oversize reproductions were RED before fixes; all final gates pass. Final code+tests = **472 changed lines** (460 additions/12 deletions from slice-4 handoff), 18% over the ~400 guide because six independent findings added 12 regression cases and real App composition. The cohesive remediation was completed rather than handing off known HIGH defects.
 
 ## STEP 6 RECORD
 
@@ -3160,3 +3160,57 @@ A `slice-5-done` tag is **not** justified yet. 4.1 requires:
 5. PROGRESS/CRITIC/REQUIREMENTS updated and tag created — this review updates CRITIC only; PROGRESS still says 47 iters and 0 HIGH.
 
 Smallest unblocking sequence (for the owner, not done here): fix R5-3 (schema upgrade) and R5-2 (call `InitializeAsync` on first activation) first; then compose the services in `Salon.App` (R5-1); then decide R5-4/R5-5/R5-6; add the missing regression tests for R5-8; re-run the full gates and dispatch a fresh re-review of the fixed areas.
+
+---
+
+## Slice 5 remediation 5.7a / 5.7c / 5.7b (2026-12-11)
+
+**Mode:** implementation session, one test run at a time, no push, no tag, `/sql/01..04` and
+`docs/MASTER_PROMPT.md` untouched, `opencode.json` uncommitted. Commits: `43b692c` (RED probes),
+`26d0831` (5.7a), `879fbeb` (5.7c), `6d711f4` (5.7c harness follow-up), `da9dcaf` (5.7b).
+
+**Line counts (`git show --numstat`, docs/evidence excluded):** 5.7a = 172 probe-test lines +
+144 = **316** (inside ~350). 5.7c = **413** plus the 63-line harness follow-up (over the ~350
+guide; reported, not hidden). 5.7b = **411** total: `AppComposition.cs` 168, App shell 70, and
+162 test lines of which the fake HTTP/timer/store classes are fixtures; composition logic plus
+test bodies is about the 250 guide. No later iteration is being merged to hide the variance.
+
+### R5 dispositions
+
+| ID | Disposition | Evidence |
+|----|-------------|----------|
+| R5-1 | **FIXED (5.7b)** | New platform-neutral `Salon.ViewModels/AppComposition.cs` wires the activation client/store, heartbeat scheduler + cycle, stored + idle license providers, DPAPI max_seen/activation/refresh stores, per-actor sessions + `LocalStaffAuthBinding`, offline PIN/admin/elevation, banner + branding ViewModels, outbox/pull workers and device identity. `Salon.App/App.xaml.cs` is now only the mutex + composition start/dispose. Tests: exactly one heartbeat at startup, second Start no-op, clean shutdown, fresh install composes, missing activation routes to `AppStartupState.Activation`, real DPAPI fresh-install composition. WPF windows/visuals were **not** run (slice 6). |
+| R5-2 | **FIXED (5.7a)** | `ActivationClient` is the production caller of `IMaxSeenUtcStore.InitializeAsync`; the DPAPI store writes a separate `.initialized` marker; the provider repairs only when the activation record exists and the store was never initialized, then marks the activation record. Deleting the store after first use still fails closed (marker/activation flag). Tests: fresh activation evaluates, activation initializes max_seen, deletion after first evaluation throws; existing `LIC06_MaxSeenDeleted_FailsClosed` remains green. Mutation RED: 3 R5-2 tests failed with the repair/caller removed, then restored. |
+| R5-3 | **FIXED (5.7a)** | v9 rebuild runs with `PRAGMA legacy_alter_table=ON`, so `dead_letter_resolutions` keeps `REFERENCES outbox(seq)` while the outbox is rebuilt through `legacy_v9_outbox`. The v3 rebuild recreates every replicated table, so no dependent FK survives on a legacy name; an assertion now rejects any `legacy_` text in `sqlite_master` after the v1-to-v9 upgrade. Test seeds a genuine v8 DB with a resolution, upgrades twice, checks the FK target, resolves and retries dead letters, and finds no `legacy_v9_outbox`. Mutation RED: FK target became `legacy_v9_outbox`, then restored. |
+| R5-4 | **FIXED (5.7a)** | `activate` now returns `salon_id`; `ActivationClient` requires it and rejects a validly signed token whose `salon` claim differs. Deno test asserts `payload.salon === body.salon_id`. Mutation RED: removing the comparison made the R5-4 test fail, then restored. |
+| R5-5 | **FIXED (5.7c)** | `CompleteAsync` is idempotent: an existing device row for this activation id is re-validated (not duplicated) and `DeviceIdentityStore.Activate` completes the interrupted setup. A fault hook throws at before-commit, after-commit, before-identity and after-identity; every case recovers with one device and one outbox row. |
+| R5-6 | **FIXED (5.7c)** | `SalonAuthSessionProvider` parses the access-token JWT `sub` and requires it to equal the staff row's `auth_user_id` from `LocalStaffAuthBinding`; missing binding, opaque tokens and mismatches fail closed on sign-in and refresh. Tests cover both paths and the production binding. |
+| R5-7 | **FIXED (5.7c)** | `BrandingViewModel.DisplayNamePlain` is the bounded WPF value; `DisplayName` remains the HTML-escaped form; both are asserted. |
+| R5-8 | **FIXED (probe commit `43b692c`)** | The SYN-07 assertion now uses a fresh `SyncActivity` and requires `LastSuccessfulPushAt` to stay null after a wholly failed round. Reviewer mutation M4 (`Fail()` writes a success timestamp) was applied: the test went RED (1 failed), then the mutation was reverted and the test stayed green. |
+| R5-9 | **BACKLOG - owner slice 14** | PIN timing equalization needs a measured constant-time design and non-flaky timing evidence; it is a user-existence oracle, not a credential bypass. Not changed in this remediation. |
+| R5-10 | **FIXED (5.7c)** | `StaffPinPolicy.Evaluate` takes target-active state; `StaffPinAdminService` passes `IsActive && LeftOn == null`. Inactive/departed targets are refused with no hash, audit or outbox write. |
+| R5-11 | **FIXED (5.7c)** | An omitted `target_salon_id` is treated as global (same as explicit null); malformed values are still dropped. |
+| R5-12 | **FIXED (5.7c)** | `HeartbeatCycle` returns success after saving the token/presentation and refreshing license state when no actor session exists; the scheduler no longer records a failed beat on a signed-out PC. |
+| R5-13 | **FIXED (5.7c)** | `SuggestPrefixAsync` now requires the same active owner/manager actor and branch access as the rest of finish-setup. |
+| R5-14 | **FIXED (5.7c)** | `IdleLicenseStateProvider.RefreshAsync` is bounded to 8 attempts; the final attempt never claims idle, so an open bill still gets LIC-05 deferral. |
+| R5-15 | **FIXED (5.7c + `6d711f4`)** | `setup_harness.ps1` now probes with a bounded retry, waits for a live postmaster instead of starting a duplicate postgres, and starts pg_ctl through `Start-Process` with file-redirected streams; it waits on the pg_ctl process only (not descendants). Warm captured-output run: `PostgREST :3000 -> HTTP 200`, `:3001 -> HTTP 200`, exit 0. |
+| R5-16 | **FIXED (docs)** | Iteration counter corrected to **51** (36 for slices 0-4 + 15 slice-5 iterations); the 5.1 line count is **472**, not 448; the self-critique statements below are explicitly superseded. |
+
+**Notes N1-N7:** N1 (per-session single-instance scope) owner slice 14; N2 (machine
+fingerprint hardening) owner slice 14; N3 (HTTP redirect policy) owner slice 14; N4 is covered by
+the Core deferral tests (M1/M2); N5 (no lint command) owner slice 14; N6 (support-grant
+consumption) owner slice 12/ADM-13; N7 (dead `set_staff_pin` row holds the pull cursor) owner
+slice 14. None is silently dropped.
+
+**Doc correction (R5-16):** the self-critique statements at the 5.3-5.6b records (lines 2725,
+2774, 2816, 2857, 2906, 2945, 2982 and 3028) said no CRITICAL/HIGH/MEDIUM/LOW finding was
+reproduced. They meant "not reproduced by that session's self-critique"; the independent review
+subsequently reproduced R5-1..R5-8, so those statements are **superseded**, not evidence of zero
+open findings. The 5.1 record's **448** line claim is corrected to **472**.
+
+**Final gates (real output in TEST_EVIDENCE.md):** .NET **445/445**, Deno **43/43** + central
+baseline **18/18**, secret scan clean **527 files/15 rules**, SQL/master hashes OK, trace
+**60 AUTO / 71 UNCOVERED** (exit 1 expected), graphify **3415 nodes / 9102 edges / 176
+communities**. Mutation checks for R5-3, R5-2, R5-4 and R5-8 are RED-before-restore as recorded.
+Open after remediation: **0 CRITICAL / 0 HIGH / 0 new MEDIUM**, R5-9 LOW backlogged to slice 14;
+pre-existing backlog unchanged (3 MEDIUM, 17 LOW).

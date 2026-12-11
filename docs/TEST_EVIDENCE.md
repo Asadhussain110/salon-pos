@@ -63,6 +63,77 @@ After exact revert of M4, the same test plus the existing max-seen deletion guar
 Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2
 ```
 
+## Slice 5 remediation 5.7a/5.7c/5.7b - final gates (2026-12-11)
+
+Final tree (commits `43b692c`, `26d0831`, `879fbeb`, `6d711f4`, `da9dcaf`):
+```
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed:     0, Passed:   445, Skipped:     0, Total:   445, Duration: 1 m 39 s
+
+& .\tools\test_functions.ps1
+ok | 43 passed | 0 failed (23s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+
+& .\tools\scan_secrets.ps1
+SECRET SCAN: clean (527 files scanned, 15 rules)
+SCAN_EXIT=0
+
+& .\tools\check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+HASH_EXIT=0
+
+python tools\trace.py
+Found 131 requirement IDs
+60 AUTO / 71 UNCOVERED; TRACE_EXIT=1 (expected before the final project gate)
+
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
+[graphify watch] Rebuilt: 3415 nodes, 9102 edges, 176 communities
+(pre-existing mobile/linux runner header syntax warning; graph written)
+```
+
+Harness (R5-15) warm captured-output path:
+```
+& .\tools\harness\setup_harness.ps1 2>&1 | Select-Object -Last 5
+SET
+salon schema already loaded - skipping 02 and seed
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+```
+
+Mutation checks (each fix reverted, its test failed, exact restore):
+```
+R5-3: removed PRAGMA legacy_alter_table=ON
+  SYN05_R5_3 ... [FAIL]
+  Assert.Equal() Failure: Expected: "outbox"  Actual: "legacy_v9_outbox"
+  Failed: 1, Passed: 0, Total: 1 -> restored, green.
+
+R5-2: disabled first-evaluation repair and the activation InitializeAsync caller
+  LIC-03 R5-2: activation initializes the max_seen baseline ... [FAIL] (expected 1, actual 0)
+  LIC-03 R5-2: a freshly activated PC evaluates licence without throwing [FAIL]
+  LIC-06 R5-2: deleting max_seen after the first evaluation still fails closed [FAIL]
+  Failed: 3, Passed: 0, Total: 3 -> restored, green.
+
+R5-4: removed the token-salon comparison
+  LIC-02 R5-4: activation rejects a signed token issued for a different salon [FAIL]
+  Assert.Throws() Failure: No exception was thrown
+  Failed: 1, Passed: 0, Total: 1 -> restored, green.
+
+R5-8: reviewer M4 (Fail writes a success timestamp) - see RED output above.
+  Failed: 1, Passed: 0, Total: 1 -> restored, green.
+```
+
+Honesty note: one intermediate full .NET run reported 60 failures, all Npgsql connection
+refusals to 127.0.0.1:5433 (no assertion failures) after the harness Postgres stopped. The
+R5-15 startup fix was applied and the identical final tree then passed 445/445. WPF windows and
+visuals were not built or run (slice 6); the composition root is platform-neutral and tested
+headlessly, including a real DPAPI fresh-install composition on Windows.
+
 ## Budget amendment (2026-12-08) - iteration cap 100 -> 250 (owner-authorized; not a slice iteration)
 
 Scope: `docs/MASTER_PROMPT.md` §4.3/§4.4 numbers only (100 -> 250), recorded in
