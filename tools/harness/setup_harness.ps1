@@ -67,6 +67,22 @@ function Invoke-Psql {
     }
 }
 
+function Wait-SalonReady {
+    param([int]$Attempts = 1)
+    $previous = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        for ($attempt = 0; $attempt -lt $Attempts; $attempt++) {
+            $null = & $psql -U postgres -h localhost -p 5433 -w -d postgres -At -c 'select 1;' 2> "$harness\salon-psql.err.log"
+            if ($LASTEXITCODE -eq 0) { return $true }
+            Start-Sleep -Milliseconds 500
+        }
+        return $false
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+}
+
 # 1. Central database (on the existing service at 5432)
 $exists = & $psql -U postgres -h localhost -w -d postgres -At -c "select 1 from pg_database where datname = 'central';"
 if (-not $exists) { & $psql -U postgres -h localhost -w -d postgres -c 'CREATE DATABASE central;' | Out-Null }
@@ -80,26 +96,37 @@ if (-not (Test-Path "$salonData\PG_VERSION")) {
     New-Item -ItemType Directory -Force -Path $harness | Out-Null
     & $initdb -D $salonData -U postgres -A trust -E UTF8 | Out-Null
 }
-$salonUp = $false
-try {
-    $null = & $psql -U postgres -h localhost -p 5433 -w -d postgres -At -c 'select 1;' 2>$null
-    if ($LASTEXITCODE -eq 0) { $salonUp = $true }
-} catch { }
+$salonUp = Wait-SalonReady -Attempts 1
+if (-not $salonUp) {
+    # R5-15: a cluster that is still recovering from an interrupted shutdown can
+    # take longer than the probe. If its postmaster is alive, wait for it instead
+    # of starting a second postgres on the same data directory (which corrupts
+    # the log/recovery cycle and makes the harness flap).
+    $postmaster = "$salonData\postmaster.pid"
+    $starting = $false
+    if (Test-Path $postmaster) {
+        $firstLine = Get-Content $postmaster -TotalCount 1 -ErrorAction SilentlyContinue
+        $process = if ($firstLine -match '^\d+$') { Get-Process -Id ([int]$firstLine) -ErrorAction SilentlyContinue } else { $null }
+        $starting = $process -and $process.ProcessName -eq 'postgres'
+    }
+    if ($starting) {
+        $salonUp = Wait-SalonReady -Attempts 180
+        if (-not $salonUp) { throw "salon cluster postmaster is running but port 5433 is not accepting connections" }
+    }
+}
 if (-not $salonUp) {
     # R5-15: pg_ctl writes "another server might be running" to stderr on a warm
-    # harness. Under the script's EAP=Stop that becomes a terminating
-    # NativeCommandError when the caller captures output; the psql health check
-    # below is the real gate, so keep stderr non-terminating here.
-    $previousPreference = $ErrorActionPreference
-    try {
-        $ErrorActionPreference = 'Continue'
-        & $pgctl -D $salonData -l "$salonData\postgres.log" -o '-p 5433' start 2>&1
-    } finally {
-        $ErrorActionPreference = $previousPreference
-    }
-    Start-Sleep -Seconds 2
-    $null = & $psql -U postgres -h localhost -p 5433 -w -d postgres -At -c 'select 1;' 2>$null
-    if ($LASTEXITCODE -ne 0) { throw "salon cluster did not come up on 5433" }
+    # harness. Under EAP=Stop that becomes a terminating NativeCommandError when
+    # the caller captures output. Start-Process redirects both native streams to
+    # files, so no ErrorRecord enters PowerShell and no captured pipe can be
+    # inherited by the detached postgres child.
+    $pgArgs = "-D `"$salonData`" -l `"$salonData\postgres.log`" -o `"-p 5433`" start"
+    $pg = Start-Process -FilePath $pgctl -ArgumentList $pgArgs -PassThru -WindowStyle Hidden `
+        -RedirectStandardOutput "$salonData\pg_ctl.out.log" -RedirectStandardError "$salonData\pg_ctl.err.log"
+    # Start-Process -Wait also waits for descendants (postgres); wait only for pg_ctl.
+    while (-not $pg.HasExited) { Start-Sleep -Milliseconds 250 }
+    $salonUp = Wait-SalonReady -Attempts 180
+    if (-not $salonUp) { throw "salon cluster did not come up on 5433" }
 }
 $exists = & $psql -U postgres -h localhost -p 5433 -w -d postgres -At -c "select 1 from pg_database where datname = 'salon';"
 if (-not $exists) { & $psql -U postgres -h localhost -p 5433 -w -d postgres -c 'CREATE DATABASE salon;' | Out-Null }
