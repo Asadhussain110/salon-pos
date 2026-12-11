@@ -134,3 +134,14 @@
 | UXX-02 | Dates/times shown in Asia/Karachi 12-hour clock with date; stored UTC. |  |  | pending |
 | UXX-03 | Every screen has loading, empty, error and offline states; destructive actions confirm; large touch targets; keyboard shortcuts at checkout; role-hidden menus. | 5 | PresentationSetupTests, BrandingFeatureTests | Scoped AUTO: banner, finish-setup and branding ViewModels expose loading/content/empty/error/offline (finish-setup also completed) states and fixed safe error text; 5.5 banner/finish-setup state surfaces are re-asserted in 5.6b and consumed by AppComposition in 5.7b. Every other screen's states, destructive confirmations, touch targets, keyboard shortcuts and role-hidden menus remain their owning slices; WPF visual polish remains later |
 | UXX-04 | Banners: license state, clock drift, unsynced count, update available, announcements. | 5 | HeartbeatNoticesTests, HeartbeatSchedulerTests, PresentationSetupTests | Scoped AUTO: `BannerListViewModel` composes license states/stale token, rollback/drift with manager-only acknowledgement, unsynced/dead-letter counts, idle-forced/available updates and escaped deduplicated announcements in fixed priority; loading/empty/error/offline states covered. WPF binding remains later (not verified); update install/signature slice 11 |
+
+## Carried findings (not REQ IDs; slice 5 close-out 2026-12-12)
+
+| Finding | Severity | Status / owner | Note |
+|---------|----------|----------------|------|
+| R5R-1 | LOW | slice 6 iteration 6.1 | RED test first: reject a signed token whose `issued_at` is in the future, then fix `ActivationClient`. |
+| R5R-2 | LOW (latent/doc) | slice 14 | v3 rebuild `legacy_alter_table` hardening plus disposition wording; no shipped upgrade path reproduces it. |
+| R5R-3 | LOW (docs) | CLOSED 2026-12-12 | Windows WPF smoke test added to `docs/MANUAL_TESTS.md`, marked not yet run by a human. |
+| R5R-4 | LOW | slice 6 iteration 6.1 (FIRST task) | Production hosting of the push/pull workers; the test must FAIL if nothing calls `PushPendingAsync`/`PullAsync`. |
+| R5-9 | LOW | slice 14 (unchanged) | Existing owner/reason unchanged. |
+| N1..N7 | NOTE | unchanged | N1/N2/N3/N5/N7 slice 14, N6 slice 12, N4 covered by the Core deferral tests. |

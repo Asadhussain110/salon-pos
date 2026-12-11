@@ -3296,3 +3296,44 @@ decides on a tag; this re-check does not create or move one.
 | NOTE | 7 | R5-N1 ... R5-N7 (unchanged) |
 
 Pre-existing backlog is unchanged: 3 MEDIUM (F29, R3RR-5, X3-4; all owner slice 14) and 17 LOW.
+
+---
+
+# Slice 5 close-out (iteration 52) - 2026-12-12
+
+## STEP 1 PLAN (docs-only close-out; no product code, test, SQL or master-prompt change)
+1. Verify the exact tree at `7641ca9` (clean `git status --short`); run the harness, Deno, .NET, secret scan, SQL hashes and trace one at a time; paste real output into TEST_EVIDENCE.md.
+2. Confirm the independent re-check of remediation 5.7 is PASS with 0 open CRITICAL / HIGH / MEDIUM (it is; section above).
+3. `docs/MANUAL_TESTS.md`: add the Windows WPF smoke test (launch `dotnet run --project desktop\Salon.App`; fresh install shows activation without crash; second launch blocked by the single-instance guard; exactly one heartbeat after activation; clean shutdown), marked "not yet run by a human"; add real GoTrue, hosted Supabase, Edge runtime and hardware to the Not Verified list.
+4. Record owners: R5R-4 and R5R-1 -> slice 6 iteration 6.1; R5R-2 -> slice 14; R5R-3 closed by this step; R5-9 and N1..N7 keep their owners.
+5. Tag `slice-5-done` exactly once on the doc commit; record tag/commit/reason in a follow-up commit; do not move the tag.
+6. Update PROGRESS.md: slice 5 done, 52/250 iterations, NEXT ACTION "slice 6 iteration 6.1 planning (checkout), awaiting owner approval; first tasks R5R-4 and R5R-1".
+
+## STEP 3 VERIFY (real output in TEST_EVIDENCE.md, "Slice 5 close-out" section)
+- `tools\harness\setup_harness.ps1`: both PostgREST `:3000`/`:3001` HTTP 200, exit 0.
+- `tools\test_functions.ps1`: `ok | 43 passed | 0 failed` (27s); central baseline 18/18; exit 0.
+- `dotnet test .\desktop\Salon.slnx --no-restore`: 445 passed, 0 failed, 0 skipped (1 m 52 s); exit 0.
+- `tools\scan_secrets.ps1`: clean, 527 files / 15 rules; exit 0. `tools\check_sql_hashes.ps1`: all four SQL files + MASTER_PROMPT OK; exit 0.
+- `tools\trace.py`: 60 AUTO / 71 UNCOVERED; exit 1 expected before the final project gate.
+
+## STEP 4 CRITIQUE (self-critique role switch; the independent fresh-context re-check is already on record at `7641ca9`)
+- 4.1.1 evidence: PASS (this section + TEST_EVIDENCE.md). 4.1.2: independent re-check PASS with 0 CRITICAL / 0 HIGH / 0 MEDIUM; this close-out adds no code and therefore no new defect surface. 4.1.3: every MEDIUM is pre-existing backlog with an owner (F29, R3RR-5, X3-4 -> slice 14). 4.1.4: every slice-5 REQ claimed has a passing test (trace 60 AUTO; mutation checks recorded in TEST_EVIDENCE.md). 4.1.5: PROGRESS.md, CRITIC_LOG.md and REQUIREMENTS.md updated; tag created once.
+- R5R-3 is a documentation gap only: the WPF smoke procedure is now written and explicitly marked not yet run by a human. No claim of a human run is made.
+- Owner-assignment check: R5R-4 must be the FIRST task of slice 6 iteration 6.1 with a test that fails if nothing calls `PushPendingAsync`/`PullAsync`; R5R-1 is also slice 6 iteration 6.1, RED test first; R5R-2 owner slice 14; R5-9 and N1..N7 keep their owners. None is silently dropped.
+
+## Owner assignments carried out of slice 5
+
+| ID | Severity | Owner | Required next step |
+|----|----------|-------|--------------------|
+| R5R-4 | LOW | **slice 6 iteration 6.1 (FIRST task)** | Host/invoke the push/pull workers from production code; the new test must FAIL if nothing calls `PushPendingAsync`/`PullAsync`. |
+| R5R-1 | LOW | **slice 6 iteration 6.1** | RED test first: reject a signed token whose `issued_at` is in the future; then fix the `ActivationClient` validity check. |
+| R5R-2 | LOW (latent / doc wording) | **slice 14** | Harden the v3 rebuild path (`legacy_alter_table=ON` if it can ever re-run with v4/v7 local tables) and narrow the disposition wording; no shipped upgrade path reproduces it. |
+| R5R-3 | LOW (docs) | **CLOSED in this close-out** | Windows WPF smoke test added to `docs/MANUAL_TESTS.md`, marked not yet run by a human. |
+| R5-9 | LOW | slice 14 (unchanged) | Existing owner/reason unchanged. |
+| N1..N7 | NOTE | unchanged | N1/N2/N3/N5/N7 slice 14, N6 slice 12, N4 covered by the Core deferral tests. |
+
+Open after close-out: **0 CRITICAL / 0 HIGH / 0 new MEDIUM**; 3 pre-existing MEDIUM (F29, R3RR-5, X3-4; all slice 14); LOW **21** (17 pre-existing + R5-9 + R5R-1 + R5R-2 + R5R-4); NOTE 7 (N1..N7). R5R-3 is closed.
+## STEP 4b independent fresh-context critic + STEP 5 REFINE
+- A fresh-context critic subagent reviewed the close-out diff. First verdict: **FAIL on one MEDIUM** - PROGRESS.md was not in the close-out diff, so 4.1.5 was not met (no CRITICAL/HIGH; 4.1.1-4.1.4 PASS; MANUAL_TESTS.md, owners and REQUIREMENTS.md verified).
+- REFINE: PROGRESS.md updated in this close-out commit (slice 5 done, 52/250, NEXT ACTION "slice 6 iteration 6.1 planning (checkout), awaiting owner approval; first tasks R5R-4 and R5R-1", LOW 21, Not Verified list, graphify 2026-12-12). Re-ran secret scan (clean 527/15), SQL/master hashes (all OK) and trace (60/71, exit 1 expected); the change is docs-only, so Deno 43/43 and .NET 445/445 are unchanged.
+- Re-critique: **PASS**. 4.1.5 is met for this commit; counts/dates/owners/evidence are consistent; no new CRITICAL/HIGH/MEDIUM. One NOTE: PROGRESS.md describes the tag as created once 2026-12-12, so the tag must be created on this commit and never moved (it is).

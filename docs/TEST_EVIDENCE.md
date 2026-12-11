@@ -1,6 +1,50 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
+## Slice 5 close-out (iteration 52) - final gates (2026-12-12)
+
+Baseline on the exact tree: HEAD `7641ca9`, `git status --short` clean. Commands run one at a
+time; no concurrent Deno/.NET runs.
+```
+& .\tools\harness\setup_harness.ps1
+salon schema already loaded - skipping 02 and seed
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+EXIT=0
+
+& .\tools\test_functions.ps1
+ok | 43 passed | 0 failed (27s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+EXIT=0
+
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed:     0, Passed:   445, Skipped:     0, Total:   445, Duration: 1 m 52 s - Salon.Tests.dll (net10.0)
+EXIT=0
+
+& .\tools\scan_secrets.ps1
+SECRET SCAN: clean (527 files scanned, 15 rules)
+SCAN_EXIT=0
+
+& .\tools\check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+HASH_EXIT=0
+
+python tools\trace.py
+Found 131 requirement IDs
+60 AUTO / 71 UNCOVERED; TRACE_EXIT=1 (expected before the final project gate)
+```
+
+Independent re-check on record (`docs/CRITIC_LOG.md`, "Independent re-check, slice 5 remediation
+5.7"): **PASS**, 0 open CRITICAL / 0 open HIGH / 0 open MEDIUM. This close-out changes docs only;
+no product code, test, SQL or master-prompt change. WPF was built but not run headlessly; the
+Windows WPF smoke test is recorded in MANUAL_TESTS.md as not yet run by a human.
+
 ## Slice 5 remediation 5.7a - STEP 0 baseline and RED probes (2026-12-09)
 
 Baseline on the unmodified tree (HEAD `facde70`):

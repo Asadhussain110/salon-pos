@@ -1,6 +1,14 @@
 ﻿# MANUAL_TESTS.md
 # Hardware-dependent tests that cannot be automated
 
+## Windows WPF Smoke Test
+**Not yet run by a human.** Automated composition/guard coverage exists; this manual procedure does not.
+- [ ] Launch: `dotnet run --project desktop\Salon.App` starts without a crash
+- [ ] Fresh install shows the activation state and does not crash
+- [ ] Second launch is blocked by the single-instance guard
+- [ ] Exactly one heartbeat starts after activation
+- [ ] Closing the app shuts down cleanly
+
 ## Thermal Printer (ESC/POS)
 - [ ] 80mm printer: prints receipt with header, lines, discounts, totals, payment lines, footer
 - [ ] 58mm printer: same content fits narrower paper
@@ -52,3 +60,10 @@
 - [ ] Per-salon FCM sender configured
 - [ ] Mobile app receives notification on background/foreground
 - [ ] In-app alert on open/refresh (current implementation)
+
+## Not Verified
+No human or live-runtime evidence exists yet for:
+- Real GoTrue
+- Hosted Supabase
+- Edge runtime
+- Hardware (all hardware sections above) - not yet run by a human
