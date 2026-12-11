@@ -1,0 +1,183 @@
+using Microsoft.EntityFrameworkCore;
+using Salon.Core;
+using Salon.Data;
+using Salon.Services.Activation;
+using Salon.Services.Auth;
+using Salon.Services.Licensing;
+using Salon.Services.Setup;
+using Salon.Sync;
+
+namespace Salon.ViewModels;
+
+public enum AppStartupState { Activation, Ready }
+
+/// <summary>
+/// R5-1: the single platform-neutral composition root. Production defaults are the
+/// DPAPI-backed stores; tests replace the external boundaries (HTTP, stores, clock,
+/// timer, machine id) with fakes while the real services are still wired.
+/// </summary>
+public sealed record AppCompositionOptions
+{
+    public required string DataDirectory { get; init; }
+    public required HttpClient CentralHttp { get; init; }
+    public required IReadOnlyDictionary<string, byte[]> LicensePublicKeys { get; init; }
+    public required IMachineIdentifierSource Machine { get; init; }
+    public required string AppVersion { get; init; }
+    public IReadOnlyList<SyncDownActor>? SyncDownRoster { get; init; }
+    public TimeProvider? Clock { get; init; }
+    public IHeartbeatTimer? HeartbeatTimer { get; init; }
+    public ILocalKeyProtector? KeyProtector { get; init; }
+    public IActivationStore? ActivationStore { get; init; }
+    public IMaxSeenUtcStore? MaxSeenStore { get; init; }
+    public Func<ActivationState, IHeartbeatClient>? HeartbeatClientFactory { get; init; }
+    public Func<ActivationState, ISalonRestClient>? RestClientFactory { get; init; }
+    public Func<ActivationState, ISalonPullClient>? PullClientFactory { get; init; }
+    public Func<ActivationState, IDeviceSyncStatusReporter>? StatusReporterFactory { get; init; }
+}
+
+public sealed class AppComposition : IAsyncDisposable
+{
+    private readonly AppCompositionOptions _options;
+    private readonly TimeProvider _clock;
+    private readonly ILocalKeyProtector _protector;
+    private readonly LocalDatabase _database;
+    private readonly IActivationStore _activations;
+    private readonly IMaxSeenUtcStore _maxSeen;
+    private readonly IIdleLicenseStateProvider _licenses;
+    private readonly SyncActivity _activity = new();
+    private HeartbeatScheduler? _scheduler;
+    private int _started;
+    private bool _disposed;
+
+    public AppComposition(AppCompositionOptions options)
+    {
+        _options = options ?? throw new ArgumentNullException(nameof(options));
+        Directory.CreateDirectory(options.DataDirectory);
+        _clock = options.Clock ?? TimeProvider.System;
+        _protector = options.KeyProtector ?? (OperatingSystem.IsWindows()
+            ? new DpapiProtector()
+            : throw new PlatformNotSupportedException("DPAPI is required for the production composition."));
+        _database = LocalDatabase.Open(Path.Combine(options.DataDirectory, "salon.db"),
+            Path.Combine(options.DataDirectory, "salon.key"), _protector);
+        _activations = options.ActivationStore ?? new DpapiActivationStore(
+            Path.Combine(options.DataDirectory, "activation.dpapi"), _protector);
+        _maxSeen = options.MaxSeenStore ?? new DpapiMaxSeenUtcStore(
+            Path.Combine(options.DataDirectory, "max-seen.dpapi"), _protector);
+        _licenses = new IdleLicenseStateProvider(
+            new StoredLicenseStateProvider(_activations, _maxSeen, options.LicensePublicKeys, _clock));
+        Pins = new OfflinePinService(_database, _clock);
+        PinAdmin = new StaffPinAdminService(_database, _clock);
+    }
+
+    public AppStartupState StartupState { get; private set; } = AppStartupState.Activation;
+    public ActivationState? Activation { get; private set; }
+    public LocalDatabase Database => _database;
+    public IIdleLicenseStateProvider Licenses => _licenses;
+    public OfflinePinService Pins { get; }
+    public StaffPinAdminService PinAdmin { get; }
+    public SalonAuthSessionProvider? ActorSessions { get; private set; }
+    public PinElevationService? Elevation { get; private set; }
+    public OutboxPushWorker? Outbox { get; private set; }
+    public PullWorker? Pull { get; private set; }
+    public HeartbeatCycle? Heartbeat { get; private set; }
+    public DeviceIdentity? Device { get; private set; }
+    public BrandingViewModel Branding { get; private set; } = BrandingViewModel.Loading();
+    public BannerListViewModel Banners { get; private set; } = BannerListViewModel.Loading();
+
+    public async Task InitializeAsync(CancellationToken cancellationToken = default)
+    {
+        Activation = await _activations.LoadAsync(cancellationToken);
+        if (Activation is null) { StartupState = AppStartupState.Activation; return; }
+        await WireAsync(Activation, cancellationToken);
+    }
+
+    public async Task<ActivationState> ActivateAsync(string code, string deviceName,
+        CancellationToken cancellationToken = default)
+    {
+        var client = new ActivationClient(_options.CentralHttp, _activations, _options.Machine,
+            _options.LicensePublicKeys, _clock, _maxSeen);
+        var state = await client.ActivateAsync(code, deviceName, cancellationToken);
+        Activation = state;
+        await WireAsync(state, cancellationToken);
+        return state;
+    }
+
+    public void Start()
+    {
+        if (Interlocked.Exchange(ref _started, 1) != 0) return;
+        _scheduler?.Start();
+    }
+
+    private async Task WireAsync(ActivationState activation, CancellationToken cancellationToken)
+    {
+        StartupState = AppStartupState.Ready;
+        var rest = _options.RestClientFactory?.Invoke(activation);
+        var pull = _options.PullClientFactory?.Invoke(activation);
+        var status = _options.StatusReporterFactory?.Invoke(activation);
+        if (rest is null || pull is null || status is null)
+        {
+            var real = new SalonRestClient(new Uri(new Uri(activation.SalonUrl.TrimEnd('/') + "/"), "rest/v1/"),
+                _options.CentralHttp, _clock);
+            rest ??= real;
+            pull ??= real;
+            status ??= real;
+        }
+        var actors = new SalonAuthSessionProvider(_options.CentralHttp,
+            new DpapiRefreshTokenStore(Path.Combine(_options.DataDirectory, "refresh"), _protector),
+            activation.AnonKey, new LocalStaffAuthBinding(_database));
+        var syncDown = new SyncDownSessionProvider(actors, _options.SyncDownRoster ?? LoadRoster());
+        var heartbeat = _options.HeartbeatClientFactory?.Invoke(activation)
+            ?? new HeartbeatClient(_options.CentralHttp, _activations, _options.LicensePublicKeys,
+                _clock, _options.AppVersion);
+        var cycle = new HeartbeatCycle(heartbeat, _licenses, _database, _activity, status, syncDown,
+            new FileDriftAcknowledgementStore(Path.Combine(_options.DataDirectory, "drift-day.txt")),
+            _clock, _options.AppVersion, Health);
+        ActorSessions = actors;
+        Elevation = new PinElevationService(Pins, actors);
+        Outbox = new OutboxPushWorker(_database, actors, rest, _clock, activity: _activity);
+        Pull = new PullWorker(_database, syncDown, pull, _clock, activity: _activity);
+        Heartbeat = cycle;
+        Device = TryDevice();
+        Branding = BrandingViewModel.From(activation);
+        _scheduler = new HeartbeatScheduler(ct => cycle.RunAsync(ct), _clock, _options.HeartbeatTimer);
+        try { await _licenses.RefreshAsync(cancellationToken); }
+        catch (LicenseStateException) { Banners = BannerListViewModel.Error(); StartScheduler(); return; }
+        var counts = DeviceSyncStatus.ReadCounts(_database, _clock.GetUtcNow());
+        Banners = BannerListViewModel.Build(new BannerInputs(_licenses.Current, false,
+            cycle.Current?.Drift, counts.UnsentCount, counts.DeadCount, cycle.Current?.Notices), false);
+        StartScheduler();
+    }
+
+    private void StartScheduler()
+    {
+        if (_started != 0) _scheduler!.Start();
+    }
+
+    private HeartbeatHealth Health(int pending, int errors)
+    {
+        var path = Path.Combine(_options.DataDirectory, "salon.db");
+        return new HeartbeatHealth(pending, errors,
+            File.Exists(path) ? new FileInfo(path).Length / 1048576.0 : 0, null, null);
+    }
+
+    private IReadOnlyList<SyncDownActor> LoadRoster()
+    {
+        using var context = new SalonDbContext(_database.CreateContextOptions<SalonDbContext>());
+        return context.Staff.AsNoTracking().Where(staff => staff.IsActive && staff.LeftOn == null)
+            .Select(staff => new SyncDownActor(staff.Id, staff.Role)).ToList();
+    }
+
+    private DeviceIdentity? TryDevice()
+    {
+        try { return DeviceIdentityStore.GetRequired(_database); }
+        catch (DeviceIdentityException) { return null; }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        if (_scheduler is not null) await _scheduler.DisposeAsync();
+        _database.Dispose();
+    }
+}
