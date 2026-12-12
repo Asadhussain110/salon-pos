@@ -2,12 +2,13 @@
 # Hardware-dependent tests that cannot be automated
 
 ## Windows WPF Smoke Test
-**Not yet run by a human.** Automated composition/guard coverage exists; this manual procedure does not.
-- [ ] Launch: `dotnet run --project desktop\Salon.App` starts without a crash
-- [ ] Fresh install shows the activation state and does not crash
-- [ ] Second launch is blocked by the single-instance guard
-- [ ] Exactly one heartbeat starts after activation
-- [ ] Closing the app shuts down cleanly
+**Partially run by the owner on 2026-12-12, Windows 11, via `dotnet run --project desktop\Salon.App`.** Automated composition/guard coverage exists; this manual procedure does not.
+- [x] Fresh launch: opens a blank MainWindow shell, no crash. PASS.
+- [x] Second launch while the first window is open: only one window appears (single-instance guard). PASS.
+- [x] Clean shutdown: after closing the window, `tasklist | findstr /i Salon.App` shows no process. PASS.
+- [ ] Relaunch after close: to be confirmed by the owner.
+- [ ] Fresh install shows the activation state and does not crash (activation screens / fresh-install activation routing not covered; unrun until slice 6.8)
+- [ ] Exactly one heartbeat starts after activation (heartbeat visibility not covered; unrun until slice 6.8)
 
 ## Thermal Printer (ESC/POS)
 - [ ] 80mm printer: prints receipt with header, lines, discounts, totals, payment lines, footer
