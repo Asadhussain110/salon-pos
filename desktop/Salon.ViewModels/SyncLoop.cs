@@ -17,8 +17,8 @@ public sealed record SyncLoopOptions
 /// <summary>
 /// R5R-4: production host for push/pull. Exactly one push task and one pull task run.
 /// Push runs after local writes and on a timer; pull runs at startup and on a timer.
-/// Neither starts while a checkout scope or local write transaction is open. Push pauses
-/// when the licence state forbids business writes; pull remains a read path. Failures back
+/// Neither starts while a checkout/business write transaction is open. Both loops pause
+/// when the licence state forbids writes (pull also writes the local mirror). Failures back
 /// off with D4 SyncBackoff; DisposeAsync cancels and awaits both loops.
 /// </summary>
 public sealed class SyncLoop : IAsyncDisposable
@@ -99,31 +99,30 @@ public sealed class SyncLoop : IAsyncDisposable
         catch { /* A failed loop must never take down the app; the next Start is a no-op. */ }
     }
 
-    private Task<Outcome> RunPush(CancellationToken cancellationToken) => RunGated(true,
+    private Task<Outcome> RunPush(CancellationToken cancellationToken) => RunGated(
         async token =>
         {
-            if (WritesForbidden()) return Outcome.Paused;
             await _outbox.PushPendingAsync(token);
             return Outcome.Success;
         }, cancellationToken);
 
-    private Task<Outcome> RunPull(CancellationToken cancellationToken) => RunGated(false,
+    private Task<Outcome> RunPull(CancellationToken cancellationToken) => RunGated(
         async token =>
         {
             await _pull.PullAsync(token);
             return _pull.FailureKind is null ? Outcome.Success : Outcome.Failure;
         }, cancellationToken);
 
-    private async Task<Outcome> RunGated(bool push, Func<CancellationToken, Task<Outcome>> action,
+    private async Task<Outcome> RunGated(Func<CancellationToken, Task<Outcome>> action,
         CancellationToken cancellationToken)
     {
         await WaitForGateAsync(cancellationToken);
-        if (push && WritesForbidden()) return Outcome.Paused;
+        if (WritesForbidden()) return Outcome.Paused;
         await _runGate.WaitAsync(cancellationToken);
         try
         {
             await WaitForGateAsync(cancellationToken);
-            if (push && WritesForbidden()) return Outcome.Paused;
+            if (WritesForbidden()) return Outcome.Paused;
             return await action(cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }

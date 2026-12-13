@@ -3424,7 +3424,7 @@ commits before `LocalWriteSession.Begin` (ADR-003); bill+outbox rows then commit
 - Correction to the STEP 1 wording: the gate is the real local write transaction (automatic for every `LocalWriteSession`/`BillNumberCounter.Next`), not a separate logical `BeginCheckout` scope. This is stronger and needs no caller discipline in 6.4.
 - Tests: `AppCompositionTests` 10/10 (7 new R5R-4 tests) and `ActivationClientTests`/`HeartbeatClientTests` R5R-1 4/4. Full .NET **456/456** (445 baseline + 4 R5R-1 + 7 R5R-4), zero failed/skipped; Deno **43/43** + central **18/18**; secret scan clean **529 files/15 rules**; SQL/master hashes OK; trace **60 AUTO / 71 UNCOVERED** expected exit 1. Graphify **3498 nodes / 9389 edges / 185 communities**.
 - Mutation checks: removing `await _outbox.PushPendingAsync(token)` made 5 R5R-4 tests fail; exact restore returned green. Removing either `EnsureIssuedAtNotInFuture` call made the corresponding R5R-1 test fail (No exception thrown); exact restore returned green. Real RED output in TEST_EVIDENCE.md.
-- Line count: **569 added / 32 removed code+test lines**. This exceeds the firm ~300 cap. Recorded variance: 6.1 contains two independent high-risk fixes (production sync hosting and token chronology) plus composition fakes and mutation coverage. No test/verification was dropped to fit; the owner may split future iterations further.
+- Line count: **570 added / 32 removed code+test lines**. This exceeds the firm ~300 cap. Recorded variance: 6.1 contains two independent high-risk fixes (production sync hosting and token chronology) plus composition fakes and mutation coverage. No test/verification was dropped to fit; the owner may split future iterations further.
 
 ## STEP 4 CRITIQUE (explicit self-critique role switch; no reviewer before commit)
 | ID | Severity | Candidate / finding | Disposition |
@@ -3444,3 +3444,5 @@ No CRITICAL/HIGH/MEDIUM product defect reproduced after fixes. Independent fresh
 
 ## STEP 6 RECORD (pre-review)
 REQUIREMENTS R5R-1/R5R-4 CLOSED; PROGRESS.md updated to 53/250, NEXT ACTION `slice 6 iteration 6.2: checkout ViewModel`; TEST_EVIDENCE.md and OPEN_QUESTIONS.md updated. Commit explicit paths only; no tag, no push, `opencode.json` uncommitted, AGENTS.md/continue.md untouched.
+## 6.1 post-commit refinement (before independent review)
+- The licence pause now covers BOTH loops: pull also writes the local mirror, so a licence state that forbids writes must stop it too. `RunGated` checks `WritesForbidden()` for push and pull; `LIC05_R5R_4_LicenseWritePause` asserts both call counts stay zero while read-only and both resume after the state returns to Active. Full .NET re-run **456/456** (1 m 28 s). This replaces the earlier "pull remains a read path" wording in the 6.1 record.

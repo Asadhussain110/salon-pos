@@ -26,7 +26,7 @@
 - Budget: 250 (hard cap; raised from 100 by owner amendment 2026-12-08 - see BUDGET_AMENDMENT.md)
 - Slice 4 actual: 14 (4.1, 4.2, 4.3, 4.4, 4.4b, 4.5, 4.6, 4.7 harness hardening, stabilisation 2, independent review, remediation 4.8a/b/c, close-out).
 - Slice 5 actual: 16 (5.1, 5.2, 5.2b, 5.2c, 5.3, 5.4, 5.4b, 5.4c, 5.4d, 5.5, 5.6, 5.6b, 5.7a, 5.7c, 5.7b, close-out 52). Line counts: 5.7a = 316 code+test (172 probe + 144); 5.7c = 413 plus a 63-line harness follow-up; 5.7b = 411 total (AppComposition 168, App shell 70, tests 162 including fixtures). 5.7a is inside ~350; the 5.7c/5.7b cap variances are recorded in CRITIC_LOG.md rather than hidden. Close-out 52 is docs only (evidence, WPF smoke test, owners, tag).
-- Slice 6 actual: 6.1 = 569 added / 32 removed code+test lines (over the firm ~300 cap; recorded variance: the iteration contains two independent high-risk fixes, R5R-4 production sync hosting and R5R-1 token chronology, plus composition fakes and mutation coverage; no verification was skipped).
+- Slice 6 actual: 6.1 = 570 added / 32 removed code+test lines (over the firm ~300 cap; recorded variance: the iteration contains two independent high-risk fixes, R5R-4 production sync hosting and R5R-1 token chronology, plus composition fakes and mutation coverage; no verification was skipped).
 - Forward estimate (owner-directed, 2026-12-08 amendment): 53 used + ~148 remaining = ~201/250, ~49 headroom. Remaining breakdown is the envelope in BUDGET_AMENDMENT.md (6=18; 7=10; 8=18; 9=14; 10=10; 11=12; 12=16; 13=12; 14=14; remediation/regression 25). This replaces the old 56-remaining / 101-of-100 estimate, which the owner judged too low for slices 6-14. Planning figures, not commitments; the cap is a ceiling, not a target. Estimates do not permit skipped verification or weakened tests.
 
 ## Requirement Coverage (trace.py output, 2026-12-13, slice 6 iteration 6.1)
@@ -36,7 +36,7 @@
 - Uncovered: 71 (later slices/iterations)
 - `trace.py` exits 1; EXPECTED before the final project gate. Full output in TEST_EVIDENCE.md. Remediation added regression tests for existing slice-5 REQs (LIC-01/02/03/05/06/07/09, SEC-01/03/04/07, STF-05, SYN-01/05/07, UXX-03/04) without changing the 60/71 totals; LIC-06 is now also exercised through the real composition root. Close-out 52 is docs only; counts unchanged.
 
-## Defect Counts by Severity (2026-12-12 slice 5 close-out, see CRITIC_LOG.md)
+## Defect Counts by Severity (2026-12-13 slice 6 iteration 6.1, see CRITIC_LOG.md)
 | Severity | Open | Closed in remediation |
 |----------|------|-----------------------|
 | CRITICAL/BLOCKER | 0 | none |
@@ -49,7 +49,7 @@
 - Scope: R5R-4 production sync-loop hosting and R5R-1 future-`issued_at` skew. `AppComposition` constructs and starts one `SyncLoop` with exactly one push task and one pull task: startup pull, push after `LocalWriteSession` commits via `LocalDatabase.BusinessWriteCommitted`, timer wakeups, local-write-transaction gate, licence-write pause, D4 backoff, and clean shutdown. `IOutboxPushRunner`/`IPullRunner` are the worker surfaces. `LicenseStateMachine.IssuedAtSkewTolerance` = 5 minutes; activation checks the local UTC clock and heartbeat checks response `server_time`; exactly +5 is accepted and +6 is rejected.
 - Final gates: full .NET **456/456**, zero failed/skipped (1 m 30 s); Deno **43/43** plus central baseline **18/18**; secret scan clean **529 files/15 rules**; SQL/master hashes OK; trace **60 AUTO / 71 UNCOVERED**, expected exit 1. Real output in TEST_EVIDENCE.md.
 - Mutation checks: removing the production `PushPendingAsync` call made 5 R5R-4 tests fail (restored green); removing either future-`issued_at` check made the corresponding R5R-1 test fail (restored green). RED output in TEST_EVIDENCE.md.
-- Graphify rebuilt to **3498 nodes / 9389 edges / 185 communities**.
+- Graphify rebuilt to **3498 nodes / 9388 edges / 184 communities**.
 - NOT VERIFIED: Windows WPF smoke test (still not run by a human), real GoTrue, hosted Supabase, Edge runtime, hardware (printer, drawer, scanner, fingerprint), live backup/restore transport (slice 11), real deployment.
 - Prior iteration summaries: see CRITIC_LOG.md slice 6 record and slice 5 close-out.
 
@@ -69,7 +69,7 @@
 - **X3-4 (MEDIUM, owner slice 14):** design and regression-test immediate canonical field merge after ID remap for two-PC unsent edits; ADR-006 currently documents conditional convergence only.
 
 ## Slice 6 notes
-- 6.1 COMPLETE (R5R-4/R5R-1): production sync loop + 5-minute future-`issued_at` skew; .NET 456/456, Deno 43/43, scans/hashes/trace green; mutation RED/restore recorded. 569 added / 32 removed code+test lines; cap variance recorded in CRITIC_LOG.md.
+- 6.1 COMPLETE (R5R-4/R5R-1): production sync loop + 5-minute future-`issued_at` skew; .NET 456/456, Deno 43/43, scans/hashes/trace green; mutation RED/restore recorded. 570 added / 32 removed code+test lines; cap variance recorded in CRITIC_LOG.md.
 - WPF smoke test partially run by owner 2026-12-12 (launch, single-instance, clean exit passed); relaunch pending; full UI checks wait for 6.8.
 
 ## Graphify (dev navigation tool - NEVER evidence)
@@ -77,7 +77,7 @@ Rebuild after code changes (no LLM needed):
 ```
 & "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
 ```
-Last rebuild: 3498 nodes, 9389 edges, 185 communities (2026-12-13, slice 6 iteration 6.1). `graphify-out/` is gitignored. One pre-existing mobile/linux runner header syntax warning (command exits 1 on that warning after writing the graph); no LLM used.
+Last rebuild: 3498 nodes, 9388 edges, 184 communities (2026-12-13, slice 6 iteration 6.1). `graphify-out/` is gitignored. One pre-existing mobile/linux runner header syntax warning was printed; the graph was still written and this run exited 0. No LLM used.
 
 ## NEXT ACTION
 slice 6 iteration 6.2: checkout ViewModel

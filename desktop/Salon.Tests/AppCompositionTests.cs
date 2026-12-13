@@ -163,7 +163,7 @@ public sealed class AppCompositionTests : IDisposable
         Assert.InRange(pullTimer.Delays[0], TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(3));
     }
 
-    [Fact(DisplayName = "LIC-05 R5R-4: push pauses while the licence forbids writes and resumes after refresh")]
+    [Fact(DisplayName = "LIC-05 R5R-4: sync pauses while the licence forbids writes and resumes after refresh")]
     public async Task LIC05_R5R_4_LicenseWritePause()
     {
         var push = new FakePush(); var pull = new FakePull();
@@ -174,9 +174,11 @@ public sealed class AppCompositionTests : IDisposable
         composition.Start();
         await Until(() => pushTimer.WaitCalls >= 1 && pullTimer.WaitCalls >= 1);
         Assert.Equal(0, push.Calls);
+        Assert.Equal(0, pull.Calls);
         licenses.Current = FakeLicenses.Active;
         composition.Sync!.RequestPush();
-        await Until(() => push.Calls >= 1);
+        composition.Sync!.RequestPull();
+        await Until(() => push.Calls >= 1 && pull.Calls >= 1);
     }
 
     [Fact(DisplayName = "SYN-03 R5R-4: dispose cancels both loops and no push runs afterwards")]
