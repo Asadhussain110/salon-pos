@@ -11,7 +11,7 @@
 | 3 | Salon.Sync (push, pull, cursors, failure classes, dead-letter, id remap, drift, status) | done (tag slice-3-done at 1d6ef29, created once 2026-11-25) | 11 | 2026-11-25 |
 | 4 | Edge Functions + central migrations 000/001/002/003/004 | done (tag slice-4-done at 44552bd, created once 2026-11-29) | 14 | 2026-11-29 |
 | 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | done (tag slice-5-done, created once 2026-12-12) | 16 | 2026-12-12 |
-| 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | in_progress | 1 (6.1) | 2026-12-12 |
+| 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | in_progress | 1 (6.1) | 2026-12-13 |
 | 7 | Desktop till (open/close/approve, top-up, withdrawal, multi-PC late records) | todo | 0 | - |
 | 8 | Desktop money screens (payouts, expenses, payables, suppliers/purchases, dues, write-off, advances, salary/commission, void) | todo | 0 | - |
 | 9 | Desktop staff, commission rules, schedules, leaves, PIN/fingerprint attendance, enrolment | todo | 0 | - |
@@ -26,7 +26,7 @@
 - Budget: 250 (hard cap; raised from 100 by owner amendment 2026-12-08 - see BUDGET_AMENDMENT.md)
 - Slice 4 actual: 14 (4.1, 4.2, 4.3, 4.4, 4.4b, 4.5, 4.6, 4.7 harness hardening, stabilisation 2, independent review, remediation 4.8a/b/c, close-out).
 - Slice 5 actual: 16 (5.1, 5.2, 5.2b, 5.2c, 5.3, 5.4, 5.4b, 5.4c, 5.4d, 5.5, 5.6, 5.6b, 5.7a, 5.7c, 5.7b, close-out 52). Line counts: 5.7a = 316 code+test (172 probe + 144); 5.7c = 413 plus a 63-line harness follow-up; 5.7b = 411 total (AppComposition 168, App shell 70, tests 162 including fixtures). 5.7a is inside ~350; the 5.7c/5.7b cap variances are recorded in CRITIC_LOG.md rather than hidden. Close-out 52 is docs only (evidence, WPF smoke test, owners, tag).
-- Slice 6 actual: 6.1 = 570 added / 32 removed code+test lines (over the firm ~300 cap; recorded variance: the iteration contains two independent high-risk fixes, R5R-4 production sync hosting and R5R-1 token chronology, plus composition fakes and mutation coverage; no verification was skipped).
+- Slice 6 actual: 6.1 = 578 added / 33 removed code+test lines (over the firm ~300 cap; recorded variance: the iteration contains two independent high-risk fixes, R5R-4 production sync hosting and R5R-1 token chronology, plus composition fakes and mutation coverage; no verification was skipped).
 - Forward estimate (owner-directed, 2026-12-08 amendment): 53 used + ~148 remaining = ~201/250, ~49 headroom. Remaining breakdown is the envelope in BUDGET_AMENDMENT.md (6=18; 7=10; 8=18; 9=14; 10=10; 11=12; 12=16; 13=12; 14=14; remediation/regression 25). This replaces the old 56-remaining / 101-of-100 estimate, which the owner judged too low for slices 6-14. Planning figures, not commitments; the cap is a ceiling, not a target. Estimates do not permit skipped verification or weakened tests.
 
 ## Requirement Coverage (trace.py output, 2026-12-13, slice 6 iteration 6.1)
@@ -34,7 +34,7 @@
 - Covered by automated test names/tags: 60
 - Covered by manual test: 0
 - Uncovered: 71 (later slices/iterations)
-- `trace.py` exits 1; EXPECTED before the final project gate. Full output in TEST_EVIDENCE.md. Remediation added regression tests for existing slice-5 REQs (LIC-01/02/03/05/06/07/09, SEC-01/03/04/07, STF-05, SYN-01/05/07, UXX-03/04) without changing the 60/71 totals; LIC-06 is now also exercised through the real composition root. Close-out 52 is docs only; counts unchanged.
+- `trace.py` exits 1; EXPECTED before the final project gate. Full output in TEST_EVIDENCE.md. Remediation added regression tests for existing slice-5 REQs (LIC-01/02/03/05/06/07/09, SEC-01/03/04/07, STF-05, SYN-01/05/07, UXX-03/04) without changing the 60/71 totals; LIC-06 is now also exercised through the real composition root. Close-out 52 is docs only; counts unchanged. Slice 6.1 adds R5R-4/R5R-1 tests under existing REQ IDs (SYN-01/03, LIC-02/05/06), so totals remain 60/71.
 
 ## Defect Counts by Severity (2026-12-13 slice 6 iteration 6.1, see CRITIC_LOG.md)
 | Severity | Open | Closed in remediation |
@@ -69,7 +69,7 @@
 - **X3-4 (MEDIUM, owner slice 14):** design and regression-test immediate canonical field merge after ID remap for two-PC unsent edits; ADR-006 currently documents conditional convergence only.
 
 ## Slice 6 notes
-- 6.1 COMPLETE (R5R-4/R5R-1): production sync loop + 5-minute future-`issued_at` skew; .NET 456/456, Deno 43/43, scans/hashes/trace green; mutation RED/restore recorded. 570 added / 32 removed code+test lines; cap variance recorded in CRITIC_LOG.md.
+- 6.1 COMPLETE (R5R-4/R5R-1): production sync loop + 5-minute future-`issued_at` skew; .NET 456/456, Deno 43/43, scans/hashes/trace green; mutation RED/restore recorded. 578 added / 33 removed code+test lines; cap variance recorded in CRITIC_LOG.md.
 - WPF smoke test partially run by owner 2026-12-12 (launch, single-instance, clean exit passed); relaunch pending; full UI checks wait for 6.8.
 
 ## Graphify (dev navigation tool - NEVER evidence)

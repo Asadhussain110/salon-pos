@@ -14,7 +14,6 @@ public sealed class LocalWriteSession : IDisposable
     private readonly LocalDatabase _database;
     private readonly Guid _actorStaffId;
     private bool _completed;
-    private bool _tracking;
 
     private LocalWriteSession(SqliteTransaction transaction, SalonDbContext context,
         LocalDatabase database, Guid actorStaffId)
@@ -35,19 +34,27 @@ public sealed class LocalWriteSession : IDisposable
         if (actorStaffId == Guid.Empty)
             throw new ArgumentException("An actor staff id is required for the outbox.", nameof(actorStaffId));
 
-        var transaction = database.Connection.BeginTransaction(deferred: false);
+        database.EnterWriteTransaction();
+        SqliteTransaction transaction;
+        try
+        {
+            transaction = database.Connection.BeginTransaction(deferred: false);
+        }
+        catch
+        {
+            database.ExitWriteTransaction();
+            throw;
+        }
         SalonDbContext? context = null;
         try
         {
             context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
             context.Database.UseTransaction(transaction);
-            var session = new LocalWriteSession(transaction, context, database, actorStaffId);
-            database.EnterWriteTransaction();
-            session._tracking = true;
-            return session;
+            return new LocalWriteSession(transaction, context, database, actorStaffId);
         }
         catch
         {
+            database.ExitWriteTransaction();
             context?.Dispose();
             transaction.Dispose();
             throw;
@@ -112,7 +119,7 @@ public sealed class LocalWriteSession : IDisposable
             _completed = true;
             _context.Dispose();
             _transaction.Dispose();
-            if (_tracking) { _tracking = false; _database.ExitWriteTransaction(); }
+            _database.ExitWriteTransaction();
         }
     }
 }

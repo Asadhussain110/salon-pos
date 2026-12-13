@@ -28,7 +28,7 @@ EXIT=0
 Final tree after R5R-4/R5R-1 implementation and refactor; commands run one at a time.
 ```
 dotnet test .\desktop\Salon.slnx --no-restore
-Passed!  - Failed:     0, Passed:   456, Skipped:     0, Total:   456, Duration: 1 m 28 s - Salon.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   456, Skipped:     0, Total:   456, Duration: 1 m 24 s - Salon.Tests.dll (net10.0)
 EXIT=0
 
 & .\tools\test_functions.ps1
