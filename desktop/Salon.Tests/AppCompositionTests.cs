@@ -251,6 +251,35 @@ public sealed class AppCompositionTests : IDisposable
         Assert.Equal(1, push.ResetCalls);
     }
 
+    [Fact(DisplayName = "SYN-03 R5R-4: dispose and a waiting writer cannot race the inflight reset")]
+    public async Task SYN03_R5R_4_DisposeWithWaitingWriter_ResetsBeforeRelease()
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var push = new FakePush
+        {
+            OnPush = async cancellationToken =>
+            {
+                entered.TrySetResult();
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+        };
+        var pull = new FakePull();
+        var pushTimer = new FakeTimer(); var pullTimer = new FakeTimer();
+        var composition = await ComposeAsync(new FakeHeartbeat(), new FakeTimer(), Guid.NewGuid(),
+            outbox: push, pull: pull, licenses: new FakeLicenses(), sync: SyncOptions(pushTimer, pullTimer));
+        composition.Start();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        var writer = Task.Run(() =>
+        {
+            using var transaction = composition.Database.BeginWriteTransaction();
+            transaction.Commit();
+        });
+        await composition.Sync!.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
+        await writer.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(1, push.ResetCalls);
+        await composition.DisposeAsync();
+    }
+
     [Fact(DisplayName = "SYN-01 R5R-4: a writer invoked from inside sync fails fast instead of deadlocking")]
     public async Task SYN01_R5R_4_WriterInsideSync_FailsFast()
     {

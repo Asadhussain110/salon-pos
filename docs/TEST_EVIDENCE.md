@@ -28,7 +28,7 @@ EXIT=0
 Final tree after R5R-4/R5R-1 implementation and refactor; commands run one at a time.
 ```
 dotnet test .\desktop\Salon.slnx --no-restore
-Passed!  - Failed:     0, Passed:   463, Skipped:     0, Total:   463, Duration: 1 m 24 s - Salon.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   464, Skipped:     0, Total:   464, Duration: 1 m 46 s - Salon.Tests.dll (net10.0)
 EXIT=0
 
 & .\tools\test_functions.ps1
@@ -74,7 +74,7 @@ Failed LIC-02 R5R-1 ... future relative to the PC clock even when server time is
 Failed: 2, Passed: 1 -> restored.
 ```
 
-Graphify rebuilt: **3535 nodes / 9539 edges / 183 communities** (one pre-existing
+Graphify rebuilt: **3536 nodes / 9551 edges / 182 communities** (one pre-existing
 mobile/linux runner header syntax warning; no LLM; `graphify-out/` gitignored).
 
 ## Slice 5 close-out (iteration 52) - final gates (2026-12-12)
@@ -391,7 +391,7 @@ Exact restore -> focused 4/4 GREEN (output above). No test deleted, skipped or w
 Final gates on the exact final tree (one suite at a time):
 ```
 dotnet test .\desktop\Salon.slnx --no-restore
-Passed!  - Failed: 0, Passed: 402, Skipped: 0, Total: 402, Duration: 1 m 24 s
+Passed!  - Failed: 0, Passed: 402, Skipped: 0, Total: 402, Duration: 1 m 46 s
 
 & .\tools\test_functions.ps1
 ok | 43 passed | 0 failed (21s)
@@ -5714,7 +5714,7 @@ RESTORED Deno RUN 3: ok | 42 passed | 0 failed (19s); EXIT=0
 Salon SQL build twice unchanged in every run; included migrations ['000_schema_migrations.sql'].
 
 dotnet test .\desktop\Salon.slnx --no-restore
-> Passed! - Failed: 0, Passed: 281, Skipped: 0, Total: 281, Duration: 1 m 24 s - Salon.Tests.dll (net10.0)
+> Passed! - Failed: 0, Passed: 281, Skipped: 0, Total: 281, Duration: 1 m 46 s - Salon.Tests.dll (net10.0)
 > EXIT=0
 
 & .\tools\scan_secrets.ps1

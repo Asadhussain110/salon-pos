@@ -135,10 +135,11 @@ public sealed class SyncLoop : IAsyncDisposable
                     {
                         return await action(linked.Token);
                     }
-                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                    catch (OperationCanceledException)
                     {
                         try { interrupted?.Invoke(); }
                         catch { /* The next startup recovery also resets inflight rows. */ }
+                        if (cancellationToken.IsCancellationRequested) throw;
                         return Outcome.Failure;
                     }
                 }
@@ -152,12 +153,7 @@ public sealed class SyncLoop : IAsyncDisposable
                 _database.ExitSync();
             }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            try { interrupted?.Invoke(); }
-            catch { /* Startup recovery also resets inflight rows. */ }
-            throw;
-        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch { return Outcome.Failure; }
         finally { _runGate.Release(); }
     }
