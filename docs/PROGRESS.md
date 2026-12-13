@@ -11,7 +11,7 @@
 | 3 | Salon.Sync (push, pull, cursors, failure classes, dead-letter, id remap, drift, status) | done (tag slice-3-done at 1d6ef29, created once 2026-11-25) | 11 | 2026-11-25 |
 | 4 | Edge Functions + central migrations 000/001/002/003/004 | done (tag slice-4-done at 44552bd, created once 2026-11-29) | 14 | 2026-11-29 |
 | 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | done (tag slice-5-done, created once 2026-12-12) | 16 | 2026-12-12 |
-| 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | in_progress | 2 (6.1, 6.2) | 2026-12-13 |
+| 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | in_progress | 3 (6.1, 6.2, 6.3) | 2026-12-14 |
 | 7 | Desktop till (open/close/approve, top-up, withdrawal, multi-PC late records) | todo | 0 | - |
 | 8 | Desktop money screens (payouts, expenses, payables, suppliers/purchases, dues, write-off, advances, salary/commission, void) | todo | 0 | - |
 | 9 | Desktop staff, commission rules, schedules, leaves, PIN/fingerprint attendance, enrolment | todo | 0 | - |
@@ -22,41 +22,42 @@
 | 14 | Hardening (E1-E8, perf, a11y, installer, docs) | todo | 0 | - |
 
 ## Iteration Counter
-- Total iterations used: 54 (slice 6 iteration 6.2 complete; slice 5 complete at 52; `slice-5-done` created once 2026-12-12)
+- Total iterations used: 55 (slice 6 iteration 6.3 complete; slice 5 complete at 52; `slice-5-done` created once 2026-12-12)
 - Budget: 250 (hard cap; raised from 100 by owner amendment 2026-12-08 - see BUDGET_AMENDMENT.md)
 - Slice 4 actual: 14 (4.1, 4.2, 4.3, 4.4, 4.4b, 4.5, 4.6, 4.7 harness hardening, stabilisation 2, independent review, remediation 4.8a/b/c, close-out).
 - Slice 5 actual: 16 (5.1, 5.2, 5.2b, 5.2c, 5.3, 5.4, 5.4b, 5.4c, 5.4d, 5.5, 5.6, 5.6b, 5.7a, 5.7c, 5.7b, close-out 52). Line counts: 5.7a = 316 code+test (172 probe + 144); 5.7c = 413 plus a 63-line harness follow-up; 5.7b = 411 total (AppComposition 168, App shell 70, tests 162 including fixtures). 5.7a is inside ~350; the 5.7c/5.7b cap variances are recorded in CRITIC_LOG.md rather than hidden. Close-out 52 is docs only (evidence, WPF smoke test, owners, tag).
-- Slice 6 actual: 6.1 = 977 added / 42 removed code+test lines (over the firm ~300 cap; recorded variance: two independent high-risk fixes plus the independent reviewer's universal-gate, activation-path and resume remediation; no verification was skipped). 6.2 = **400 code+test lines exactly** (MoneyFormatter 26, local checkout catalogue 52, catalogue ViewModel 42, cart ViewModel 97, CheckoutViewModelTests 183), inside the firm ~400 cap.
-- Forward estimate (owner-directed, 2026-12-08 amendment): 54 used + ~147 remaining = ~201/250, ~49 headroom. Remaining breakdown is the envelope in BUDGET_AMENDMENT.md (6=18; 7=10; 8=18; 9=14; 10=10; 11=12; 12=16; 13=12; 14=14; remediation/regression 25). This replaces the old 56-remaining / 101-of-100 estimate, which the owner judged too low for slices 6-14. Planning figures, not commitments; the cap is a ceiling, not a target. Estimates do not permit skipped verification or weakened tests.
+- Slice 6 actual: 6.1 = 977 added / 42 removed code+test lines (over the firm ~300 cap; recorded variance: two independent high-risk fixes plus the independent reviewer's universal-gate, activation-path and resume remediation; no verification was skipped). 6.2 = **400 code+test lines exactly** (MoneyFormatter 26, local checkout catalogue 52, catalogue ViewModel 42, cart ViewModel 97, CheckoutViewModelTests 183), inside the firm ~400 cap. 6.3 = **355 added / 6 removed code+test lines** (CheckoutRules 7, local staff directory 24, cart ViewModel +103/-6, CheckoutDiscountTests 174, CheckoutStaffTests 47), inside the firm ~400 cap; the all-in-one ~491 draft was split per owner instruction, items 4-6 handed to 6.3b.
+- Forward estimate (owner-directed, 2026-12-08 amendment): 55 used + ~146 remaining = ~201/250, ~49 headroom. Remaining breakdown is the envelope in BUDGET_AMENDMENT.md (6=18; 7=10; 8=18; 9=14; 10=10; 11=12; 12=16; 13=12; 14=14; remediation/regression 25). This replaces the old 56-remaining / 101-of-100 estimate, which the owner judged too low for slices 6-14. Planning figures, not commitments; the cap is a ceiling, not a target. Estimates do not permit skipped verification or weakened tests.
 
-## Requirement Coverage (trace.py output, 2026-12-13, slice 6 iteration 6.2)
+## Requirement Coverage (trace.py output, 2026-12-14, slice 6 iteration 6.3)
 - Total REQ IDs: 131
-- Covered by automated test names/tags: 64
+- Covered by automated test names/tags: 65
 - Covered by manual test: 0
-- Uncovered: 67 (later slices/iterations)
-- `trace.py` exits 1; EXPECTED before the final project gate. Full output in TEST_EVIDENCE.md. Slice 6.2 adds BIL-01, BIL-02, BIL-16 and UXX-01 to AUTO (BIL-03 was already AUTO from PackageAllocationTests and is now also exercised through the checkout ViewModel); UXX-03 remains AUTO with the checkout catalogue states added. Totals move from 60/71 to **64 AUTO / 67 UNCOVERED**.
+- Uncovered: 66 (later slices/iterations)
+- `trace.py` exits 1; EXPECTED before the final project gate. Full output in TEST_EVIDENCE.md. Slice 6.3 adds BIL-06 to AUTO (BIL-04/BIL-05 were already AUTO from slice 1 and are now also exercised through the checkout ViewModel). Totals move from 64/67 to **65 AUTO / 66 UNCOVERED**.
 
-## Defect Counts by Severity (2026-12-13 slice 6 iteration 6.2, see CRITIC_LOG.md)
+## Defect Counts by Severity (2026-12-14 slice 6 iteration 6.3, see CRITIC_LOG.md)
 | Severity | Open | Closed in remediation |
 |----------|------|-----------------------|
 | CRITICAL/BLOCKER | 0 | none |
 | HIGH/MAJOR | 0 | R5-1, R5-2, R5-3 |
-| MEDIUM | 3 pre-existing (F29 slice 14; R3RR-5 slice 14; X3-4 slice 14) | R5-4, R5-5, R5-6, R5-7, R5-8 |
-| LOW/MINOR | 19 (17 pre-existing + R5-9 slice 14 + R5R-2 slice 14) | R5-10..R5-16; R5R-1 and R5R-4 closed in 6.1; R5R-3 closed in close-out |
+| MEDIUM | 4 (3 pre-existing F29/R3RR-5/X3-4 slice 14; C63-1 owner 6.4/6.8) | R5-4, R5-5, R5-6, R5-7, R5-8 |
+| LOW/MINOR | 21 (19 pre-existing + C63-2 owner 6.8 + C63-4 owner 6.8) | R5-10..R5-16; R5R-1 and R5R-4 closed in 6.1; R5R-3 closed in close-out |
 | UNTRIAGED | 0 | none |
 
-## Last Verification Summary (2026-12-13, slice 6 iteration 6.2)
-- Scope: checkout ViewModel (BIL-01/02/03/16, UXX-01/03, D5). New `MoneyFormatter` (lakh/crore, decimal only), read-only local-mirror `LocalCheckoutCatalogue` (active categories/services/products/packages, no network path), `CatalogueViewModel` (grouped categories, separate products/packages, trimmed/case-insensitive/100-char search, loading/empty/error/offline states, escaped name forms) and `CartViewModel` (immutable snapshots, add/remove/bounded quantity/clear, BillMath line totals/subtotal, custom line validation, PackageAllocator expansion with package_id and per-line service ids). No WPF, no DB writer/outbox/stock-movement concept; saving is 6.4.
-- Final gates: full .NET **470/470**, zero failed/skipped (1 m 56 s); Deno **43/43** plus central baseline **18/18**; secret scan clean **535 files/15 rules**; SQL/master hashes OK; trace **64 AUTO / 67 UNCOVERED**, expected exit 1. Real output in TEST_EVIDENCE.md.
-- Mutation check: showing an inactive service (`Where(row => true)`) made the BIL-01 test fail (`Actual: [..., "Off"]`); exact line restored, focused **6/6** green. RED/restore output in TEST_EVIDENCE.md.
-- Graphify rebuilt to **3620 nodes / 9777 edges / 183 communities**.
+## Last Verification Summary (2026-12-14, slice 6 iteration 6.3)
+- Scope: line discount (BIL-04/05: percent 0-100 or rupees, per line, BillMath only, type/value/amount snapshots, invalid rejected, half-cent edge), whole-bill discount (BIL-04/05: percent/amount after line discounts, both coexist, no role cap, zero-total `RequiresPayment`), per-service-line helper (BIL-06: active branch staff directory owner-all/staff_branches, product optional, package-expanded lines, missing-helper report + checkout readiness). Cap split: customer lookup/create + walk-in + local write path/privacy (items 4-6) handed to 6.3b; draft files are outside the repo at `C:\Users\Asad\AppData\Local\Temp\opencode\6.3b` and were not compiled or run in 6.3.
+- Final gates: full .NET **482/482**, zero failed/skipped (2 m 15 s); Deno **43/43** plus central baseline **18/18**; secret scan clean **539 files/15 rules**; SQL/master hashes OK; trace **65 AUTO / 66 UNCOVERED**, expected exit 1. Real output in TEST_EVIDENCE.md.
+- Mutation check: `CheckoutRules.RequiresHelper => false` made 3 BIL-06 tests fail (service line, package lines, directory refresh); exact line restored, focused **12/12** green. RED/restore output in TEST_EVIDENCE.md.
+- Graphify rebuilt to **3668 nodes / 9934 edges / 177 communities**.
 - NOT VERIFIED: Windows WPF smoke test (still not run by a human), real GoTrue, hosted Supabase, Edge runtime, hardware (printer, drawer, scanner, fingerprint), live backup/restore transport (slice 11), real deployment.
 - Prior iteration summaries: see CRITIC_LOG.md slice 6 record and slice 5 close-out.
 
 ## Slice 5 carry-forward and current ownership
 - **Slice 5: COMPLETE (tag `slice-5-done`, created once 2026-12-12).** Independent re-check PASS (0 CRITICAL / 0 HIGH / 0 MEDIUM); close-out 52 added the WPF smoke test (R5R-3 closed), the Not Verified list and owner records. `AppComposition` wires the slice-5 services and `Salon.App` is a thin caller; activation initializes/repairs max_seen, binds the token salon, and recovers finish-setup; sessions bind JWT `sub` to the staff auth user; branding exposes plain + escaped names; SYN-07's failed-round assertion is non-vacuous. R5R-2 is slice 14; R5-9 stays slice 14; N1-N7 keep their owners. R4S-7 desktop request model remains deferred to slice 9 (ADR-013 stands).
 - **Slice 6 iteration 6.1: COMPLETE.** R5R-4 and R5R-1 are CLOSED (REQUIREMENTS.md). `AppComposition` hosts `SyncLoop` (one push + one pull task) and exposes the worker surfaces for tests; local writes raise `LocalDatabase.BusinessWriteCommitted` and `LocalWriteSession`/`BillNumberCounter` mark the open write transaction so sync never starts during one. `LicenseStateMachine.IssuedAtSkewTolerance` = 5 minutes (OPEN_QUESTIONS R5R-1-SKEW).
-- **Slice 6 iteration 6.2: COMPLETE.** Checkout ViewModel delivered: `MoneyFormatter` (UXX-01), `LocalCheckoutCatalogue` (read-only local mirror), `CatalogueViewModel` (BIL-01/UXX-03) and `CartViewModel` (BIL-01/02/03/16, D5) with immutable snapshots, custom line validation and PackageAllocator expansion; no WPF, no DB writer/outbox/stock-movement concept. 400 code+test lines exactly. NEXT is slice 6 iteration 6.3: discounts, helper per line, customer lookup.
+- **Slice 6 iteration 6.2: COMPLETE.** Checkout ViewModel delivered: `MoneyFormatter` (UXX-01), `LocalCheckoutCatalogue` (read-only local mirror), `CatalogueViewModel` (BIL-01/UXX-03) and `CartViewModel` (BIL-01/02/03/16, D5) with immutable snapshots, custom line validation and PackageAllocator expansion; no WPF, no DB writer/outbox/stock-movement concept. 400 code+test lines exactly.
+- **Slice 6 iteration 6.3: COMPLETE (split).** Line/bill discounts (BIL-04/05) and per-service-line helper (BIL-06) are in `CartViewModel`/`LocalCheckoutStaff`; 355 added / 6 removed code+test lines. Items 4-6 (customer lookup/create, walk-in rule, local write path/privacy) are handed to **6.3b** per the firm cap; draft files are outside the repo at `C:\Users\Asad\AppData\Local\Temp\opencode\6.3b` and were not compiled or run in 6.3.
 - **5.6b: COMPLETE for LIC-07/LIC-08/UXX-03.** `FeatureFlags` pure six-flag gate, `BrandingViewModel` bounded/escaped branding with all states and no fetch path, and 5.5 banner/finish-setup state re-assertion are in `BrandingFeatureTests` (11 tests). Its presentation scope is now consumed by `AppComposition`; WPF visual binding remains slice 6 and is not verified.
 - **5.5: COMPLETE for owner items 3-4.** `BannerListViewModel` (UXX-04) and D13 `FinishSetupService`/`FinishSetupViewModel`, with role/branch/main-till/global-prefix rules, atomic device+outbox insert and local identity activation. Its remaining presentation scope was delivered in 5.6b.
 - **R4S-7 (LOW, owner 9/12):** ADR-013 records the decision: explicit owner/manager reissue through the `create-staff-login` family with a fresh one-time temporary password, no email dependency; create retry remains 409. Desktop request model deferred from the 5.6 cap split to slice 9 (staff/PIN screens); Edge operation slice 12.
@@ -72,6 +73,7 @@
 ## Slice 6 notes
 - 6.1 COMPLETE (R5R-4/R5R-1): production sync loop + 5-minute future-`issued_at` skew; .NET 464/464, Deno 43/43, scans/hashes/trace green; mutation RED/restore recorded. 977 added / 42 removed code+test lines; cap variance recorded in CRITIC_LOG.md.
 - 6.2 COMPLETE (checkout ViewModel): MoneyFormatter, local-mirror catalogue, cart, custom line, package expansion, product lines; .NET 470/470, Deno 43/43, scan/hashes/trace green; inactive-item mutation RED/restore recorded. **400 code+test lines exactly** (26+52+42+97+183), inside the firm cap.
+- 6.3 COMPLETE (split): line/bill discounts (BIL-04/05) + per-service-line helper (BIL-06); .NET 482/482, Deno 43/43, scans/hashes/trace green; helper mutation RED/restore recorded. **339 added / 7 removed code+test lines**, inside the firm cap. Items 4-6 (customer lookup/create, walk-in rule, local write path/privacy) are 6.3b; draft files are outside the repo at `C:\Users\Asad\AppData\Local\Temp\opencode\6.3b` (not compiled/run in 6.3).
 - WPF smoke test partially run by owner 2026-12-12 (launch, single-instance, clean exit passed); relaunch pending; full UI checks wait for 6.8.
 
 ## Graphify (dev navigation tool - NEVER evidence)
@@ -79,13 +81,13 @@ Rebuild after code changes (no LLM needed):
 ```
 & "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
 ```
-Last rebuild: 3620 nodes, 9777 edges, 183 communities (2026-12-13, slice 6 iteration 6.2). `graphify-out/` is gitignored. One pre-existing mobile/linux runner header syntax warning was printed; the graph was still written and this run exited 0. No LLM used.
+Last rebuild: 3668 nodes, 9934 edges, 177 communities (2026-12-14, slice 6 iteration 6.3). `graphify-out/` is gitignored. One pre-existing mobile/linux runner header syntax warning was printed; the graph was still written and this run exited 0. No LLM used.
 
 ## NEXT ACTION
-slice 6 iteration 6.3: discounts, helper per line, customer lookup
+slice 6 iteration 6.3b: customer lookup/create, walk-in rule, local write path (BIL-07, D8, SEC-05/06)
 
 ## How to Resume (fresh session)
-1. Read this file, CRITIC_LOG.md slice 6 iteration 6.2 and TEST_EVIDENCE.md top sections. Run no test concurrently with another session.
-2. Slice 5 is `done` (tag `slice-5-done`, created once 2026-12-12). Slice 6 iterations 6.1 and 6.2 are COMPLETE: R5R-4/R5R-1 closed; the checkout ViewModel (catalogue/cart/custom/packages/products) is in `Salon.ViewModels` with `MoneyFormatter` in `Salon.Core` and the read-only local-mirror catalogue in `Salon.Services`. Exact NEXT ACTION: **slice 6 iteration 6.3: discounts, helper per line, customer lookup**. R5R-2 stays slice 14; R5-9 stays slice 14; N1-N7 keep their owners.
-3. Deno command: `& .\tools\test_functions.ps1` (currently 43 plus an 18-table central baseline assertion); full desktop: `dotnet test .\desktop\Salon.slnx --no-restore` (currently 470). Harness bootstrap: `& .\tools\harness\setup_harness.ps1` (idempotent, bounded readiness retry, waits for a live postmaster instead of starting a duplicate, Start-Process file-redirected pg_ctl, 30s PostgREST health retry).
-4. `opencode.json` stays uncommitted. Central migrations 001-004 and shared migration 000 require human review before any real deployment. R4S-7 desktop request model is deferred to slice 9 (owner in CRITIC_LOG.md) and its Edge operation is slice 12; ADR-013 stands; STF06-PASSWORD forced-change design remains later scoped work; R4R-2 optional audit-harness cleanup belongs to slice 14. WPF visual binding remains slice 6 and is not verified; the Windows WPF smoke test is in MANUAL_TESTS.md marked not yet run by a human. Release signature verification/update application remain slice 11. Budget is **250** (owner amendment 2026-12-08, BUDGET_AMENDMENT.md); 54 used, projected ~201/250, so no later iteration has to be merged or dropped to fit the cap. No verification may be skipped.
+1. Read this file, CRITIC_LOG.md slice 6 iteration 6.3 and TEST_EVIDENCE.md top sections. Run no test concurrently with another session.
+2. Slice 5 is `done` (tag `slice-5-done`, created once 2026-12-12). Slice 6 iterations 6.1, 6.2 and 6.3 are COMPLETE: R5R-4/R5R-1 closed; checkout ViewModel (catalogue/cart/custom/packages/products) is in `Salon.ViewModels` with `MoneyFormatter` in `Salon.Core` and the read-only local-mirror catalogue in `Salon.Services`; 6.3 adds line/bill discounts and per-line helper assignment. Exact NEXT ACTION: **slice 6 iteration 6.3b: customer lookup/create, walk-in rule, local write path (BIL-07, D8, SEC-05/06)**. The 6.3b draft files are outside the repo at `C:\Users\Asad\AppData\Local\Temp\opencode\6.3b` (CustomerDirectory.cs, CustomerDirectoryTests.cs) - review them against this iteration's cap before use; they were not compiled or run in 6.3. R5R-2 stays slice 14; R5-9 stays slice 14; N1-N7 keep their owners.
+3. Deno command: `& .\tools\test_functions.ps1` (currently 43 plus an 18-table central baseline assertion); full desktop: `dotnet test .\desktop\Salon.slnx --no-restore` (currently 482). Harness bootstrap: `& .\tools\harness\setup_harness.ps1` (idempotent, bounded readiness retry, waits for a live postmaster instead of starting a duplicate, Start-Process file-redirected pg_ctl, 30s PostgREST health retry).
+4. `opencode.json` stays uncommitted. Central migrations 001-004 and shared migration 000 require human review before any real deployment. R4S-7 desktop request model is deferred to slice 9 (owner in CRITIC_LOG.md) and its Edge operation is slice 12; ADR-013 stands; STF06-PASSWORD forced-change design remains later scoped work; R4R-2 optional audit-harness cleanup belongs to slice 14. WPF visual binding remains slice 6 and is not verified; the Windows WPF smoke test is in MANUAL_TESTS.md marked not yet run by a human. Release signature verification/update application remain slice 11. Budget is **250** (owner amendment 2026-12-08, BUDGET_AMENDMENT.md); 55 used, projected ~201/250, so no later iteration has to be merged or dropped to fit the cap. No verification may be skipped.

@@ -3515,3 +3515,41 @@ Final gates on the exact final tree: full .NET **464/464** (1 m 51 s), Deno **43
 - Mutation: changing the local service filter to `Where(row => true)` made the BIL-01 test fail with `Expected: ["<script>alert(1)</script>", "Haircut"]`, `Actual: [..., "Off"]`; exact line restored, focused **6/6** green again.
 - Final full .NET **470/470** (464 baseline + 6 new), Deno **43/43** + central **18/18**, secret scan clean **535 files/15 rules**, SQL/master hashes OK, trace **64 AUTO / 67 UNCOVERED** expected exit 1. Graphify **3620 nodes / 9777 edges / 183 communities** (pre-existing mobile/linux header warning; graph written, exit 0).
 - No CRITICAL/HIGH/MEDIUM found in self-critique; no in-session reviewer dispatched per owner instruction.
+# Slice 6 iteration 6.3 (2026-12-14)
+
+## STEP 1 PLAN (10 lines; high risk, firm ~400 code+test lines, docs/evidence excluded)
+1. `Salon.Core/CheckoutRules.cs`: pure BIL-06 `RequiresHelper(itemType)` and BIL-07 `IsWalkInAllowed(hasCreditLine, isSharing)`; no DB/UI.
+2. `Salon.ViewModels/Checkout/CartViewModel.cs`: per-line discount and whole-bill discount through `BillMath` only; snapshots keep type/value/computed amount (BIL-04/05); D5 zero-total `RequiresPayment`; role parameter proves no role cap (helper/manager/owner).
+3. Same VM: `SetStaffDirectory`/`AssignHelper` for service lines (BIL-06), `LinesMissingHelper` + `IsCheckoutReady`; product helper optional; package-expanded service lines require one each.
+4. `Salon.Services/Checkout/CheckoutPeople.cs`: read-only `LocalCheckoutStaff` (active; owner all-branch, manager/helper via `staff_branches` like `can_access_branch`) and `LocalCustomerDirectory` search/create (BIL-07, D8).
+5. Customer search: trim/strip controls/bounded 100 chars, limit 20, phone normalized by `Normalization.Phone`, name contains; active only; escaped `FullNameHtml`. Create validates bounded name + D8 phone, then `LocalWriteSession` inserts customer + outbox row once with client-generated UUIDv7; duplicate normalized phone returns existing (no second row/outbox).
+6. Privacy: validation messages never echo name/phone/query; `OutboxMessage.ToString()` already omits payload; tests assert no PII in errors/renderings (SEC-05/06). No network path in the directory; `LocalWriteSession` commits locally without waiting for sync.
+7. Tests `CheckoutDiscountTests` (BIL-04/05: percent 0/1/33.33/100, fractional rupees, >gross/>100 reject, full-line, half-cent edge equality to BillMath, bill-after-line, coexist, zero total) and helper tests (BIL-06: service/product/package, invalid staff, directory change).
+8. Tests `CustomerDirectoryTests` (BIL-07/D8: three phone forms one customer, search phone/name/bounded/escaped, invalid safe errors, walk-in rule, outbox atomic row + event, SEC-05/06 no PII).
+9. Contract rows: `/sql/02` customers (phone unique 10-15 digits, credit defaults), bills/bill_items discount columns + checks, staff/staff_branches, D5/D8, K1/K2 untouched (payments 6.4); no SQL/master/TFM/dependency edits. Cap split only if unavoidable: 1-3 first, 4-6 to 6.3b.
+10. VERIFY: focused RED/GREEN, mutation (allow bill discount above subtotal -> test fails; restore), full dotnet, Deno, secret scan, SQL hashes, trace, graphify, evidence, explicit-path commit, PROGRESS/CRITIC_LOG/REQUIREMENTS, no tag/push, no in-session reviewer per owner.
+
+## STEP 2/3 GENERATE + VERIFY (6.3, split)
+- Cap decision: the all-in-one draft measured ~491 code+test lines, over the firm ~400. Per owner instruction, 6.3 delivers items 1-3 only (discounts + helper). Items 4-6 (customer lookup/create, walk-in rule, local write path/privacy tests) are handed to 6.3b. Draft 6.3b files are kept outside the repo at `C:\Users\Asad\AppData\Local\Temp\opencode\6.3b` (CustomerDirectory.cs, CustomerDirectoryTests.cs); they are NOT compiled, run or committed in 6.3.
+- Delivered: `CheckoutRules` (BIL-06), `LocalCheckoutStaff` (active; owner all-branch, manager/helper via staff_branches), `CartViewModel` line/bill discounts via BillMath with role parameter (no cap), type/value/amount snapshots, D5 zero-total `RequiresPayment`, staff assignment/missing-helper report/readiness. Tests `CheckoutDiscountTests` (11) + `CheckoutStaffTests` (1). Code+tests **355 added / 6 removed** (355 <= ~400).
+- Focused **12/12** green. Full .NET **482/482** (470 baseline + 12), zero failed/skipped (2 m 15 s). Deno **43/43** + central **18/18**. Secret scan clean **539 files/15 rules**; SQL/master hashes OK; trace **65 AUTO / 66 UNCOVERED** (BIL-06 added), expected exit 1. Graphify **3668 nodes / 9934 edges / 177 communities**.
+- Mutation: `CheckoutRules.RequiresHelper => false` made 3 BIL-06 tests fail (service line, package lines, directory refresh); exact line restored, focused 12/12 green. Real RED output in TEST_EVIDENCE.md.
+
+## STEP 4 CRITIQUE (explicit self-critique role switch; no in-session reviewer per owner)
+| ID | Severity | Finding | Disposition |
+|----|----------|---------|-------------|
+| C63-1 | MEDIUM | A line removal/quantity change that would push an existing bill AMOUNT discount above the new subtotal is rejected by `Rebuild` (BillMath) and the cart mutation is aborted; the user must clear/change the bill discount first. | ACCEPTED for 6.3: safe fail-closed, clear BillMath message, no corrupt state; 6.4/6.8 may add a UI prompt. Percent discounts re-scale safely. |
+| C63-2 | LOW | `LocalCheckoutStaff.ActiveForBranch` materializes the staff table then filters in memory. | ACCEPTED: staff counts are small; a measured bounded query can replace it if a large salon appears (same class as F29). |
+| C63-3 | OBSERVATION (not a defect) | `RequiresHelper` is exact ordinal `"service"`. | ACCEPTED: item types are constrained to lowercase `service/product/custom` by `/sql/02`; package-expanded lines are `service`. |
+| C63-4 | LOW | No `ClearHelper`; a product line helper can be reassigned but not cleared. | ACCEPTED: BIL-06 only requires a helper for service lines and optional for product; clearing is a 6.8 UI concern. |
+| C63-5 | OBSERVATION (not a defect) | `CheckoutStaff.FullNameHtml` is exposed but not directly asserted. | ACCEPTED: escaping uses the same `WebUtility.HtmlEncode` pattern already asserted for catalogue/customer forms; staff data is not logged. |
+| C63-6 | MEDIUM (process) | First draft put items 1-6 in ~491 lines, over the firm cap. | FIXED by the owner-prescribed split: 6.3 is 339 lines; 6.3b owns items 4-6. No verification was skipped. |
+| C63-7 | OBSERVATION (not a defect) | `CartSnapshot` gained a 6-arg positional shape; only the 2-arg constructor is used outside the VM. | ACCEPTED: full solution builds; existing tests unchanged. |
+No CRITICAL/HIGH finding reproduced. Independent review runs later as its own session.
+
+### Section 3.2 checklist (6.3 scope)
+- **Spec fidelity YES, scoped:** BIL-04/05/06 have named tests and trace AUTO (65/66). No new SQL identifier, dependency, feature, SQL/master/TFM edit. D5/D8, role matrix (no discount cap) and K1/K2 boundaries preserved (payments 6.4).
+- **Money YES:** all line/bill discount maths is `BillMath`; type/value/computed amount are stored on immutable snapshots; zero-total needs no payment rows; half-cent edge matches BillMath exactly. No new money maths.
+- **Sync/offline N/A:** no persistence/outbox/network path in 6.3; customer write path is 6.3b.
+- **Security YES within scope:** role parameter does not restrict discounts (no cap); no personal data in errors/logs; staff name escaped form exposed; scans/hashes green.
+- **Quality YES:** focused 12/12, full 482/482, Deno 43/43, mutation RED/restore, no test skipped/deleted/weakened, 355 code+test lines inside the firm cap. WPF visuals/hardware remain 6.8 and are not verified.

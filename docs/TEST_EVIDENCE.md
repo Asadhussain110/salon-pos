@@ -1,6 +1,86 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
+## Slice 6 iteration 6.3 - STEP 0 baseline gate (2026-12-14)
+
+HEAD `7dd429e` (6.2 record commit), `git status --short` empty. Commands run one at a time;
+no other agent/test session was open. Harness bootstrap then the two baseline suites:
+```
+& .\tools\harness\setup_harness.ps1
+salon schema already loaded - skipping 02 and seed
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+EXIT=0
+
+& .\tools\test_functions.ps1
+ok | 43 passed | 0 failed (25s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+EXIT=0
+
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed:     0, Passed:   470, Skipped:     0, Total:   470, Duration: 2 m 1 s - Salon.Tests.dll (net10.0)
+EXIT=0
+```
+
+## Slice 6 iteration 6.3 - final gates (2026-12-14)
+
+Implementation: BIL-04/05 line + whole-bill discounts through `BillMath` (no role cap, type/value/amount
+snapshots, D5 zero-total `RequiresPayment`), BIL-06 per-service-line helper (active branch staff
+directory, package-expanded lines, missing-helper report + checkout readiness). Cap split: customer
+lookup/create (items 4-6) handed to 6.3b; draft files kept outside the repo at
+`C:\Users\Asad\AppData\Local\Temp\opencode\6.3b` (not compiled or verified in 6.3).
+
+Focused and full gates after the implementation (one run at a time):
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~CheckoutDiscountTests|FullyQualifiedName~CheckoutStaffTests"
+Passed!  - Failed:     0, Passed:    12, Skipped:     0, Total:    12, Duration: 4 s - Salon.Tests.dll (net10.0)
+EXIT=0
+
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed:     0, Passed:   482, Skipped:     0, Total:   482, Duration: 2 m 15 s - Salon.Tests.dll (net10.0)
+EXIT=0
+
+& .\tools\test_functions.ps1
+ok | 43 passed | 0 failed (34s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+EXIT=0
+
+& .\tools\scan_secrets.ps1
+SECRET SCAN: clean (539 files scanned, 15 rules)
+SCAN_EXIT=0
+
+& .\tools\check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+HASH_EXIT=0
+
+python tools\trace.py
+BIL-06: AUTO test in desktop\Salon.Tests\CheckoutDiscountTests.cs
+FAIL: 66 requirement(s) not covered by any test (later slices)
+TRACE_EXIT=1 (expected before the final project gate; 65 AUTO / 66 UNCOVERED)
+```
+
+Mutation check (BIL-06): `CheckoutRules.RequiresHelper` changed to `=> false` ->
+`CheckoutDiscountTests` **3 failed / 8 passed** (service line, package-expanded lines, directory
+refresh); exact line restored -> focused **12/12** green. RED output:
+```
+Failed BIL-06: package-expanded service lines each need a helper
+  Assert.Equal() Failure: Expected: 3, Actual: 0
+Failed BIL-06: directory refresh clears a helper who is no longer active in branch
+  Assert.False() Failure: Expected: False, Actual: True
+Failed BIL-06: service lines need active branch helper, product optional, readiness reports missing
+  Assert.False() Failure: Expected: False, Actual: True
+Failed!  - Failed: 3, Passed: 8, Skipped: 0, Total: 11
+```
+
+Graphify rebuilt: **3668 nodes / 9934 edges / 177 communities** (pre-existing
+mobile/linux runner header syntax warning; graph written, exit 0). No LLM used.
+
 ## Slice 6 iteration 6.2 - STEP 0 gate and final gates (2026-12-13)
 
 STEP 0 on the exact tree (HEAD `c361ff2`, `git status --short` empty). Commands run one at a time;
