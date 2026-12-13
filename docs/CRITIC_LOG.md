@@ -1394,7 +1394,7 @@ tools\harness\setup_harness.ps1
 > PostgREST :3000 -> HTTP 200
 > PostgREST :3001 -> HTTP 200
 dotnet test desktop\Salon.slnx --no-restore
-> Passed!  - Failed: 0, Passed: 270, Skipped: 0, Total: 270, Duration: 1 m 28 s - Salon.Tests.dll (net10.0)
+> Passed!  - Failed: 0, Passed: 270, Skipped: 0, Total: 270, Duration: 1 m 24 s - Salon.Tests.dll (net10.0)
 ```
 The gate is green at **270/270** before and after this review. The eight probe tests were added, run, then **deleted**; the unchanged suite was re-run at **270/270** (`git status` then showed only `opencode.json`).
 
@@ -3445,4 +3445,4 @@ No CRITICAL/HIGH/MEDIUM product defect reproduced after fixes. Independent fresh
 ## STEP 6 RECORD (pre-review)
 REQUIREMENTS R5R-1/R5R-4 CLOSED; PROGRESS.md updated to 53/250, NEXT ACTION `slice 6 iteration 6.2: checkout ViewModel`; TEST_EVIDENCE.md and OPEN_QUESTIONS.md updated. Commit explicit paths only; no tag, no push, `opencode.json` uncommitted, AGENTS.md/continue.md untouched.
 ## 6.1 post-commit refinement (before independent review)
-- The licence pause now covers BOTH loops: pull also writes the local mirror, so a licence state that forbids writes must stop it too. `RunGated` checks `WritesForbidden()` for push and pull; `LIC05_R5R_4_LicenseWritePause` asserts both call counts stay zero while read-only and both resume after the state returns to Active. Full .NET re-run **456/456** (1 m 28 s). This replaces the earlier "pull remains a read path" wording in the 6.1 record.
+- The licence pause now covers BOTH loops: pull also writes the local mirror, so a licence state that forbids writes must stop it too. `RunGated` checks `WritesForbidden()` for push and pull; `LIC05_R5R_4_LicenseWritePause` asserts both call counts stay zero while read-only and both resume after the state returns to Active. Full .NET re-run **456/456** (1 m 24 s). This replaces the earlier "pull remains a read path" wording in the 6.1 record.
