@@ -31,9 +31,9 @@ public sealed class OfflinePinService(LocalDatabase database, TimeProvider clock
     public PinUnlockResult Unlock(Guid staffId, string pin)
     {
         if (staffId == Guid.Empty) return Invalid();
-        using var transaction = database.Connection.BeginTransaction(deferred: false);
+        using var transaction = database.BeginWriteTransaction();
         using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
-        context.Database.UseTransaction(transaction);
+        context.Database.UseTransaction(transaction.Transaction);
         var credential = (from staff in context.Staff.AsNoTracking()
                           join secret in context.StaffPrivate.AsNoTracking() on staff.Id equals secret.StaffId
                           where staff.Id == staffId && staff.IsActive && secret.PinHash != null
@@ -42,7 +42,7 @@ public sealed class OfflinePinService(LocalDatabase database, TimeProvider clock
         if (credential is null) return Invalid();
 
         var now = clock.GetUtcNow();
-        var (failures, lockedUntil) = ReadState(transaction, staffId);
+        var (failures, lockedUntil) = ReadState(transaction.Transaction, staffId);
         if (lockedUntil > now) return new PinUnlockResult(PinUnlockStatus.Locked, null, lockedUntil);
         if (lockedUntil is not null) failures = 0; // exactly at expiry a fresh attempt is allowed
 
@@ -58,7 +58,7 @@ public sealed class OfflinePinService(LocalDatabase database, TimeProvider clock
         }
         if (matches)
         {
-            using var reset = Command(transaction, """
+            using var reset = Command(transaction.Transaction, """
                 insert into pin_unlock_states (staff_id,failed_count,locked_until) values ($id,0,null)
                 on conflict(staff_id) do update set failed_count=0,locked_until=null;
                 """, staffId);
@@ -68,7 +68,7 @@ public sealed class OfflinePinService(LocalDatabase database, TimeProvider clock
 
         failures++;
         lockedUntil = failures >= 5 ? now.AddMinutes(5) : null;
-        using (var save = Command(transaction, """
+        using (var save = Command(transaction.Transaction, """
             insert into pin_unlock_states (staff_id,failed_count,locked_until) values ($id,$count,$until)
             on conflict(staff_id) do update set failed_count=$count,locked_until=$until;
             """, staffId))

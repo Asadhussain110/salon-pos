@@ -9,18 +9,15 @@ namespace Salon.Data;
 /// </summary>
 public sealed class LocalWriteSession : IDisposable
 {
-    private readonly SqliteTransaction _transaction;
+    private readonly LocalWriteTransaction _transaction;
     private readonly SalonDbContext _context;
-    private readonly LocalDatabase _database;
     private readonly Guid _actorStaffId;
     private bool _completed;
 
-    private LocalWriteSession(SqliteTransaction transaction, SalonDbContext context,
-        LocalDatabase database, Guid actorStaffId)
+    private LocalWriteSession(LocalWriteTransaction transaction, SalonDbContext context, Guid actorStaffId)
     {
         _transaction = transaction;
         _context = context;
-        _database = database;
         _actorStaffId = actorStaffId;
     }
 
@@ -34,27 +31,16 @@ public sealed class LocalWriteSession : IDisposable
         if (actorStaffId == Guid.Empty)
             throw new ArgumentException("An actor staff id is required for the outbox.", nameof(actorStaffId));
 
-        database.EnterWriteTransaction();
-        SqliteTransaction transaction;
-        try
-        {
-            transaction = database.Connection.BeginTransaction(deferred: false);
-        }
-        catch
-        {
-            database.ExitWriteTransaction();
-            throw;
-        }
+        var transaction = database.BeginWriteTransaction();
         SalonDbContext? context = null;
         try
         {
             context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
-            context.Database.UseTransaction(transaction);
-            return new LocalWriteSession(transaction, context, database, actorStaffId);
+            context.Database.UseTransaction(transaction.Transaction);
+            return new LocalWriteSession(transaction, context, actorStaffId);
         }
         catch
         {
-            database.ExitWriteTransaction();
             context?.Dispose();
             transaction.Dispose();
             throw;
@@ -91,7 +77,6 @@ public sealed class LocalWriteSession : IDisposable
         _context.SaveChanges();
         _transaction.Commit();
         _completed = true;
-        _database.NotifyBusinessWriteCommitted();
     }
 
     public void Dispose()
@@ -102,7 +87,7 @@ public sealed class LocalWriteSession : IDisposable
             {
                 try
                 {
-                    _transaction.Rollback();
+                    _transaction.Transaction.Rollback();
                 }
                 catch (InvalidOperationException)
                 {
@@ -119,7 +104,6 @@ public sealed class LocalWriteSession : IDisposable
             _completed = true;
             _context.Dispose();
             _transaction.Dispose();
-            _database.ExitWriteTransaction();
         }
     }
 }

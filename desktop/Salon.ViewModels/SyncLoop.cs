@@ -1,3 +1,4 @@
+using Salon.Core;
 using Salon.Data;
 using Salon.Services.Licensing;
 using Salon.Sync;
@@ -38,6 +39,8 @@ public sealed class SyncLoop : IAsyncDisposable
     private readonly SemaphoreSlim _runGate = new(1, 1);
     private readonly SemaphoreSlim _pushSignal = new(0, 1);
     private readonly SemaphoreSlim _pullSignal = new(0, 1);
+    private readonly object _licenseSync = new();
+    private LicenseStateResult? _lastLicense;
     private Task? _pushTask;
     private Task? _pullTask;
     private int _started;
@@ -116,18 +119,41 @@ public sealed class SyncLoop : IAsyncDisposable
     private async Task<Outcome> RunGated(Func<CancellationToken, Task<Outcome>> action,
         CancellationToken cancellationToken)
     {
+        ResumeIfLicenseAllows();
         await WaitForGateAsync(cancellationToken);
         if (WritesForbidden()) return Outcome.Paused;
         await _runGate.WaitAsync(cancellationToken);
         try
         {
-            await WaitForGateAsync(cancellationToken);
-            if (WritesForbidden()) return Outcome.Paused;
-            return await action(cancellationToken);
+            await _database.EnterSyncAsync(cancellationToken);
+            try
+            {
+                if (WritesForbidden()) return Outcome.Paused;
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(
+                    cancellationToken, _database.SyncCancellationToken);
+                return await action(linked.Token);
+            }
+            finally
+            {
+                _database.ExitSync();
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch { return Outcome.Failure; }
         finally { _runGate.Release(); }
+    }
+
+    private void ResumeIfLicenseAllows()
+    {
+        var current = _licenses.Current;
+        lock (_licenseSync)
+        {
+            if (ReferenceEquals(current, _lastLicense)) return;
+            _lastLicense = current;
+            if (current is not { IsNewBusinessWriteAllowed: true }) return;
+        }
+        _outbox.ResumeLicenseAfterTokenRefresh();
+        _pull.ResumeLicenseAfterTokenRefresh();
     }
 
     private bool WritesForbidden() =>

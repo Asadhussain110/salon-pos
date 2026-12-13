@@ -4,6 +4,7 @@ namespace Salon.Sync;
 public interface IOutboxPushRunner
 {
     bool LicensePaused { get; }
+    void ResumeLicenseAfterTokenRefresh();
     Task<int> PushPendingAsync(CancellationToken cancellationToken = default);
 }
 
@@ -11,5 +12,6 @@ public interface IOutboxPushRunner
 public interface IPullRunner
 {
     SyncFailureKind? FailureKind { get; }
+    void ResumeLicenseAfterTokenRefresh();
     Task<PullResult> PullAsync(CancellationToken cancellationToken = default);
 }

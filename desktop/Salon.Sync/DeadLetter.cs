@@ -84,10 +84,10 @@ public static class DeadLetters
     {
         ArgumentNullException.ThrowIfNull(database);
         RequireManagerOrOwner(database, actorStaffId);
-        using var transaction = database.Connection.BeginTransaction(deferred: false);
-        RequireDeadAndUnresolved(database, transaction, seq);
+        using var transaction = database.BeginWriteTransaction();
+        RequireDeadAndUnresolved(database, transaction.Transaction, seq);
         using var command = database.Connection.CreateCommand();
-        command.Transaction = transaction;
+        command.Transaction = transaction.Transaction;
         command.CommandText = """
             update outbox set status='pending', attempts=0, next_attempt_at=null, error_class=null, error_message=null
             where seq=$seq and status='dead';
@@ -107,10 +107,10 @@ public static class DeadLetters
         var trimmed = (note ?? "").Trim();
         if (trimmed.Length == 0) throw new ArgumentException("A resolution note is mandatory.", nameof(note));
         if (trimmed.Length > 2000) throw new ArgumentOutOfRangeException(nameof(note), "The resolution note is limited to 2000 characters.");
-        using var transaction = database.Connection.BeginTransaction(deferred: false);
-        RequireDeadAndUnresolved(database, transaction, seq);
+        using var transaction = database.BeginWriteTransaction();
+        RequireDeadAndUnresolved(database, transaction.Transaction, seq);
         using var command = database.Connection.CreateCommand();
-        command.Transaction = transaction;
+        command.Transaction = transaction.Transaction;
         command.CommandText = """
             insert into dead_letter_resolutions (id, outbox_seq, actor_staff_id, note, resolved_at)
             values ($id, $seq, $actor, $note, $at);

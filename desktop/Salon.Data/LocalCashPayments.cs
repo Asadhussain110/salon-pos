@@ -17,9 +17,9 @@ public static class LocalCashPayments
             throw new ArgumentOutOfRangeException(nameof(amount), "Cash paid must be positive with at most two decimals.");
 
         var id = UuidV7.NewGuid();
-        using var transaction = database.Connection.BeginTransaction(deferred: false);
+        using var transaction = database.BeginWriteTransaction();
         using var command = database.Connection.CreateCommand();
-        command.Transaction = transaction;
+        command.Transaction = transaction.Transaction;
         command.CommandText = """
             insert into local_cash_payments (id, amount, paid_at, till_session_id, actor_staff_id)
             values ($id, $amount, $paidAt, $session, $actor);

@@ -28,7 +28,7 @@ EXIT=0
 Final tree after R5R-4/R5R-1 implementation and refactor; commands run one at a time.
 ```
 dotnet test .\desktop\Salon.slnx --no-restore
-Passed!  - Failed:     0, Passed:   456, Skipped:     0, Total:   456, Duration: 1 m 24 s - Salon.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   460, Skipped:     0, Total:   460, Duration: 1 m 26 s - Salon.Tests.dll (net10.0)
 EXIT=0
 
 & .\tools\test_functions.ps1
@@ -37,7 +37,7 @@ Central fixture content baseline unchanged: 18/18 tables (admin_audit_log exclud
 EXIT=0
 
 & .\tools\scan_secrets.ps1
-SECRET SCAN: clean (529 files scanned, 15 rules)
+SECRET SCAN: clean (530 files scanned, 15 rules)
 SCAN_EXIT=0
 
 & .\tools\check_sql_hashes.ps1
@@ -58,21 +58,23 @@ Mutation checks (each RED output observed, then the exact line restored):
 ```
 # remove `await _outbox.PushPendingAsync(token);` from SyncLoop
 dotnet test --filter "FullyQualifiedName~AppCompositionTests&FullyQualifiedName~R5R_4"
-Failed: 5, Passed: 2 (SYN-01 startup/local-write, SYN-05 backoff, SYN-01 local-write gate,
-  SYN-03 single push loop, LIC-05 license pause) -> restored -> 10/10 AppCompositionTests green.
+Failed: 7, Passed: 3 (SYN-01 startup/local-write, SYN-01 writer-interrupt, SYN-05 backoff,
+  SYN-01 local-write gate, LIC-06 activation-start, SYN-03 single push loop, LIC-05 license pause)
+-> restored -> 18/18 targeted (AppComposition + R5R-1) green.
 
 # remove ActivationClient EnsureIssuedAtNotInFuture
 dotnet test --filter "FullyQualifiedName~ActivationClientTests&FullyQualifiedName~R5R_1"
 Failed LIC-02 R5R-1 ... (minutes: 6, accepted: False): Assert.Throws() Failure: No exception was thrown
 Failed: 1, Passed: 1 -> restored.
 
-# remove HeartbeatClient EnsureIssuedAtNotInFuture
+# remove both HeartbeatClient EnsureIssuedAtNotInFuture checks (PC clock + server_time)
 dotnet test --filter "FullyQualifiedName~HeartbeatClientTests&FullyQualifiedName~R5R_1"
 Failed LIC-02 R5R-1 ... (minutes: 6, accepted: False): Assert.Throws() Failure: No exception was thrown
-Failed: 1, Passed: 1 -> restored.
+Failed LIC-02 R5R-1 ... future relative to the PC clock even when server time is fast: No exception was thrown
+Failed: 2, Passed: 1 -> restored.
 ```
 
-Graphify rebuilt: **3498 nodes / 9389 edges / 179 communities** (one pre-existing
+Graphify rebuilt: **3525 nodes / 9487 edges / 179 communities** (one pre-existing
 mobile/linux runner header syntax warning; no LLM; `graphify-out/` gitignored).
 
 ## Slice 5 close-out (iteration 52) - final gates (2026-12-12)
@@ -5712,7 +5714,7 @@ RESTORED Deno RUN 3: ok | 42 passed | 0 failed (19s); EXIT=0
 Salon SQL build twice unchanged in every run; included migrations ['000_schema_migrations.sql'].
 
 dotnet test .\desktop\Salon.slnx --no-restore
-> Passed! - Failed: 0, Passed: 281, Skipped: 0, Total: 281, Duration: 1 m 24 s - Salon.Tests.dll (net10.0)
+> Passed! - Failed: 0, Passed: 281, Skipped: 0, Total: 281, Duration: 1 m 26 s - Salon.Tests.dll (net10.0)
 > EXIT=0
 
 & .\tools\scan_secrets.ps1

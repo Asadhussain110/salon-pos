@@ -28,10 +28,10 @@ public static class DeviceIdentityStore
         Validate(device);
         var identity = new DeviceIdentity(device.Id, device.BranchId, device.BillPrefix);
 
-        using var transaction = database.Connection.BeginTransaction(deferred: false);
+        using var transaction = database.BeginWriteTransaction();
         using (var write = database.Connection.CreateCommand())
         {
-            write.Transaction = transaction;
+            write.Transaction = transaction.Transaction;
             write.CommandText = """
                 insert into local_device (id, device_id, branch_id, bill_prefix, updated_at)
                 values (1, $device, $branch, $prefix, $updated)

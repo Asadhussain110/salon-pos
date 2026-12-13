@@ -44,9 +44,9 @@ public sealed class StaffPinAdminService(LocalDatabase database, TimeProvider cl
 {
     public StaffPinChange SetPin(Guid actorStaffId, Guid targetStaffId, string pin)
     {
-        using var transaction = database.Connection.BeginTransaction(deferred: false);
+        using var transaction = database.BeginWriteTransaction();
         using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
-        context.Database.UseTransaction(transaction);
+        context.Database.UseTransaction(transaction.Transaction);
         var actor = context.Staff.AsNoTracking().SingleOrDefault(row => row.Id == actorStaffId);
         var target = (from staff in context.Staff.AsNoTracking()
                       join secret in context.StaffPrivate.AsNoTracking() on staff.Id equals secret.StaffId
@@ -63,7 +63,7 @@ public sealed class StaffPinAdminService(LocalDatabase database, TimeProvider cl
         var nowText = now.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
         var actorText = actorStaffId.ToString().ToUpperInvariant();
         var targetText = targetStaffId.ToString().ToUpperInvariant();
-        using (var update = Command(transaction, """
+        using (var update = Command(transaction.Transaction, """
             update staff_private set pin_hash=$hash, pin_failed_count=0, pin_locked_until=null, updated_at=$now
             where staff_id=$target;
             """))
@@ -74,7 +74,7 @@ public sealed class StaffPinAdminService(LocalDatabase database, TimeProvider cl
             if (update.ExecuteNonQuery() != 1)
                 throw new InvalidOperationException("The target staff credential is unavailable.");
         }
-        using (var reset = Command(transaction, """
+        using (var reset = Command(transaction.Transaction, """
             insert into pin_unlock_states (staff_id,failed_count,locked_until) values ($target,0,null)
             on conflict(staff_id) do update set failed_count=0,locked_until=null;
             """))
@@ -82,7 +82,7 @@ public sealed class StaffPinAdminService(LocalDatabase database, TimeProvider cl
             reset.Parameters.AddWithValue("$target", targetText);
             reset.ExecuteNonQuery();
         }
-        using (var audit = Command(transaction, """
+        using (var audit = Command(transaction.Transaction, """
             insert into staff_pin_audit (id,actor_staff_id,target_staff_id,operation,created_at)
             values ($id,$actor,$target,$operation,$now);
             """))
@@ -96,7 +96,7 @@ public sealed class StaffPinAdminService(LocalDatabase database, TimeProvider cl
         }
         var rpc = OutboxMessage.Create(StaffPinRpc.Table, "rpc", targetStaffId,
             StaffPinRpc.Envelope(targetStaffId, pin), actorStaffId, createdAt: now);
-        using (var queued = Command(transaction, """
+        using (var queued = Command(transaction.Transaction, """
             insert into outbox (id,"table",op,record_id,payload,actor_staff_id,depends_on,status,attempts,next_attempt_at,error_class,error_message,created_at)
             values ($id,$table,$op,$record,$payload,$actor,null,$status,$attempts,null,null,null,$now);
             """))

@@ -87,6 +87,25 @@ public sealed class HeartbeatClientTests : IDisposable
         LicenseStateMachineTests.ValidToken(issuedAt: Now.AddDays(-1), suspended: true),
         LicenseStateMachineTests.ValidToken(issuedAt: Now.AddDays(issuedDays)));
 
+    [Fact(DisplayName = "LIC-02 R5R-1: heartbeat rejects a token future relative to the PC clock even when server time is fast")]
+    public async Task LIC02_R5R_1_HeartbeatFutureRelativeToPcClock_Rejected()
+    {
+        var serverTime = Now.AddHours(1);
+        var current = LicenseStateMachineTests.ValidToken(issuedAt: Now.AddDays(-1));
+        var refreshed = LicenseStateMachineTests.ValidToken(issuedAt: Now.AddMinutes(6));
+        var original = State(current, "Test Salon", "device-1");
+        var store = new MemoryStore(original);
+        var body = Response(refreshed, "Test Salon")
+            .Replace("\"state\":\"active\"", "\"state\":\"due_soon\"")
+            .Replace("2026-11-25T12:00:00.000Z",
+                serverTime.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'"));
+        var handler = new StubHandler(body);
+        await Assert.ThrowsAsync<HeartbeatException>(() =>
+            Client(handler, store).SendAsync(Health(), CancellationToken.None));
+        Assert.Same(original, store.Current);
+        Assert.Equal(0, store.SaveCount);
+    }
+
     private async Task ReplayRefused(string current, string refreshed)
     {
         var original = State(current, "Test Salon", "device-1");

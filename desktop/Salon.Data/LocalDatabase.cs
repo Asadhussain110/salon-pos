@@ -25,15 +25,27 @@ public sealed class LocalDatabase : IDisposable
 {
     private readonly SqliteConnection _connection;
     private readonly object _writeGateSync = new();
+    private readonly SemaphoreSlim _syncGate = new(1, 1);
+    private readonly object _syncInterruptSync = new();
+    private CancellationTokenSource _syncInterrupt = new();
     private SqliteTransaction? _pullTransaction;
     private int _writeTransactions;
     private TaskCompletionSource _writeTransactionsClosed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public SqliteConnection Connection => _connection;
 
+    /// <summary>R5R-4: one gated write transaction (business row + outbox + gate).</summary>
+    public LocalWriteTransaction BeginWriteTransaction() => new(this);
+
     /// <summary>R5R-4: true while any business write (LocalWriteSession/bill counter) is open.</summary>
     public bool IsWriteTransactionOpen
     {
         get { lock (_writeGateSync) return _writeTransactions > 0; }
+    }
+
+    /// <summary>R5R-4: token cancelled when a writer needs the database, so sync yields promptly.</summary>
+    public CancellationToken SyncCancellationToken
+    {
+        get { lock (_syncInterruptSync) return _syncInterrupt.Token; }
     }
 
     /// <summary>R5R-4: raised after a business write commits. Handlers must not throw.</summary>
@@ -48,12 +60,34 @@ public sealed class LocalDatabase : IDisposable
         }
     }
 
+    /// <summary>R5R-4: sync takes the gate; a writer interrupts and excludes it.</summary>
+    public async Task EnterSyncAsync(CancellationToken cancellationToken)
+    {
+        await _syncGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public void ExitSync()
+    {
+        _syncGate.Release();
+    }
+
     internal void EnterWriteTransaction()
     {
+        // A writer has priority: cancel the in-flight sync action, then take the write lock.
+        lock (_syncInterruptSync)
+        {
+            try { _syncInterrupt.Cancel(); } catch (ObjectDisposedException) { }
+        }
+        _syncGate.Wait();
         lock (_writeGateSync)
         {
             if (_writeTransactions++ == 0)
                 _writeTransactionsClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+        lock (_syncInterruptSync)
+        {
+            _syncInterrupt.Dispose();
+            _syncInterrupt = new CancellationTokenSource();
         }
     }
 
@@ -61,9 +95,9 @@ public sealed class LocalDatabase : IDisposable
     {
         lock (_writeGateSync)
         {
-            if (_writeTransactions == 0) return;
-            if (--_writeTransactions == 0) _writeTransactionsClosed.TrySetResult();
+            if (_writeTransactions > 0 && --_writeTransactions == 0) _writeTransactionsClosed.TrySetResult();
         }
+        _syncGate.Release();
     }
 
     internal void NotifyBusinessWriteCommitted()
@@ -286,5 +320,10 @@ public sealed class LocalDatabase : IDisposable
             ?? throw new InvalidOperationException($"SQLite PRAGMA/query returned no value: {sql}");
     }
 
-    public void Dispose() => _connection.Dispose();
+    public void Dispose()
+    {
+        _connection.Dispose();
+        _syncGate.Dispose();
+        lock (_syncInterruptSync) _syncInterrupt.Dispose();
+    }
 }

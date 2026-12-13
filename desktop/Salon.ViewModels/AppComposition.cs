@@ -145,7 +145,15 @@ public sealed class AppComposition : IAsyncDisposable
         Heartbeat = cycle;
         Device = TryDevice();
         Branding = BrandingViewModel.From(activation);
-        _scheduler = new HeartbeatScheduler(ct => cycle.RunAsync(ct), _clock, _options.HeartbeatTimer);
+        _scheduler = new HeartbeatScheduler(async ct =>
+        {
+            await cycle.RunAsync(ct);
+            if (_licenses.Current is { IsNewBusinessWriteAllowed: true })
+            {
+                Outbox?.ResumeLicenseAfterTokenRefresh();
+                Pull?.ResumeLicenseAfterTokenRefresh();
+            }
+        }, _clock, _options.HeartbeatTimer);
         Sync = new SyncLoop(Outbox, Pull, _licenses, _database, _clock, _options.Sync);
         try { await _licenses.RefreshAsync(cancellationToken); }
         catch (LicenseStateException) { Banners = BannerListViewModel.Error(); StartScheduler(); return; }
@@ -157,7 +165,9 @@ public sealed class AppComposition : IAsyncDisposable
 
     private void StartScheduler()
     {
-        if (_started != 0) _scheduler!.Start();
+        if (_started == 0) return;
+        _scheduler?.Start();
+        Sync?.Start();
     }
 
     private HeartbeatHealth Health(int pending, int errors)
