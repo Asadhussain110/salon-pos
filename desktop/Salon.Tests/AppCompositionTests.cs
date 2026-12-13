@@ -255,12 +255,19 @@ public sealed class AppCompositionTests : IDisposable
     public async Task SYN03_R5R_4_DisposeWithWaitingWriter_ResetsBeforeRelease()
     {
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writerAcquired = false;
+        var resetSawWriterAcquired = false;
         var push = new FakePush
         {
             OnPush = async cancellationToken =>
             {
                 entered.TrySetResult();
                 await Task.Delay(Timeout.Infinite, cancellationToken);
+            },
+            OnReset = () =>
+            {
+                Thread.Sleep(50);
+                resetSawWriterAcquired = Volatile.Read(ref writerAcquired);
             }
         };
         var pull = new FakePull();
@@ -272,11 +279,13 @@ public sealed class AppCompositionTests : IDisposable
         var writer = Task.Run(() =>
         {
             using var transaction = composition.Database.BeginWriteTransaction();
+            Volatile.Write(ref writerAcquired, true);
             transaction.Commit();
         });
         await composition.Sync!.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
         await writer.WaitAsync(TimeSpan.FromSeconds(3));
         Assert.Equal(1, push.ResetCalls);
+        Assert.False(resetSawWriterAcquired);
         await composition.DisposeAsync();
     }
 
@@ -435,8 +444,13 @@ public sealed class AppCompositionTests : IDisposable
         public bool LicensePaused { get; set; }
         public int ResetCalls { get; private set; }
         public Func<CancellationToken, Task>? OnPush { get; set; }
+        public Action? OnReset { get; set; }
         public void ResumeLicenseAfterTokenRefresh() => LicensePaused = false;
-        public void ResetInflightAfterInterruption() => ResetCalls++;
+        public void ResetInflightAfterInterruption()
+        {
+            OnReset?.Invoke();
+            ResetCalls++;
+        }
         public async Task<int> PushPendingAsync(CancellationToken cancellationToken = default)
         {
             if (LicensePaused) return 0;
