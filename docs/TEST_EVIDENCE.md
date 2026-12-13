@@ -28,7 +28,7 @@ EXIT=0
 Final tree after R5R-4/R5R-1 implementation and refactor; commands run one at a time.
 ```
 dotnet test .\desktop\Salon.slnx --no-restore
-Passed!  - Failed:     0, Passed:   461, Skipped:     0, Total:   461, Duration: 1 m 24 s - Salon.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   463, Skipped:     0, Total:   463, Duration: 1 m 24 s - Salon.Tests.dll (net10.0)
 EXIT=0
 
 & .\tools\test_functions.ps1
@@ -74,7 +74,7 @@ Failed LIC-02 R5R-1 ... future relative to the PC clock even when server time is
 Failed: 2, Passed: 1 -> restored.
 ```
 
-Graphify rebuilt: **3530 nodes / 9510 edges / 186 communities** (one pre-existing
+Graphify rebuilt: **3535 nodes / 9539 edges / 183 communities** (one pre-existing
 mobile/linux runner header syntax warning; no LLM; `graphify-out/` gitignored).
 
 ## Slice 5 close-out (iteration 52) - final gates (2026-12-12)

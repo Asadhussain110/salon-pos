@@ -26,6 +26,7 @@ public sealed class LocalDatabase : IDisposable
     private readonly SqliteConnection _connection;
     private readonly object _writeGateSync = new();
     private readonly SemaphoreSlim _syncGate = new(1, 1);
+    private readonly AsyncLocal<bool> _syncContext = new();
     private readonly object _syncInterruptSync = new();
     private CancellationTokenSource _syncInterrupt = new();
     private SqliteTransaction? _pullTransaction;
@@ -74,6 +75,8 @@ public sealed class LocalDatabase : IDisposable
 
     internal void EnterWriteTransaction()
     {
+        if (_syncContext.Value)
+            throw new InvalidOperationException("A local write cannot be started from inside a sync operation.");
         if (_syncGate.CurrentCount == 0 && Volatile.Read(ref _writerThreadId) == Environment.CurrentManagedThreadId)
             throw new InvalidOperationException("Nested local write transactions are not supported.");
         // A writer has priority: cancel the in-flight sync action, then take the write lock.
@@ -104,6 +107,8 @@ public sealed class LocalDatabase : IDisposable
         Volatile.Write(ref _writerThreadId, 0);
         _syncGate.Release();
     }
+
+    public void SetSyncContext(bool active) => _syncContext.Value = active;
 
     internal void NotifyBusinessWriteCommitted()
     {

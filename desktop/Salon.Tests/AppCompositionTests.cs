@@ -229,6 +229,58 @@ public sealed class AppCompositionTests : IDisposable
         await Until(() => !push.LicensePaused && !pull.LicensePaused);
     }
 
+    [Fact(DisplayName = "SYN-03 R5R-4: dispose during an in-flight push resets inflight rows")]
+    public async Task SYN03_R5R_4_DisposeDuringPush_ResetsInflight()
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var push = new FakePush
+        {
+            OnPush = async cancellationToken =>
+            {
+                entered.TrySetResult();
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+        };
+        var pull = new FakePull();
+        var pushTimer = new FakeTimer(); var pullTimer = new FakeTimer();
+        var composition = await ComposeAsync(new FakeHeartbeat(), new FakeTimer(), Guid.NewGuid(),
+            outbox: push, pull: pull, licenses: new FakeLicenses(), sync: SyncOptions(pushTimer, pullTimer));
+        composition.Start();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        await composition.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(1, push.ResetCalls);
+    }
+
+    [Fact(DisplayName = "SYN-01 R5R-4: a writer invoked from inside sync fails fast instead of deadlocking")]
+    public async Task SYN01_R5R_4_WriterInsideSync_FailsFast()
+    {
+        var push = new FakePush();
+        var pull = new FakePull();
+        var pushTimer = new FakeTimer(); var pullTimer = new FakeTimer();
+        AppComposition? composition = null;
+        var error = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
+        push.OnPush = _ =>
+        {
+            try
+            {
+                using var transaction = composition!.Database.BeginWriteTransaction();
+            }
+            catch (Exception exception)
+            {
+                error.TrySetResult(exception);
+            }
+            return Task.CompletedTask;
+        };
+        composition = await ComposeAsync(new FakeHeartbeat(), new FakeTimer(), Guid.NewGuid(),
+            outbox: push, pull: pull, licenses: new FakeLicenses(), sync: SyncOptions(pushTimer, pullTimer));
+        await using (composition)
+        {
+            composition.Start();
+            var thrown = await error.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.IsType<InvalidOperationException>(thrown);
+        }
+    }
+
     [Fact(DisplayName = "SYN-03 R5R-4: dispose cancels both loops and no push runs afterwards")]
     public async Task SYN03_R5R_4_Dispose_StopsLoops()
     {

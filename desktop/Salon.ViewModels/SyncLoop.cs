@@ -128,15 +128,23 @@ public sealed class SyncLoop : IAsyncDisposable
                 if (WritesForbidden()) return Outcome.Paused;
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(
                     cancellationToken, _database.SyncCancellationToken);
+                _database.SetSyncContext(true);
                 try
                 {
-                    return await action(linked.Token);
+                    try
+                    {
+                        return await action(linked.Token);
+                    }
+                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        try { interrupted?.Invoke(); }
+                        catch { /* The next startup recovery also resets inflight rows. */ }
+                        return Outcome.Failure;
+                    }
                 }
-                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                finally
                 {
-                    try { interrupted?.Invoke(); }
-                    catch { /* The next startup recovery also resets inflight rows. */ }
-                    return Outcome.Failure;
+                    _database.SetSyncContext(false);
                 }
             }
             finally
@@ -144,7 +152,12 @@ public sealed class SyncLoop : IAsyncDisposable
                 _database.ExitSync();
             }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            try { interrupted?.Invoke(); }
+            catch { /* Startup recovery also resets inflight rows. */ }
+            throw;
+        }
         catch { return Outcome.Failure; }
         finally { _runGate.Release(); }
     }
