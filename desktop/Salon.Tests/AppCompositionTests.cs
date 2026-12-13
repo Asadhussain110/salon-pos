@@ -144,6 +144,7 @@ public sealed class AppCompositionTests : IDisposable
         });
         await writer.WaitAsync(TimeSpan.FromSeconds(3));
         Assert.True(writer.IsCompletedSuccessfully);
+        Assert.Equal(1, push.ResetCalls);
     }
 
     [Fact(DisplayName = "SYN-03 R5R-4: repeated Start and requests still have exactly one push loop")]
@@ -201,8 +202,7 @@ public sealed class AppCompositionTests : IDisposable
     [Fact(DisplayName = "LIC-05 R5R-4: sync pauses while the licence forbids writes and resumes after refresh")]
     public async Task LIC05_R5R_4_LicenseWritePause()
     {
-        var push = new FakePush { LicensePaused = true };
-        var pull = new FakePull { LicensePaused = true };
+        var push = new FakePush(); var pull = new FakePull();
         var licenses = new FakeLicenses { Current = FakeLicenses.ReadOnly };
         var pushTimer = new FakeTimer(); var pullTimer = new FakeTimer();
         await using var composition = await ComposeAsync(new FakeHeartbeat(), new FakeTimer(), Guid.NewGuid(),
@@ -215,8 +215,6 @@ public sealed class AppCompositionTests : IDisposable
         composition.Sync!.RequestPush();
         composition.Sync!.RequestPull();
         await Until(() => push.Calls >= 1 && pull.Calls >= 1);
-        Assert.False(push.LicensePaused);
-        Assert.False(pull.LicensePaused);
     }
 
     [Fact(DisplayName = "LIC-05 R5R-4: a successful heartbeat resumes licence-paused workers")]
@@ -272,6 +270,15 @@ public sealed class AppCompositionTests : IDisposable
         composition.Start();
         await composition.ActivateAsync("ABCDE-12345", "Front PC");
         await Until(() => push.Calls >= 1 && pull.Calls >= 1);
+
+        var firstSync = composition.Sync;
+        await composition.ActivateAsync("ABCDE-12345", "Front PC");
+        Assert.NotSame(firstSync, composition.Sync);
+        await Until(() => push.Calls >= 2);
+        var before = push.Calls;
+        firstSync!.RequestPush();
+        await Task.Delay(100);
+        Assert.Equal(before, push.Calls);
     }
 
     private static SyncLoopOptions SyncOptions(FakeTimer pushTimer, FakeTimer pullTimer) => new()
@@ -345,8 +352,10 @@ public sealed class AppCompositionTests : IDisposable
         public int Calls => Volatile.Read(ref _calls);
         public bool Fail { get; set; }
         public bool LicensePaused { get; set; }
+        public int ResetCalls { get; private set; }
         public Func<CancellationToken, Task>? OnPush { get; set; }
         public void ResumeLicenseAfterTokenRefresh() => LicensePaused = false;
+        public void ResetInflightAfterInterruption() => ResetCalls++;
         public async Task<int> PushPendingAsync(CancellationToken cancellationToken = default)
         {
             if (LicensePaused) return 0;

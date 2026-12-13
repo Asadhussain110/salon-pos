@@ -39,8 +39,6 @@ public sealed class SyncLoop : IAsyncDisposable
     private readonly SemaphoreSlim _runGate = new(1, 1);
     private readonly SemaphoreSlim _pushSignal = new(0, 1);
     private readonly SemaphoreSlim _pullSignal = new(0, 1);
-    private readonly object _licenseSync = new();
-    private LicenseStateResult? _lastLicense;
     private Task? _pushTask;
     private Task? _pullTask;
     private int _started;
@@ -107,7 +105,7 @@ public sealed class SyncLoop : IAsyncDisposable
         {
             await _outbox.PushPendingAsync(token);
             return Outcome.Success;
-        }, cancellationToken);
+        }, cancellationToken, () => _outbox.ResetInflightAfterInterruption());
 
     private Task<Outcome> RunPull(CancellationToken cancellationToken) => RunGated(
         async token =>
@@ -117,9 +115,8 @@ public sealed class SyncLoop : IAsyncDisposable
         }, cancellationToken);
 
     private async Task<Outcome> RunGated(Func<CancellationToken, Task<Outcome>> action,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Action? interrupted = null)
     {
-        ResumeIfLicenseAllows();
         await WaitForGateAsync(cancellationToken);
         if (WritesForbidden()) return Outcome.Paused;
         await _runGate.WaitAsync(cancellationToken);
@@ -131,7 +128,16 @@ public sealed class SyncLoop : IAsyncDisposable
                 if (WritesForbidden()) return Outcome.Paused;
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(
                     cancellationToken, _database.SyncCancellationToken);
-                return await action(linked.Token);
+                try
+                {
+                    return await action(linked.Token);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    try { interrupted?.Invoke(); }
+                    catch { /* The next startup recovery also resets inflight rows. */ }
+                    return Outcome.Failure;
+                }
             }
             finally
             {
@@ -141,19 +147,6 @@ public sealed class SyncLoop : IAsyncDisposable
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch { return Outcome.Failure; }
         finally { _runGate.Release(); }
-    }
-
-    private void ResumeIfLicenseAllows()
-    {
-        var current = _licenses.Current;
-        lock (_licenseSync)
-        {
-            if (ReferenceEquals(current, _lastLicense)) return;
-            _lastLicense = current;
-            if (current is not { IsNewBusinessWriteAllowed: true }) return;
-        }
-        _outbox.ResumeLicenseAfterTokenRefresh();
-        _pull.ResumeLicenseAfterTokenRefresh();
     }
 
     private bool WritesForbidden() =>

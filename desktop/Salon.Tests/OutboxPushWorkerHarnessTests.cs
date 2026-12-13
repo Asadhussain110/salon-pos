@@ -141,6 +141,41 @@ public sealed class OutboxPushWorkerHarnessTests : IDisposable
         }
     }
 
+    [Fact(DisplayName = "SYN-03 R5R-4: an interrupted push resets inflight rows for the next attempt")]
+    public async Task SYN03_R5R_4_InterruptedPush_ResetsInflight()
+    {
+        var owner = await OwnerHarnessAsync();
+        var branchId = UuidV7.NewGuid();
+        var now = new DateTimeOffset(2026, 11, 22, 12, 0, 0, TimeSpan.Zero);
+        var payload = OutboxPayload.Serialize(new Branch(branchId, "Interrupt fixture", null, null, true, now, now));
+        try
+        {
+            using var db = _host.OpenInitialized("interrupt");
+            using var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
+            context.Outbox.Add(OutboxMessage.Create("branches", "insert", branchId, payload, owner.StaffId) with
+            {
+                Attempts = 4,
+                NextAttemptAt = now,
+            });
+            context.SaveChanges();
+            using var cancellation = new CancellationTokenSource();
+            using var http = new HttpClient(new CancelAfterSuccessHandler(cancellation));
+            var worker = new OutboxPushWorker(db, new FakeActorSessions().Add(owner.StaffId, owner.Token),
+                new SalonRestClient(SalonRest, http), new FixedTimeProvider(now));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => worker.PushPendingAsync(cancellation.Token));
+            Assert.Equal("inflight", context.Outbox.AsNoTracking().Single().Status);
+            worker.ResetInflightAfterInterruption();
+            var pending = context.Outbox.AsNoTracking().Single();
+            Assert.Equal("pending", pending.Status);
+            Assert.Equal(5, pending.Attempts);
+            Assert.Null(pending.ErrorClass);
+        }
+        finally
+        {
+            await ExecuteAsync("delete from public.branches where id = @id;", ("id", branchId));
+        }
+    }
+
     [Fact(DisplayName = "SYN-05: real PostgREST produces validation, dependency, conflict and license failures")]
     public async Task SYN05_RealPostgREST_FailureClasses()
     {

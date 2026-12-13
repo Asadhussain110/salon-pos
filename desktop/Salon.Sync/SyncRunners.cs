@@ -5,6 +5,7 @@ public interface IOutboxPushRunner
 {
     bool LicensePaused { get; }
     void ResumeLicenseAfterTokenRefresh();
+    void ResetInflightAfterInterruption();
     Task<int> PushPendingAsync(CancellationToken cancellationToken = default);
 }
 

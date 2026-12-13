@@ -116,6 +116,8 @@ public sealed class AppComposition : IAsyncDisposable
 
     private async Task WireAsync(ActivationState activation, CancellationToken cancellationToken)
     {
+        if (Sync is not null) { await Sync.DisposeAsync(); Sync = null; }
+        if (_scheduler is not null) { await _scheduler.DisposeAsync(); _scheduler = null; }
         StartupState = AppStartupState.Ready;
         var rest = _options.RestClientFactory?.Invoke(activation);
         var pull = _options.PullClientFactory?.Invoke(activation);

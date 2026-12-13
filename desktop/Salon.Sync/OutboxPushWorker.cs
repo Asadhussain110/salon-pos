@@ -33,6 +33,15 @@ public sealed class OutboxPushWorker : IOutboxPushRunner
     public bool IsActorPaused(Guid actor) => _pausedActors.Contains(actor);
     public void ResumeActor(Guid actor) { _pausedActors.Remove(actor); Banner = null; }
     public void ResumeLicenseAfterTokenRefresh() { LicensePaused = false; Banner = null; }
+    public void ResetInflightAfterInterruption()
+    {
+        using var transaction = _database.Connection.BeginTransaction(deferred: false);
+        using var command = _database.Connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "update outbox set status='pending', error_class=null, error_message=null where status='inflight';";
+        command.ExecuteNonQuery();
+        transaction.Commit();
+    }
 
     public async Task<int> PushPendingAsync(CancellationToken cancellationToken = default)
     {

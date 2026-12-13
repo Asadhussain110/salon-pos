@@ -30,6 +30,7 @@ public sealed class LocalDatabase : IDisposable
     private CancellationTokenSource _syncInterrupt = new();
     private SqliteTransaction? _pullTransaction;
     private int _writeTransactions;
+    private int _writerThreadId;
     private TaskCompletionSource _writeTransactionsClosed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public SqliteConnection Connection => _connection;
 
@@ -73,12 +74,15 @@ public sealed class LocalDatabase : IDisposable
 
     internal void EnterWriteTransaction()
     {
+        if (_syncGate.CurrentCount == 0 && Volatile.Read(ref _writerThreadId) == Environment.CurrentManagedThreadId)
+            throw new InvalidOperationException("Nested local write transactions are not supported.");
         // A writer has priority: cancel the in-flight sync action, then take the write lock.
         lock (_syncInterruptSync)
         {
             try { _syncInterrupt.Cancel(); } catch (ObjectDisposedException) { }
         }
         _syncGate.Wait();
+        Volatile.Write(ref _writerThreadId, Environment.CurrentManagedThreadId);
         lock (_writeGateSync)
         {
             if (_writeTransactions++ == 0)
@@ -97,6 +101,7 @@ public sealed class LocalDatabase : IDisposable
         {
             if (_writeTransactions > 0 && --_writeTransactions == 0) _writeTransactionsClosed.TrySetResult();
         }
+        Volatile.Write(ref _writerThreadId, 0);
         _syncGate.Release();
     }
 
