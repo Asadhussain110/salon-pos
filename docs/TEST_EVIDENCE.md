@@ -72,7 +72,7 @@ Failed LIC-02 R5R-1 ... (minutes: 6, accepted: False): Assert.Throws() Failure: 
 Failed: 1, Passed: 1 -> restored.
 ```
 
-Graphify rebuilt: **3498 nodes / 9388 edges / 184 communities** (one pre-existing
+Graphify rebuilt: **3498 nodes / 9389 edges / 179 communities** (one pre-existing
 mobile/linux runner header syntax warning; no LLM; `graphify-out/` gitignored).
 
 ## Slice 5 close-out (iteration 52) - final gates (2026-12-12)
