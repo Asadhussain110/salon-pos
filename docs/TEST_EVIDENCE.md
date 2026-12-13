@@ -1,6 +1,90 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
+## Slice 6 iteration 6.2 - STEP 0 gate and final gates (2026-12-13)
+
+STEP 0 on the exact tree (HEAD `c361ff2`, `git status --short` empty). Commands run one at a time;
+no other agent/test session was open. Harness bootstrap then the two baseline suites:
+```
+& .\tools\harness\setup_harness.ps1
+salon schema already loaded - skipping 02 and seed
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+EXIT=0
+
+& .\tools\test_functions.ps1
+ok | 43 passed | 0 failed (28s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+EXIT=0
+
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed:     0, Passed:   464, Skipped:     0, Total:   464, Duration: 1 m 44 s - Salon.Tests.dll (net10.0)
+EXIT=0
+```
+
+Final gates after the checkout ViewModel implementation (same session, one run at a time):
+```
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed:     0, Passed:   470, Skipped:     0, Total:   470, Duration: 1 m 56 s - Salon.Tests.dll (net10.0)
+EXIT=0
+
+& .\tools\test_functions.ps1
+ok | 43 passed | 0 failed (24s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+EXIT=0
+
+& .\tools\scan_secrets.ps1
+SECRET SCAN: clean (535 files scanned, 15 rules)
+SCAN_EXIT=0
+
+& .\tools\check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+HASH_EXIT=0
+
+python tools\trace.py
+Found 131 requirement IDs
+BIL-01: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+BIL-02: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+BIL-03: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+BIL-16: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+UXX-01: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+FAIL: 67 requirement(s) not covered by any test (later slices)
+TRACE_EXIT=1 (expected before the final project gate; 64 AUTO / 67 UNCOVERED)
+```
+
+Mutation check (RED observed, exact line restored, GREEN re-run):
+```
+# LocalCheckoutCatalogue: var services = ...Where(row => row.IsActive) -> Where(row => true)
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~BIL01_LocalCatalogue"
+Failed BIL-01: active local-mirror services group by category, products separate, inactive hidden
+Assert.Equal() Failure: Collections differ
+Expected: <generated> ["<script>alert(1)</script>", "Haircut"]
+Actual:   ListSelectIterator<CatalogueService, string> ["<script>alert(1)</script>", "Haircut", "Off"]
+Failed: 1, Passed: 0
+# restored IsActive filter
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~CheckoutViewModelTests"
+Passed!  - Failed:     0, Passed:     6, Skipped:     0, Total:     6, Duration: 3 s
+```
+
+Graphify rebuilt after the code changes (no LLM):
+```
+python -m graphify update .
+[graphify watch] Rebuilt: 3620 nodes, 9777 edges, 183 communities
+[graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+```
+The pre-existing `mobile/linux/runner/my_application.h` header syntax warning was printed (the
+graph was still written); the final run exited 0. `graphify-out/` is gitignored.
+
+Not verified: WPF visuals (6.8), real GoTrue/hosted Supabase/Edge/hardware, real multi-PC timing
+(ADR-001). The ViewModels are platform-neutral and tested with a real encrypted local mirror plus
+fakes; no WPF window was run.
+
 ## Slice 6 iteration 6.1 - STEP 0 gate (2026-12-12)
 
 Baseline on the exact tree: HEAD `bd4f718`, `git status --short` empty; `git rev-parse slice-5-done`

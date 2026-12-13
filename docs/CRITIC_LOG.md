@@ -3494,3 +3494,24 @@ Final verdict at `dab79d3`: **R5R-1 genuinely met; R5R-4 genuinely met.** No CRI
 
 Final gates on the exact final tree: full .NET **464/464** (1 m 51 s), Deno **43/43** + central **18/18**, secret scan clean **530 files/15 rules**, SQL/master hashes OK, trace **60 AUTO / 71 UNCOVERED** expected exit 1, graphify **3538 nodes / 9553 edges / 194 communities**. Targeted **22/22** (AppComposition 16 + R5R-1 5 + real-harness reset 1); writer/outbox/dead-letter/PIN/pull suites **50/50**. Mutation RED/restore: push call removed -> **7 R5R-4 tests failed**, restored green; activation future check removed -> **1 failed**, restored; both heartbeat future checks removed -> **2 failed**, restored. Final code+test line count **977 added / 42 removed**; cap variance recorded. Commits: `354557b`, `7adb38b`, `270c989`, `92ff8ce`, `634d26a`, `82e51a0`, `ea17bdd`, `767d4ef`, `614ae24`, `dab79d3` (plus the docs commit recording this verdict). No tag, no push, `opencode.json` uncommitted, AGENTS.md/continue.md untouched.
 
+
+# Slice 6 iteration 6.2 (2026-12-13)
+
+## STEP 1 PLAN (10 lines; firm ~400 code+test lines)
+1. `Salon.Core/MoneyFormatter.cs`: UXX-01 one decimal-only PKR formatter, lakh/crore grouping, whole/2dp.
+2. `Salon.Services/Checkout/CheckoutCatalogue.cs`: BIL-01/03/16 read-only local-mirror catalogue (active categories/services/products/packages, package items joined to service list price); no network path.
+3. `Salon.ViewModels/Checkout/CatalogueViewModel.cs`: BIL-01/UXX-03 grouped categories, separate products/packages, trimmed/case-insensitive/100-char search, loading/empty/error/offline states, escaped name forms.
+4. `Salon.ViewModels/Checkout/CartViewModel.cs`: BIL-01/02/03/16 cart with immutable snapshots, add/remove/bounded quantity/clear, BillMath line totals/subtotal, custom line validation, PackageAllocator expansion with package_id.
+5. Tests `CheckoutViewModelTests` with REQ IDs in names: real SQLCipher local mirror (inactive hidden), states, cart maths/snapshots, custom line, package below list sum/qty-2/rounding edges, product sale_price/no stock movement.
+6. Reuse `BillMath` and `PackageAllocator` unchanged; no new money maths, no new dependency, no SQL/master/TFM edits.
+7. No DB writer/outbox/stock-movement concept in the cart; saving is 6.4. No WPF; platform-neutral ViewModels only.
+8. VERIFY: focused tests, mutation (inactive service shown) RED then restore, full dotnet, Deno, secret scan, SQL hashes, trace, graphify.
+9. STEP 4: explicit self-critique role switch; owner forbade an in-session reviewer (independent review runs later as its own session).
+10. RECORD: REQUIREMENTS/PROGRESS/CRITIC_LOG/OPEN_QUESTIONS, commit explicit paths only; no tag, no push, opencode.json uncommitted.
+
+## STEP 2/3 GENERATE + VERIFY
+- `MoneyFormatter` (26 lines), local catalogue (52), catalogue VM (42), cart VM (97), tests (183): **400 code+test lines exactly**, inside the firm cap. Docs/evidence excluded.
+- VERIFY caught one real defect: EF Core SQLite cannot translate `OrderBy(..., StringComparer)` for products/packages; both queries now materialize before ordering. Focused `CheckoutViewModelTests` **6/6**.
+- Mutation: changing the local service filter to `Where(row => true)` made the BIL-01 test fail with `Expected: ["<script>alert(1)</script>", "Haircut"]`, `Actual: [..., "Off"]`; exact line restored, focused **6/6** green again.
+- Final full .NET **470/470** (464 baseline + 6 new), Deno **43/43** + central **18/18**, secret scan clean **535 files/15 rules**, SQL/master hashes OK, trace **64 AUTO / 67 UNCOVERED** expected exit 1. Graphify **3620 nodes / 9777 edges / 183 communities** (pre-existing mobile/linux header warning; graph written, exit 0).
+- No CRITICAL/HIGH/MEDIUM found in self-critique; no in-session reviewer dispatched per owner instruction.
