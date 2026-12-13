@@ -40,30 +40,38 @@ public static class BillNumberCounter
         ArgumentNullException.ThrowIfNull(database);
         var identity = DeviceIdentityStore.GetRequired(database);
 
-        using var transaction = database.Connection.BeginTransaction(deferred: false);
-        long next;
-        using (var read = database.Connection.CreateCommand())
+        database.EnterWriteTransaction();
+        try
         {
-            read.Transaction = transaction;
-            read.CommandText = "select last_number from bill_counter where prefix = $prefix;";
-            read.Parameters.AddWithValue("$prefix", identity.BillPrefix);
-            var value = read.ExecuteScalar();
-            next = value is null or DBNull ? 1 : Convert.ToInt64(value, CultureInfo.InvariantCulture) + 1;
+            using var transaction = database.Connection.BeginTransaction(deferred: false);
+            long next;
+            using (var read = database.Connection.CreateCommand())
+            {
+                read.Transaction = transaction;
+                read.CommandText = "select last_number from bill_counter where prefix = $prefix;";
+                read.Parameters.AddWithValue("$prefix", identity.BillPrefix);
+                var value = read.ExecuteScalar();
+                next = value is null or DBNull ? 1 : Convert.ToInt64(value, CultureInfo.InvariantCulture) + 1;
+            }
+            using (var write = database.Connection.CreateCommand())
+            {
+                write.Transaction = transaction;
+                write.CommandText = """
+                    insert into bill_counter (prefix, last_number, updated_at)
+                    values ($prefix, $number, $updated)
+                    on conflict(prefix) do update set last_number = excluded.last_number, updated_at = excluded.updated_at;
+                    """;
+                write.Parameters.AddWithValue("$prefix", identity.BillPrefix);
+                write.Parameters.AddWithValue("$number", next);
+                write.Parameters.AddWithValue("$updated", DateTimeOffset.UtcNow);
+                write.ExecuteNonQuery();
+            }
+            transaction.Commit();
+            return BillNumbers.Format(identity.BillPrefix, next);
         }
-        using (var write = database.Connection.CreateCommand())
+        finally
         {
-            write.Transaction = transaction;
-            write.CommandText = """
-                insert into bill_counter (prefix, last_number, updated_at)
-                values ($prefix, $number, $updated)
-                on conflict(prefix) do update set last_number = excluded.last_number, updated_at = excluded.updated_at;
-                """;
-            write.Parameters.AddWithValue("$prefix", identity.BillPrefix);
-            write.Parameters.AddWithValue("$number", next);
-            write.Parameters.AddWithValue("$updated", DateTimeOffset.UtcNow);
-            write.ExecuteNonQuery();
+            database.ExitWriteTransaction();
         }
-        transaction.Commit();
-        return BillNumbers.Format(identity.BillPrefix, next);
     }
 }

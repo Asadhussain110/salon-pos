@@ -97,6 +97,31 @@ public sealed class HeartbeatClientTests : IDisposable
         Assert.Equal(0, store.SaveCount);
     }
 
+    [Theory(DisplayName = "LIC-02 R5R-1: heartbeat rejects issued_at beyond server-time skew and accepts the boundary")]
+    [InlineData(5, true)]
+    [InlineData(6, false)]
+    public async Task LIC02_R5R_1_HeartbeatFutureIssuedAt_SkewBoundary(int minutes, bool accepted)
+    {
+        var serverTime = new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero);
+        var current = LicenseStateMachineTests.ValidToken(issuedAt: Now.AddDays(-1));
+        var refreshed = LicenseStateMachineTests.ValidToken(issuedAt: serverTime.AddMinutes(minutes));
+        var original = State(current, "Test Salon", "device-1");
+        var store = new MemoryStore(original);
+        var handler = new StubHandler(Response(refreshed, "Test Salon").Replace("\"state\":\"active\"", "\"state\":\"due_soon\""));
+        if (accepted)
+        {
+            await Client(handler, store).SendAsync(Health(), CancellationToken.None);
+            Assert.Equal(1, store.SaveCount);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<HeartbeatException>(() =>
+                Client(handler, store).SendAsync(Health(), CancellationToken.None));
+            Assert.Same(original, store.Current);
+            Assert.Equal(0, store.SaveCount);
+        }
+    }
+
     [Theory(DisplayName = "LIC-06 D14 A52-4: backup clock may not exceed server allowance")]
     [InlineData(-1440, true)]
     [InlineData(5, true)]

@@ -11,13 +11,17 @@ public sealed class LocalWriteSession : IDisposable
 {
     private readonly SqliteTransaction _transaction;
     private readonly SalonDbContext _context;
+    private readonly LocalDatabase _database;
     private readonly Guid _actorStaffId;
     private bool _completed;
+    private bool _tracking;
 
-    private LocalWriteSession(SqliteTransaction transaction, SalonDbContext context, Guid actorStaffId)
+    private LocalWriteSession(SqliteTransaction transaction, SalonDbContext context,
+        LocalDatabase database, Guid actorStaffId)
     {
         _transaction = transaction;
         _context = context;
+        _database = database;
         _actorStaffId = actorStaffId;
     }
 
@@ -37,7 +41,10 @@ public sealed class LocalWriteSession : IDisposable
         {
             context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
             context.Database.UseTransaction(transaction);
-            return new LocalWriteSession(transaction, context, actorStaffId);
+            var session = new LocalWriteSession(transaction, context, database, actorStaffId);
+            database.EnterWriteTransaction();
+            session._tracking = true;
+            return session;
         }
         catch
         {
@@ -77,6 +84,7 @@ public sealed class LocalWriteSession : IDisposable
         _context.SaveChanges();
         _transaction.Commit();
         _completed = true;
+        _database.NotifyBusinessWriteCommitted();
     }
 
     public void Dispose()
@@ -104,6 +112,7 @@ public sealed class LocalWriteSession : IDisposable
             _completed = true;
             _context.Dispose();
             _transaction.Dispose();
+            if (_tracking) { _tracking = false; _database.ExitWriteTransaction(); }
         }
     }
 }

@@ -72,8 +72,151 @@ public sealed class AppCompositionTests : IDisposable
         Assert.True(File.Exists(Path.Combine(options.DataDirectory, "salon.db")));
     }
 
+    [Fact(DisplayName = "SYN-01 R5R-4: composition pulls at startup and pushes after a local write commits")]
+    public async Task SYN01_R5R_4_Composition_PullsAtStartupAndPushesAfterLocalWrite()
+    {
+        var push = new FakePush(); var pull = new FakePull();
+        var pushTimer = new FakeTimer(); var pullTimer = new FakeTimer();
+        await using var composition = await ComposeAsync(new FakeHeartbeat(), new FakeTimer(), Guid.NewGuid(),
+            outbox: push, pull: pull, licenses: new FakeLicenses(), sync: SyncOptions(pushTimer, pullTimer));
+        composition.Start();
+        await Until(() => pull.Calls >= 1 && push.Calls >= 1);
+        var before = push.Calls;
+        var branch = new Branch(Guid.NewGuid(), "Sync Loop Branch", null, null, true, Now, Now);
+        using (var session = LocalWriteSession.Begin(composition.Database, Guid.NewGuid()))
+        {
+            session.Add(branch, "branches", "insert", branch.Id);
+            session.Commit();
+        }
+        await Until(() => push.Calls > before);
+    }
+
+    [Fact(DisplayName = "SYN-01 R5R-4: a local write transaction blocks sync until it closes")]
+    public async Task SYN01_R5R_4_LocalWriteTransaction_BlocksSyncUntilClosed()
+    {
+        var push = new FakePush(); var pull = new FakePull();
+        var pushTimer = new FakeTimer(); var pullTimer = new FakeTimer();
+        await using var composition = await ComposeAsync(new FakeHeartbeat(), new FakeTimer(), Guid.NewGuid(),
+            outbox: push, pull: pull, licenses: new FakeLicenses(), sync: SyncOptions(pushTimer, pullTimer));
+        composition.Start();
+        await Until(() => pushTimer.WaitCalls >= 1 && pullTimer.WaitCalls >= 1);
+        var pushBefore = push.Calls;
+        var pullBefore = pull.Calls;
+        var session = LocalWriteSession.Begin(composition.Database, Guid.NewGuid());
+        try
+        {
+            composition.Sync!.RequestPush();
+            composition.Sync!.RequestPull();
+            await Task.Delay(100);
+            Assert.Equal(pushBefore, push.Calls);
+            Assert.Equal(pullBefore, pull.Calls);
+        }
+        finally { session.Dispose(); }
+        await Until(() => push.Calls > pushBefore && pull.Calls > pullBefore);
+    }
+
+    [Fact(DisplayName = "SYN-03 R5R-4: repeated Start and requests still have exactly one push loop")]
+    public async Task SYN03_R5R_4_SinglePushLoop()
+    {
+        var push = new FakePush(); var pull = new FakePull();
+        var pushTimer = new FakeTimer(); var pullTimer = new FakeTimer();
+        await using var composition = await ComposeAsync(new FakeHeartbeat(), new FakeTimer(), Guid.NewGuid(),
+            outbox: push, pull: pull, licenses: new FakeLicenses(), sync: SyncOptions(pushTimer, pullTimer));
+        composition.Start();
+        await Until(() => pushTimer.WaitCalls >= 1);
+        var before = push.Calls;
+        composition.Start();
+        composition.Sync!.RequestPush();
+        await Until(() => push.Calls == before + 1);
+        await Task.Delay(100);
+        Assert.Equal(before + 1, push.Calls);
+    }
+
+    [Fact(DisplayName = "SYN-03 R5R-4: repeated Start and requests still have exactly one pull loop")]
+    public async Task SYN03_R5R_4_SinglePullLoop()
+    {
+        var push = new FakePush(); var pull = new FakePull();
+        var pushTimer = new FakeTimer(); var pullTimer = new FakeTimer();
+        await using var composition = await ComposeAsync(new FakeHeartbeat(), new FakeTimer(), Guid.NewGuid(),
+            outbox: push, pull: pull, licenses: new FakeLicenses(), sync: SyncOptions(pushTimer, pullTimer));
+        composition.Start();
+        await Until(() => pullTimer.WaitCalls >= 1);
+        var before = pull.Calls;
+        composition.Start();
+        composition.Sync!.RequestPull();
+        await Until(() => pull.Calls == before + 1);
+        await Task.Delay(100);
+        Assert.Equal(before + 1, pull.Calls);
+    }
+
+    [Fact(DisplayName = "SYN-05 R5R-4: failed push and pull cycles back off before retrying")]
+    public async Task SYN05_R5R_4_Failures_BackOff()
+    {
+        var push = new FakePush { Fail = true };
+        var pull = new FakePull { FailureKind = SyncFailureKind.Network };
+        var pushTimer = new FakeTimer(); var pullTimer = new FakeTimer();
+        await using var composition = await ComposeAsync(new FakeHeartbeat(), new FakeTimer(), Guid.NewGuid(),
+            outbox: push, pull: pull, licenses: new FakeLicenses(), sync: SyncOptions(pushTimer, pullTimer));
+        composition.Start();
+        await Until(() => pushTimer.Delays.Count >= 1 && pullTimer.Delays.Count >= 1);
+        Assert.InRange(pushTimer.Delays[0], TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(3));
+        Assert.InRange(pullTimer.Delays[0], TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(3));
+    }
+
+    [Fact(DisplayName = "LIC-05 R5R-4: push pauses while the licence forbids writes and resumes after refresh")]
+    public async Task LIC05_R5R_4_LicenseWritePause()
+    {
+        var push = new FakePush(); var pull = new FakePull();
+        var licenses = new FakeLicenses { Current = FakeLicenses.ReadOnly };
+        var pushTimer = new FakeTimer(); var pullTimer = new FakeTimer();
+        await using var composition = await ComposeAsync(new FakeHeartbeat(), new FakeTimer(), Guid.NewGuid(),
+            outbox: push, pull: pull, licenses: licenses, sync: SyncOptions(pushTimer, pullTimer));
+        composition.Start();
+        await Until(() => pushTimer.WaitCalls >= 1 && pullTimer.WaitCalls >= 1);
+        Assert.Equal(0, push.Calls);
+        licenses.Current = FakeLicenses.Active;
+        composition.Sync!.RequestPush();
+        await Until(() => push.Calls >= 1);
+    }
+
+    [Fact(DisplayName = "SYN-03 R5R-4: dispose cancels both loops and no push runs afterwards")]
+    public async Task SYN03_R5R_4_Dispose_StopsLoops()
+    {
+        var push = new FakePush(); var pull = new FakePull();
+        var pushTimer = new FakeTimer(); var pullTimer = new FakeTimer();
+        var composition = await ComposeAsync(new FakeHeartbeat(), new FakeTimer(), Guid.NewGuid(),
+            outbox: push, pull: pull, licenses: new FakeLicenses(), sync: SyncOptions(pushTimer, pullTimer));
+        composition.Start();
+        await Until(() => pushTimer.WaitCalls >= 1 && pullTimer.WaitCalls >= 1);
+        await composition.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
+        var after = push.Calls;
+        composition.Sync!.RequestPush();
+        await Task.Delay(100);
+        Assert.Equal(after, push.Calls);
+        Assert.True(pushTimer.Cancelled && pullTimer.Cancelled);
+    }
+
+    private static SyncLoopOptions SyncOptions(FakeTimer pushTimer, FakeTimer pullTimer) => new()
+    {
+        PushTimer = pushTimer,
+        PullTimer = pullTimer,
+        Random = new Random(0),
+    };
+
+    private static async Task Until(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > deadline) throw new TimeoutException("Condition was not met within 5 seconds.");
+            await Task.Delay(10);
+        }
+    }
+
     private async Task<AppComposition> ComposeAsync(FakeHeartbeat heartbeat, FakeTimer timer,
-        Guid actor, bool withActivation = true)
+        Guid actor, bool withActivation = true, IOutboxPushRunner? outbox = null,
+        IPullRunner? pull = null, IIdleLicenseStateProvider? licenses = null,
+        SyncLoopOptions? sync = null)
     {
         var protector = new XorProtector();
         if (withActivation)
@@ -103,6 +246,10 @@ public sealed class AppCompositionTests : IDisposable
             RestClientFactory = _ => rest,
             PullClientFactory = _ => rest,
             StatusReporterFactory = _ => rest,
+            OutboxRunner = outbox,
+            PullRunner = pull,
+            LicenseProvider = licenses,
+            Sync = sync,
         });
         await composition.InitializeAsync();
         return composition;
@@ -112,6 +259,44 @@ public sealed class AppCompositionTests : IDisposable
     {
         SqliteConnection.ClearAllPools();
         if (Directory.Exists(_dir)) Directory.Delete(_dir, true);
+    }
+
+    private sealed class FakePush : IOutboxPushRunner
+    {
+        private int _calls;
+        public int Calls => Volatile.Read(ref _calls);
+        public bool Fail { get; set; }
+        public bool LicensePaused { get; set; }
+        public Task<int> PushPendingAsync(CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _calls);
+            if (Fail) throw new InvalidOperationException("test-only push failure");
+            return Task.FromResult(0);
+        }
+    }
+
+    private sealed class FakePull : IPullRunner
+    {
+        private int _calls;
+        public int Calls => Volatile.Read(ref _calls);
+        public SyncFailureKind? FailureKind { get; set; }
+        public Task<PullResult> PullAsync(CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _calls);
+            return Task.FromResult(new PullResult(0, 0));
+        }
+    }
+
+    private sealed class FakeLicenses : IIdleLicenseStateProvider
+    {
+        public static LicenseStateResult Active { get; } = new(
+            LicenseState.Active, LicenseState.Active, false, false, true, true, null);
+        public static LicenseStateResult ReadOnly { get; } = new(
+            LicenseState.ReadOnly, LicenseState.ReadOnly, false, false, false, false, null);
+        public LicenseStateResult? Current { get; set; } = Active;
+        public void BillOpened() { }
+        public Task<LicenseStateResult> RefreshAsync(CancellationToken cancellationToken) => Task.FromResult(Current!);
+        public Task<LicenseStateResult> BillFinishedAndQueuedAsync(CancellationToken cancellationToken) => Task.FromResult(Current!);
     }
 
     private sealed class FakeHeartbeat : IHeartbeatClient
@@ -147,10 +332,17 @@ public sealed class AppCompositionTests : IDisposable
 
     private sealed class FakeTimer : IHeartbeatTimer
     {
+        private readonly object _sync = new();
+        private readonly List<TimeSpan> _delays = [];
+        private int _waitCalls;
         public TaskCompletionSource FirstWait { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool Cancelled { get; private set; }
+        public int WaitCalls => Volatile.Read(ref _waitCalls);
+        public IReadOnlyList<TimeSpan> Delays { get { lock (_sync) return _delays.ToArray(); } }
         public async Task WaitAsync(TimeSpan delay, CancellationToken cancellationToken)
         {
+            lock (_sync) _delays.Add(delay);
+            Interlocked.Increment(ref _waitCalls);
             FirstWait.TrySetResult();
             try { await Task.Delay(Timeout.Infinite, cancellationToken); }
             catch (OperationCanceledException)

@@ -3340,4 +3340,107 @@ Open after close-out: **0 CRITICAL / 0 HIGH / 0 new MEDIUM**; 3 pre-existing MED
 ## Tag record
 - Tag: `slice-5-done` -> commit `7234f92804a17b74454b4e7f9de3480fab08fc22` (`slice-5 iter-52: close slice 5 (evidence, WPF smoke test, owners)`).
 - Created exactly once on 2026-12-12 with `git tag slice-5-done` (no `-f`); the tag did not exist before creation. It is not moved again.
-- Reason: MASTER_PROMPT 4.1 is met - build/unit/integration gates green (dotnet 445/445, Deno 43/43 + central baseline 18/18), independent re-check PASS with 0 CRITICAL / 0 HIGH / 0 MEDIUM, every slice-5 REQ has a passing test (trace 60 AUTO; mutation checks recorded), every MEDIUM is pre-existing owned backlog, PROGRESS.md / CRITIC_LOG.md / REQUIREMENTS.md are updated, and the Windows WPF smoke test is documented as not yet run by a human. `git rev-parse slice-5-done` = `7234f92804a17b74454b4e7f9de3480fab08fc22`.
+- Reason: MASTER_PROMPT 4.1 is met - build/unit/integration gates green (dotnet 445/445, Deno 43/43 + central baseline 18/18), independent re-check PASS with 0 CRITICAL / 0 HIGH / 0 MEDIUM, every slice-5 REQ has a passing test (trace 60 AUTO; mutation checks recorded), every MEDIUM is pre-existing owned backlog, PROGRESS.md / CRITIC_LOG.md / REQUIREMENTS.md are updated, and the Windows WPF smoke test is documented as not yet run by a human. `git rev-parse slice-5-done` = `7234f92804a17b74454b4e7f9de3480fab08fc22`.---
+
+# Slice 6 planning and Iteration 6.1 (2026-12-12)
+
+## STEP 0 blocking gate
+`git status --short` empty; HEAD `bd4f718`; `git rev-parse slice-5-done` =
+`7234f92804a17b74454b4e7f9de3480fab08fc22` (expected 7234f92). Harness setup exit 0,
+both PostgREST HTTP 200; Deno **43/43** + central baseline **18/18**; full .NET **445/445**
+(1 m 40 s), zero failed/skipped. Real output in TEST_EVIDENCE.md. Owner reports no new WPF
+smoke failure: the recorded partial smoke (launch, single-instance, clean exit) passed and the
+relaunch remains pending; no smoke fix is required before 6.1. Slice 6 is now `in_progress`.
+
+## Slice 6 iteration plan (owner-directed split; code+tests only, docs/evidence/fixtures excluded)
+Money/sync iterations are about 300 lines; mechanical UI/adapters up to about 600; the iteration
+budget is **53/250 used including 6.1 in progress** (52 at slice-5 close, 250 cap per
+BUDGET_AMENDMENT.md; ~197 remaining, no verification may be dropped to fit).
+1. **6.1 (this session)** R5R-4 sync-loop wiring and R5R-1 future `issued_at` (~300, firm).
+2. **6.2** Checkout ViewModel: catalogue by category with search, cart lines, custom line, package
+   expansion (BIL-01/02/03; D5).
+3. **6.3** Discounts, helper per service line, customer lookup/create (BIL-04/05/06/07; D8).
+4. **6.4** Payments, K2 credit limit check, change calculator, tax, save bill+items+payments with
+   bill counter and outbox in ONE transaction, no client stock_movements (BIL-08/09/10/11/16/18/19;
+   K1; ADR-003 counter order; D5/D1).
+5. **6.5** Receipt rendering, ESC/POS 58/80 mm, normal printer adapter, drawer pulse and manual open
+   (manager/owner, logged), all behind interfaces with fakes (BIL-13/14; SEC-07).
+6. **6.6** Sharing: wa.me from the salon template (URL-encoded), mailto fallback, print/share logged
+   in bill_shares; keyboard-wedge barcode entry and create-product offer for manager/owner
+   (BIL-12/15; D8; SEC-05).
+7. **6.7** Void with reason, D6 rules and K9 block when receivable payments/write-offs exist,
+   manager elevation from a helper session (D9), recent bills 24 h (BIL-17/20).
+8. **6.8** Thin WPF views for checkout, keyboard shortcuts, feature-flag gating, then the WPF smoke
+   steps in MANUAL_TESTS.md (UXX-01/02/03).
+9. **6.9** Independent review, remediation and `slice-6-done` tag decision.
+
+Read for this plan: MASTER_PROMPT BIL-01..BIL-20, FIN-14/15, UXX-01..03, D5/D6/D8/D9,
+K1/K2/K5/K9, 1.10/1.11/2.4; the 5.5 and 5.6/5.6b records; `/sql/04` G1-G5. The checkout
+contract is: one `bills` row (number, branch/device/customer snapshot, subtotal, bill discount
+type/value/amount, total, created_by); one `bill_items` row per service/product/custom/package
+component (quantity, unit_price, line discount fields, line_total, staff_id, package_id where
+applicable); then `bill_payments` rows whose amounts sum exactly to the total (cash/easypaisa/
+jazzcash/bank_transfer/other/credit); `bill_shares` only when a share/print action occurs (G4);
+no `stock_movements` for sales (BIL-16; server triggers decrement stock). `BillNumberCounter.Next`
+commits before `LocalWriteSession.Begin` (ADR-003); bill+outbox rows then commit together.
+
+## STEP 1 PLAN (6.1; firm ~300 code+test lines)
+1. Tests first (REQ IDs in names): `AppCompositionTests` gains R5R-4 composition tests with fake
+   push/pull runners and fake timers: production `Start()` must call both `PushPendingAsync` and
+   `PullAsync` (fails if either production path is removed); pull runs at startup; local write
+   commits request a push; checkout-open gate suppresses both; repeated `Start()` creates exactly
+   one loop each; failure backs off; licence state that forbids writes pauses push; dispose stops
+   both loops cleanly. `ActivationClientTests` and `HeartbeatClientTests` gain R5R-1 RED tests for
+   `issued_at` beyond skew (and the accepted boundary).
+2. Production: `Salon.Sync` exposes `IOutboxPushRunner`/`IPullRunner` (implemented by the existing
+   workers); new `SyncLoop` in `Salon.ViewModels` owns exactly one push task and one pull task,
+   trigger coalescing, checkout/write-transaction gate, licence-write pause, backoff and clean
+   shutdown. `AppComposition` constructs/starts/disposes it and exposes the checkout gate;
+   options gain test factories for the runners, licence provider and sync timers.
+3. `Salon.Data`: `LocalWriteSession` raises a post-commit local-write notification and tracks the
+   open write transaction; `LocalDatabase` exposes `IsWriteTransactionOpen` and the notification
+   event so the sync loop can push after writes and never run during one.
+4. R5R-1: `LicenseStateMachine` gains a documented `IssuedAtSkewTolerance` (5 minutes, matching
+   D2's existing clock-skew/rollback scale) and a helper that rejects `issued_at > now + skew`;
+   `ActivationClient` checks against its clock and `HeartbeatClient` against the verified response
+   `server_time`. Record the tolerance in OPEN_QUESTIONS.
+5. Contract/design: SYN-01/03, LIC-02/05/06, D2, D4, 1.10 (no new dependency; no SQL/master/TFM
+   edits). The only new production call edges are composition -> existing workers; no new SQL
+   identifier and no bill/checkout persistence (6.4).
+6. VERIFY focused RED then GREEN, mutation checks (remove the production push call; separately
+   accept a future `issued_at`), one full `dotnet test`, one `tools/test_functions.ps1`, secret
+   scan, SQL hashes, trace, graphify rebuild, all real output into TEST_EVIDENCE.md.
+7. STEP 4 CRITIQUE: fresh-context critic if available, otherwise explicit self-critique role
+   switch; fix every CRITICAL/HIGH/MEDIUM before RECORD.
+8. RECORD: REQUIREMENTS R5R-1/R5R-4 status, PROGRESS real line count + iteration/budget +
+   NEXT ACTION exactly "slice 6 iteration 6.2: checkout ViewModel"; commit explicit paths only;
+   no tag, no push, `opencode.json` uncommitted, AGENTS.md/continue.md untouched.
+9. Not verified: WPF visuals (6.8), real GoTrue/hosted Supabase/Edge/hardware, real multi-PC
+   timing (ADR-001); the loop is proven with fakes/composition tests, not by running the WPF app.
+10. Stop at the end of 6.1 and report; do not start 6.2.
+## STEP 2/3 GENERATE + VERIFY (6.1 final)
+- R5R-1: `LicenseStateMachine.IssuedAtSkewTolerance` = 5 minutes with `EnsureIssuedAtNotInFuture`; activation checks against its UTC clock and heartbeat against the verified response `server_time`. RED tests first: +6 minutes was accepted before the fix; +5 is accepted and +6 rejected after it. OPEN_QUESTIONS `R5R-1-SKEW` records the decision.
+- R5R-4: `IOutboxPushRunner`/`IPullRunner` surfaces; `SyncLoop` in `Salon.ViewModels` owns exactly one push task and one pull task. Push runs at startup (crash-recovery flush), after `LocalDatabase.BusinessWriteCommitted`, and on a timer; pull runs at startup and on a timer. Both wait while `LocalDatabase.IsWriteTransactionOpen` (the checkout/business transaction), so no sync starts during a `LocalWriteSession` or bill-counter transaction. One `SemaphoreSlim` run gate serializes push/pull; request semaphores coalesce wakeups; failures use `SyncBackoff`; push pauses when `IOutboxPushRunner.LicensePaused` is set or the licence result is null/not `IsNewBusinessWriteAllowed`; pull remains a read path. `AppComposition` constructs, starts and disposes the loop and exposes test factories for runners, licence provider and timers.
+- Correction to the STEP 1 wording: the gate is the real local write transaction (automatic for every `LocalWriteSession`/`BillNumberCounter.Next`), not a separate logical `BeginCheckout` scope. This is stronger and needs no caller discipline in 6.4.
+- Tests: `AppCompositionTests` 10/10 (7 new R5R-4 tests) and `ActivationClientTests`/`HeartbeatClientTests` R5R-1 4/4. Full .NET **456/456** (445 baseline + 4 R5R-1 + 7 R5R-4), zero failed/skipped; Deno **43/43** + central **18/18**; secret scan clean **529 files/15 rules**; SQL/master hashes OK; trace **60 AUTO / 71 UNCOVERED** expected exit 1. Graphify **3498 nodes / 9389 edges / 185 communities**.
+- Mutation checks: removing `await _outbox.PushPendingAsync(token)` made 5 R5R-4 tests fail; exact restore returned green. Removing either `EnsureIssuedAtNotInFuture` call made the corresponding R5R-1 test fail (No exception thrown); exact restore returned green. Real RED output in TEST_EVIDENCE.md.
+- Line count: **569 added / 32 removed code+test lines**. This exceeds the firm ~300 cap. Recorded variance: 6.1 contains two independent high-risk fixes (production sync hosting and token chronology) plus composition fakes and mutation coverage. No test/verification was dropped to fit; the owner may split future iterations further.
+
+## STEP 4 CRITIQUE (explicit self-critique role switch; no reviewer before commit)
+| ID | Severity | Candidate / finding | Disposition |
+|----|----------|---------------------|-------------|
+| C61-1 | HIGH candidate | A wakeup could be lost or duplicated: the first trigger implementation left a pending flag set when it cancelled a live waiter, causing two runs per request; the exact single-loop tests caught it (expected 2, actual 3). | FIXED with coalesced `SemaphoreSlim` signals and a timer/signal `WhenAny` wait; single-loop tests now assert exactly one additional run. |
+| C61-2 | HIGH candidate | A null/unavailable licence result could allow push because the pause check only matched an explicit `IsNewBusinessWriteAllowed=false`. | FIXED: `WritesForbidden` now requires `IsNewBusinessWriteAllowed == true`; null fails closed. Pull remains a read path. |
+| C61-3 | MEDIUM | Push/pull serialization can block pull behind a long push because both share one local SQLite connection. | ACCEPTED for 6.1: the run gate prevents nested transactions/corruption; D4 network backoff bounds the wait. A future perf iteration may separate network I/O from local write gating with measurements. |
+| C61-4 | MEDIUM | Cap variance: 569 added lines vs firm ~300. | RECORDED here and in PROGRESS.md; no coverage/verification removed. |
+| C61-5 | LOW | `LocalDatabase.NotifyBusinessWriteCommitted` swallows subscriber exceptions; a faulty subscriber would be invisible. | ACCEPTED: the only subscriber is the coalesced sync signal, which cannot throw; a committed business write must never fail because of a sync trigger. |
+No CRITICAL/HIGH/MEDIUM product defect reproduced after fixes. Independent fresh-context review is required after the pre-review commit.
+
+### Section 3.2 checklist (6.1 scope)
+- **Spec fidelity YES, scoped:** R5R-4 (SYN-01/03, LIC-05/06) and R5R-1 (LIC-02) have named tests and trace AUTO. No new SQL identifier, dependency, feature, SQL/master/TFM edit. D2/D4 and ADR-003 ordering preserved.
+- **Money N/A:** no bill/payment/ledger code changed. **Sync/offline YES within scope:** local write + outbox atomicity is untouched; sync starts only after commit/transaction close; pull at startup, push after writes/timer; backoff and license pause tested.
+- **Security YES within ADR-001:** future-dated signed tokens are rejected before storage; no secret logged; scan clean; worker/fake boundaries contain no production credentials.
+- **Quality YES with recorded cap variance:** full .NET 456/456, Deno 43/43, scans/hashes OK, trace 60/71 expected; mutation RED/restore for both fixes; no test skipped/deleted/weakened. WPF visuals/hardware remain 6.8 and are not verified.
+
+## STEP 6 RECORD (pre-review)
+REQUIREMENTS R5R-1/R5R-4 CLOSED; PROGRESS.md updated to 53/250, NEXT ACTION `slice 6 iteration 6.2: checkout ViewModel`; TEST_EVIDENCE.md and OPEN_QUESTIONS.md updated. Commit explicit paths only; no tag, no push, `opencode.json` uncommitted, AGENTS.md/continue.md untouched.

@@ -33,6 +33,10 @@ public sealed record AppCompositionOptions
     public Func<ActivationState, ISalonRestClient>? RestClientFactory { get; init; }
     public Func<ActivationState, ISalonPullClient>? PullClientFactory { get; init; }
     public Func<ActivationState, IDeviceSyncStatusReporter>? StatusReporterFactory { get; init; }
+    public SyncLoopOptions? Sync { get; init; }
+    public IOutboxPushRunner? OutboxRunner { get; init; }
+    public IPullRunner? PullRunner { get; init; }
+    public IIdleLicenseStateProvider? LicenseProvider { get; init; }
 }
 
 public sealed class AppComposition : IAsyncDisposable
@@ -63,7 +67,7 @@ public sealed class AppComposition : IAsyncDisposable
             Path.Combine(options.DataDirectory, "activation.dpapi"), _protector);
         _maxSeen = options.MaxSeenStore ?? new DpapiMaxSeenUtcStore(
             Path.Combine(options.DataDirectory, "max-seen.dpapi"), _protector);
-        _licenses = new IdleLicenseStateProvider(
+        _licenses = options.LicenseProvider ?? new IdleLicenseStateProvider(
             new StoredLicenseStateProvider(_activations, _maxSeen, options.LicensePublicKeys, _clock));
         Pins = new OfflinePinService(_database, _clock);
         PinAdmin = new StaffPinAdminService(_database, _clock);
@@ -77,8 +81,9 @@ public sealed class AppComposition : IAsyncDisposable
     public StaffPinAdminService PinAdmin { get; }
     public SalonAuthSessionProvider? ActorSessions { get; private set; }
     public PinElevationService? Elevation { get; private set; }
-    public OutboxPushWorker? Outbox { get; private set; }
-    public PullWorker? Pull { get; private set; }
+    public IOutboxPushRunner? Outbox { get; private set; }
+    public IPullRunner? Pull { get; private set; }
+    public SyncLoop? Sync { get; private set; }
     public HeartbeatCycle? Heartbeat { get; private set; }
     public DeviceIdentity? Device { get; private set; }
     public BrandingViewModel Branding { get; private set; } = BrandingViewModel.Loading();
@@ -106,6 +111,7 @@ public sealed class AppComposition : IAsyncDisposable
     {
         if (Interlocked.Exchange(ref _started, 1) != 0) return;
         _scheduler?.Start();
+        Sync?.Start();
     }
 
     private async Task WireAsync(ActivationState activation, CancellationToken cancellationToken)
@@ -134,12 +140,13 @@ public sealed class AppComposition : IAsyncDisposable
             _clock, _options.AppVersion, Health);
         ActorSessions = actors;
         Elevation = new PinElevationService(Pins, actors);
-        Outbox = new OutboxPushWorker(_database, actors, rest, _clock, activity: _activity);
-        Pull = new PullWorker(_database, syncDown, pull, _clock, activity: _activity);
+        Outbox = _options.OutboxRunner ?? new OutboxPushWorker(_database, actors, rest, _clock, activity: _activity);
+        Pull = _options.PullRunner ?? new PullWorker(_database, syncDown, pull, _clock, activity: _activity);
         Heartbeat = cycle;
         Device = TryDevice();
         Branding = BrandingViewModel.From(activation);
         _scheduler = new HeartbeatScheduler(ct => cycle.RunAsync(ct), _clock, _options.HeartbeatTimer);
+        Sync = new SyncLoop(Outbox, Pull, _licenses, _database, _clock, _options.Sync);
         try { await _licenses.RefreshAsync(cancellationToken); }
         catch (LicenseStateException) { Banners = BannerListViewModel.Error(); StartScheduler(); return; }
         var counts = DeviceSyncStatus.ReadCounts(_database, _clock.GetUtcNow());
@@ -177,6 +184,7 @@ public sealed class AppComposition : IAsyncDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        if (Sync is not null) await Sync.DisposeAsync();
         if (_scheduler is not null) await _scheduler.DisposeAsync();
         _database.Dispose();
     }

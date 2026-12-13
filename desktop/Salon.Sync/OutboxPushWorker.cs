@@ -7,7 +7,7 @@ using Salon.Data;
 namespace Salon.Sync;
 
 /// <summary>Single-owner D4 push worker with idempotent crash recovery and per-row failure isolation.</summary>
-public sealed class OutboxPushWorker
+public sealed class OutboxPushWorker : IOutboxPushRunner
 {
     private readonly LocalDatabase _database;
     private readonly IActorSessionProvider _sessions;

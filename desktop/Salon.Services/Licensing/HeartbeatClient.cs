@@ -65,6 +65,7 @@ public sealed class HeartbeatClient(HttpClient http, IActivationStore store,
         if (logo.ValueKind is not (JsonValueKind.String or JsonValueKind.Null)) throw new HeartbeatException();
         var features = root.GetProperty("features").Deserialize<Dictionary<string, bool>>() ?? throw new HeartbeatException();
         var payload = LicenseStateMachine.VerifyToken(token, publicKeysByKid);
+        LicenseStateMachine.EnsureIssuedAtNotInFuture(payload, serverTime);
         var expectedState = LicenseStateMachine.StateFromTokenDates(payload, serverTime).ToString().ToLowerInvariant();
         if (expectedState == "duesoon") expectedState = "due_soon";
         if (payload.Device != current.DeviceId || payload.Salon != currentPayload.Salon || payload.IssuedAt < currentPayload.IssuedAt ||

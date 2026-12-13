@@ -139,9 +139,9 @@
 
 | Finding | Severity | Status / owner | Note |
 |---------|----------|----------------|------|
-| R5R-1 | LOW | slice 6 iteration 6.1 | RED test first: reject a signed token whose `issued_at` is in the future, then fix `ActivationClient`. |
+| R5R-1 | LOW | CLOSED 2026-12-13 (6.1) | RED tests in `ActivationClientTests` + `HeartbeatClientTests`; `LicenseStateMachine.IssuedAtSkewTolerance` = 5 min, activation checks against UTC clock, heartbeat against response `server_time`; +5 min accepted, +6 rejected; mutation RED/restore recorded. |
 | R5R-2 | LOW (latent/doc) | slice 14 | v3 rebuild `legacy_alter_table` hardening plus disposition wording; no shipped upgrade path reproduces it. |
 | R5R-3 | LOW (docs) | CLOSED 2026-12-12 | Windows WPF smoke test added to `docs/MANUAL_TESTS.md`, marked not yet run by a human. |
-| R5R-4 | LOW | slice 6 iteration 6.1 (FIRST task) | Production hosting of the push/pull workers; the test must FAIL if nothing calls `PushPendingAsync`/`PullAsync`. |
+| R5R-4 | LOW | CLOSED 2026-12-13 (6.1) | `AppComposition` hosts one `SyncLoop` (one push + one pull task); `AppCompositionTests` proves startup pull, push after a local write, local-write-transaction gate, single loops, backoff, licence-write pause and clean shutdown; removing the production push call made 5 tests fail, restored green. |
 | R5-9 | LOW | slice 14 (unchanged) | Existing owner/reason unchanged. |
 | N1..N7 | NOTE | unchanged | N1/N2/N3/N5/N7 slice 14, N6 slice 12, N4 covered by the Core deferral tests. |

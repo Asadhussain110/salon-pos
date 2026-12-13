@@ -97,6 +97,41 @@ public sealed class ActivationClientTests : IDisposable
         Assert.Equal(0, store.SaveCount);
     }
 
+    [Theory(DisplayName = "LIC-02 R5R-1: activation rejects issued_at beyond skew and accepts the boundary")]
+    [InlineData(5, true)]
+    [InlineData(6, false)]
+    public async Task LIC02_R5R_1_FutureIssuedAt_SkewBoundary(int minutes, bool accepted)
+    {
+        var token = LicenseStateMachineTests.ValidToken(issuedAt: Now.AddMinutes(minutes),
+            salon: "11111111-1111-1111-1111-111111111111", device: Device, displayName: "Test Salon");
+        var body = JsonSerializer.Serialize(new
+        {
+            salon_id = "11111111-1111-1111-1111-111111111111",
+            salon_url = "http://127.0.0.1:3001",
+            anon_key = "test-public-anon",
+            branding = new { display_name = "Test Salon", logo_url = (string?)null },
+            features = new Dictionary<string, bool> { ["barcode"] = true },
+            token,
+            device_id = Device
+        });
+        var store = new MemoryStore();
+        var handler = new StubHandler(body, System.Net.HttpStatusCode.OK, false);
+        var client = new ActivationClient(new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") },
+            store, new FakeIdentifier("test-only-raw-machine-guid"),
+            LicenseStateMachineTests.Keys(), new FixedClock(Now));
+        if (accepted)
+        {
+            await client.ActivateAsync("ABCDE-12345", "Front PC", CancellationToken.None);
+            Assert.Equal(1, store.SaveCount);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<ActivationException>(() =>
+                client.ActivateAsync("ABCDE-12345", "Front PC", CancellationToken.None));
+            Assert.Equal(0, store.SaveCount);
+        }
+    }
+
     [Fact(DisplayName = "LIC-03 R5-2: activation initializes the max_seen baseline and marks the activation record")]
     public async Task LIC03_R5_2_ActivationInitializesMaxSeen()
     {

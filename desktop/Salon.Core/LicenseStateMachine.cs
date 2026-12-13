@@ -71,6 +71,22 @@ public static class LicenseStateMachine
     private static readonly TimeSpan DriftAckThreshold = TimeSpan.FromMinutes(30);
 
     /// <summary>
+    /// R5R-1: activation and heartbeat reject a signed token whose issued_at is more than
+    /// this far in the future. Five minutes matches D2's existing clock-skew/rollback scale
+    /// (RollbackAllowance) and absorbs ordinary server/client clock error without accepting
+    /// a token that could extend valid_until by days.
+    /// </summary>
+    public static readonly TimeSpan IssuedAtSkewTolerance = TimeSpan.FromMinutes(5);
+
+    /// <summary>R5R-1: throws InvalidLicenseTokenException when issued_at exceeds now + skew.</summary>
+    public static void EnsureIssuedAtNotInFuture(LicensePayload payload, DateTimeOffset nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        if (payload.IssuedAt > nowUtc + IssuedAtSkewTolerance)
+            throw new InvalidLicenseTokenException("License token issued_at is in the future.");
+    }
+
+    /// <summary>
     /// LIC-02: verifies base64url(JSON) + "." + base64url(64-byte Ed25519 signature).
     /// publicKeysByKid: kid -> raw 32-byte NSec Ed25519 public key. Throws InvalidLicenseTokenException
     /// for malformed input, unknown kid, bad signature/chronology - never crypto internals.

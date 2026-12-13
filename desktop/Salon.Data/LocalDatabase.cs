@@ -24,8 +24,53 @@ public sealed class LocalDatabaseKeyMismatchException(Exception? innerException 
 public sealed class LocalDatabase : IDisposable
 {
     private readonly SqliteConnection _connection;
+    private readonly object _writeGateSync = new();
     private SqliteTransaction? _pullTransaction;
+    private int _writeTransactions;
+    private TaskCompletionSource _writeTransactionsClosed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public SqliteConnection Connection => _connection;
+
+    /// <summary>R5R-4: true while any business write (LocalWriteSession/bill counter) is open.</summary>
+    public bool IsWriteTransactionOpen
+    {
+        get { lock (_writeGateSync) return _writeTransactions > 0; }
+    }
+
+    /// <summary>R5R-4: raised after a business write commits. Handlers must not throw.</summary>
+    public event Action? BusinessWriteCommitted;
+
+    public Task WaitForWriteTransactionCloseAsync(CancellationToken cancellationToken = default)
+    {
+        lock (_writeGateSync)
+        {
+            if (_writeTransactions == 0) return Task.CompletedTask;
+            return _writeTransactionsClosed.Task.WaitAsync(cancellationToken);
+        }
+    }
+
+    internal void EnterWriteTransaction()
+    {
+        lock (_writeGateSync)
+        {
+            if (_writeTransactions++ == 0)
+                _writeTransactionsClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+    }
+
+    internal void ExitWriteTransaction()
+    {
+        lock (_writeGateSync)
+        {
+            if (_writeTransactions == 0) return;
+            if (--_writeTransactions == 0) _writeTransactionsClosed.TrySetResult();
+        }
+    }
+
+    internal void NotifyBusinessWriteCommitted()
+    {
+        try { BusinessWriteCommitted?.Invoke(); }
+        catch { /* A sync trigger must never fail or undo a committed business write. */ }
+    }
 
     private LocalDatabase(SqliteConnection connection) => _connection = connection;
 

@@ -1,6 +1,80 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
+## Slice 6 iteration 6.1 - STEP 0 gate (2026-12-12)
+
+Baseline on the exact tree: HEAD `bd4f718`, `git status --short` empty; `git rev-parse slice-5-done`
+= `7234f92804a17b74454b4e7f9de3480fab08fc22`. Commands run one at a time; no concurrent sessions.
+```
+& .\tools\harness\setup_harness.ps1
+salon schema already loaded - skipping 02 and seed
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+EXIT=0
+
+& .\tools\test_functions.ps1
+ok | 43 passed | 0 failed (23s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+EXIT=0
+
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed:     0, Passed:   445, Skipped:     0, Total:   445, Duration: 1 m 40 s - Salon.Tests.dll (net10.0)
+EXIT=0
+```
+
+## Slice 6 iteration 6.1 - final gates and mutation checks (2026-12-13)
+
+Final tree after R5R-4/R5R-1 implementation and refactor; commands run one at a time.
+```
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed:     0, Passed:   456, Skipped:     0, Total:   456, Duration: 1 m 30 s - Salon.Tests.dll (net10.0)
+EXIT=0
+
+& .\tools\test_functions.ps1
+ok | 43 passed | 0 failed (20s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+EXIT=0
+
+& .\tools\scan_secrets.ps1
+SECRET SCAN: clean (529 files scanned, 15 rules)
+SCAN_EXIT=0
+
+& .\tools\check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+HASH_EXIT=0
+
+python tools\trace.py
+Found 131 requirement IDs
+60 AUTO / 71 UNCOVERED; TRACE_EXIT=1 (expected before the final project gate)
+```
+
+Mutation checks (each RED output observed, then the exact line restored):
+```
+# remove `await _outbox.PushPendingAsync(token);` from SyncLoop
+dotnet test --filter "FullyQualifiedName~AppCompositionTests&FullyQualifiedName~R5R_4"
+Failed: 5, Passed: 2 (SYN-01 startup/local-write, SYN-05 backoff, SYN-01 local-write gate,
+  SYN-03 single push loop, LIC-05 license pause) -> restored -> 10/10 AppCompositionTests green.
+
+# remove ActivationClient EnsureIssuedAtNotInFuture
+dotnet test --filter "FullyQualifiedName~ActivationClientTests&FullyQualifiedName~R5R_1"
+Failed LIC-02 R5R-1 ... (minutes: 6, accepted: False): Assert.Throws() Failure: No exception was thrown
+Failed: 1, Passed: 1 -> restored.
+
+# remove HeartbeatClient EnsureIssuedAtNotInFuture
+dotnet test --filter "FullyQualifiedName~HeartbeatClientTests&FullyQualifiedName~R5R_1"
+Failed LIC-02 R5R-1 ... (minutes: 6, accepted: False): Assert.Throws() Failure: No exception was thrown
+Failed: 1, Passed: 1 -> restored.
+```
+
+Graphify rebuilt: **3498 nodes / 9389 edges / 185 communities** (one pre-existing
+mobile/linux runner header syntax warning; no LLM; `graphify-out/` gitignored).
+
 ## Slice 5 close-out (iteration 52) - final gates (2026-12-12)
 
 Baseline on the exact tree: HEAD `7641ca9`, `git status --short` clean. Commands run one at a

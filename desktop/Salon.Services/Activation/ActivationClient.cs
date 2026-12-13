@@ -34,7 +34,9 @@ public sealed class ActivationClient(HttpClient http, IActivationStore store, IM
             if (!ValidSalonUrl(state.SalonUrl) || string.IsNullOrWhiteSpace(state.AnonKey) || !Guid.TryParse(state.DeviceId, out var deviceId))
                 throw new ActivationException();
             var payload = LicenseStateMachine.VerifyToken(state.Token, publicKeysByKid);
-            if (clock.GetUtcNow() > payload.ValidUntil || !Guid.TryParse(payload.Device, out var tokenDevice) || tokenDevice != deviceId ||
+            var now = clock.GetUtcNow();
+            LicenseStateMachine.EnsureIssuedAtNotInFuture(payload, now);
+            if (now > payload.ValidUntil || !Guid.TryParse(payload.Device, out var tokenDevice) || tokenDevice != deviceId ||
                 !Guid.TryParse(payload.Salon, out var tokenSalon) || tokenSalon != salonGuid ||
                 !string.Equals(payload.DisplayName, state.DisplayName, StringComparison.Ordinal) || !SameFeatures(payload.Features, state.Features))
                 throw new ActivationException();
