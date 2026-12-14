@@ -1,6 +1,95 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
+## Slice 6 iteration 6.4a - STEP 0 baseline and final gates (2026-12-14)
+
+STEP 0 on HEAD `194383b`, `git status --short` empty. Commands run one at a time; no other
+agent/test session was open. Harness bootstrap then the two baseline suites:
+```
+& .\tools\harness\setup_harness.ps1
+salon schema already loaded - skipping 02 and seed
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+EXIT=0
+
+& .\tools\test_functions.ps1
+ok | 43 passed | 0 failed (28s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+EXIT=0
+
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed:     0, Passed:   494, Skipped:     0, Total:   494, Duration: 1 m 56 s - Salon.Tests.dll (net10.0)
+EXIT=0
+```
+
+Tests-first RED (production types not yet present):
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~CheckoutPaymentTests"
+CheckoutPaymentTests.cs(153,68): error CS0246: The type or namespace name 'CreditStanding' could not be found
+CheckoutPaymentTests.cs(153,20): error CS0246: The type or namespace name 'CheckoutPaymentViewModel' could not be found
+EXIT=1
+```
+
+Focused GREEN after implementation:
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~CheckoutPaymentTests"
+Passed!  - Failed:     0, Passed:     9, Skipped:     0, Total:     9, Duration: 1 s - Salon.Tests.dll (net10.0)
+EXIT=0
+```
+
+Mutation check: the K2 limit comparison was changed from `> limit` to `> limit + 0.01m`,
+so a credit balance one paisa above the limit was accepted:
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~BIL09_Credit_LimitAndResultingBalance"
+Failed BIL-09/K2: credit at the limit passes, one paisa over blocks, balance is shown(cents: 40001, expected: False)
+  Assert.Equal() Failure: Values differ
+  Expected: False
+  Actual:   True
+Failed!  - Failed:     1, Passed:     1, Skipped:     0, Total:     2
+EXIT=1
+```
+Exact original comparison restored; focused CheckoutPaymentTests returned **9/9** (output above).
+
+Final gates on the restored tree (one suite at a time):
+```
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed:     0, Passed:   503, Skipped:     0, Total:   503, Duration: 1 m 19 s - Salon.Tests.dll (net10.0)
+EXIT=0
+
+& .\tools\test_functions.ps1
+ok | 43 passed | 0 failed (18s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+EXIT=0
+
+& .\tools\scan_secrets.ps1
+SECRET SCAN: clean (545 files scanned, 15 rules)
+SCAN_EXIT=0
+
+& .\tools\check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+HASH_EXIT=0
+
+python .\tools\trace.py
+BIL-09: AUTO test in desktop\Salon.Tests\CheckoutPaymentTests.cs
+FIN-14: AUTO test in desktop\Salon.Tests\CheckoutPaymentTests.cs
+FAIL: 65 requirement(s) not covered by any test (later slices)
+TRACE_EXIT=1 (expected before the final project gate; 66 AUTO / 65 UNCOVERED)
+```
+
+Graphify rebuilt after code changes (no LLM):
+```
+[graphify watch] Rebuilt: 3782 nodes, 10260 edges, 197 communities
+[graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+```
+The pre-existing `mobile/linux/runner/my_application.h` header warning was printed; the graph
+was written and the command exited 0.
+
 ## Slice 6 iteration 6.3b - STEP 0 baseline and final gates (2026-12-14)
 
 STEP 0 on HEAD `8d55f67`, `git status --short` empty. Commands run one at a time; no other

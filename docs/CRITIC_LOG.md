@@ -3592,3 +3592,37 @@ No CRITICAL/HIGH finding was reproduced. Independent review remains a later sepa
 - **Sync/offline YES:** customer + outbox commit together; injected FK failure leaves neither row; concurrent ViewModels yield one customer; existing conflict router remaps phone identity and the VM refresh rebinds the cart; create is synchronous/local with no HTTP dependency.
 - **Security YES:** inactive rows hidden, two-DB salon isolation, bounded/control-stripped inputs, literal wildcards/SQL-injection string search, HTML-escaped name, fixed validation/write errors, safe entity/summary/outbox renderings, scans/hashes green.
 - **Quality YES:** focused 32/32, full 494/494, Deno 43/43, mutation RED/restore, no test skipped/deleted/weakened, 393 touched code+test lines inside the firm cap. WPF/sync-event presentation remains 6.8 and is not verified.
+# Slice 6 iteration 6.4a (2026-12-14)
+
+## STEP 1 PLAN (10 lines; firm ~300 code+test lines, docs/evidence excluded)
+1. `Salon.ViewModels/Checkout/CheckoutPaymentViewModel.cs`: six payment methods/any mix, positive 2dp amounts, optional bounded non-cash reference, exact-sum readiness, cash amount, credit balance display and one pure `ReadyToSave` blocker result (BIL-08/09; K1/K2).
+2. `Salon.Services/Checkout/CreditLookup.cs`: `LocalCreditLookup` reads active customer credit rules and current dues through the existing `LocalMirrors.CustomerDues` (FIN-14); no new dues maths.
+3. Tests `CheckoutPaymentTests`: BIL-08 methods/references, one-paisa over/under, zero-total no payment rows; BIL-09 at-limit/one-paisa-over/no customer/invalid phone/credit_allowed false/walk-in/local dues; BIL-06/BIL-08/BIL-09 readiness blockers with fixed escaped PII-free messages.
+4. Reuse `BillMath.ValidatePayments`, `CheckoutRules.IsWalkInAllowed`, `Normalization.Phone` and `MoneyFormatter`; no new money maths, dependency, SQL, master, TFM or WPF.
+5. D5 zero-total means no payment rows; D8 phone validity; K1 exact sum and K2 credit limit are client mitigations only; the server remains unchanged.
+6. Cap decision: all six items would exceed ~300, so 6.4a delivers items 1, 2 and 6 only. Items 3 (BIL-10 cash tendered/change), 4 (BIL-18 salon-settings tax) and 5 (C63-1 cart-mutation invalidation) are handed to 6.4a2.
+7. No persistence: 6.4a2 then 6.4b must call `ReadyToSave` before any save; 6.4b owns the atomic bill/items/payments/outbox transaction.
+8. VERIFY: tests-first compile RED, focused GREEN, K2 mutation RED/restore, one full .NET, one Deno, secret scan, SQL hashes, trace once, graphify, real evidence, explicit-path commit.
+9. STEP 4: explicit self-critique role switch; owner forbade an in-session reviewer (independent DeepSeek review after 6.4b).
+10. RECORD: REQUIREMENTS/PROGRESS/CRITIC_LOG/OPEN_QUESTIONS/TEST_EVIDENCE; no tag, no push, `opencode.json` uncommitted, AGENTS.md/continue.md untouched.
+
+## STEP 2/3 GENERATE + VERIFY (6.4a)
+- Delivered `CheckoutPaymentViewModel` (six methods, positive 2dp amounts, control-stripped/trimmed optional non-cash reference <=60, cash reference rejected, exact-sum readiness, credit balance/display) and `LocalCreditLookup` (active customer + `LocalMirrors.CustomerDues`, null limit = no limit, at-limit allowed). `ReadyToSave` lists empty cart, missing helper, customer-required, payment mismatch and credit failures with fixed HTML-escaped messages and no customer data.
+- Tests-first RED was the missing `CreditStanding`/`CheckoutPaymentViewModel` compile failure. Focused `CheckoutPaymentTests` **9/9** green. Full .NET **503/503** (494 baseline + 9), zero failed/skipped; Deno **43/43** + central **18/18**; secret scan clean **545 files/15 rules**; SQL/master hashes OK; trace **66 AUTO / 65 UNCOVERED** with BIL-09 in `CheckoutPaymentTests` (expected exit 1). Graphify **3782 nodes / 10260 edges / 197 communities** (same pre-existing mobile header warning; graph written).
+- Mutation: the K2 comparison was changed to `> limit + 0.01m`; the one-paisa-over case failed `Expected: False / Actual: True`. Exact comparison restored, focused **9/9** green.
+- Code+tests: **298 lines** (VM 109, credit lookup 19, tests 170), inside the firm ~300 cap. Docs/evidence excluded. No SQL/master/TFM/dependency edit.
+
+## STEP 4 CRITIQUE (explicit self-critique role switch; no in-session reviewer per owner)
+| ID | Severity | Finding | Disposition |
+|----|----------|---------|-------------|
+| C64A-1 | OBSERVATION (save gate is 6.4b) | `SetPayments` deliberately stores a structurally valid but mismatched set so one `ReadyToSave` can list all blockers. A caller that ignores readiness could attempt to save. | ACCEPTED for 6.4b: there is no save path in 6.4a; 6.4b must gate persistence on `ReadyToSave().IsReady` and re-check the exact sum. |
+| C64A-2 | OBSERVATION (existing F29/C63B-1 class) | `LocalCreditLookup` reuses the full-table dues mirror, so credit lookup inherits its materialization cost. | ACCEPTED for slice 14 with F29/C63B-1: correctness is proven against the mirror; measure/bound it if a large salon appears. Not a new defect. |
+| C64A-3 | OBSERVATION (documented) | `credit_limit IS NULL` is treated as no limit per the `/sql/02` comment; exactly-at-limit is allowed, one paisa over blocks. Reference bound 60 and cash-reference rejection are the least-surprising BIL-08 interpretation. | ACCEPTED: OPEN_QUESTIONS BIL09-LIMIT and BIL08-REF record both decisions and their impact. |
+No CRITICAL/HIGH/MEDIUM finding reproduced. Independent review remains a later separate session.
+
+### Section 3.2 checklist (6.4a scope)
+- **Spec fidelity YES, scoped:** BIL-08/BIL-09 have named tests and BIL-09 trace AUTO (66/65); FIN-14 is reused. No new SQL identifier, dependency, feature, SQL/master/TFM edit. D5 zero-total, D8 phone and K1/K2 client mitigations preserved.
+- **Money YES:** all payment sum/credit comparisons reuse BillMath/local dues; amounts are positive 2dp; zero-total has no payment rows; no new money maths.
+- **Sync/offline N/A:** no persistence/outbox/network path in 6.4a; save is 6.4b.
+- **Security YES:** fixed escaped PII-free blockers; bounded/control-stripped references; credit checks fail closed for missing/inactive/invalid-phone/not-allowed customers; scans/hashes green.
+- **Quality YES:** focused 9/9, full 503/503, Deno 43/43, mutation RED/restore, no test skipped/deleted/weakened, 298 code+test lines inside the firm cap. WPF/hardware remain 6.8 and are not verified.
