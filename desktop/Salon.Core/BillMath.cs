@@ -115,12 +115,10 @@ public static class BillMath
     {
         if (lines is null || lines.Count == 0)
             throw new BillValidationException("A bill needs at least one line");
-        if (taxRatePct < 0m || taxRatePct > 100m)
-            throw new BillValidationException("Tax rate must be between 0 and 100 percent");
+        ValidateTaxRate(taxRatePct);
         if (discountValue < 0m)
             throw new BillValidationException("Discount value cannot be negative");
         ValidateScale(discountValue, "Discount value", 9999999999.99m); // numeric(12,2)
-        ValidateScale(taxRatePct, "Tax rate", 999.99m);                // numeric(5,2)
 
         var subtotal = Round2(lines.Sum(l => l.LineTotal));
         var discountAmount = discountType switch
@@ -177,6 +175,14 @@ public static class BillMath
     {
         "cash", "easypaisa", "jazzcash", "bank_transfer", "other", "credit",
     };
+
+    /// <summary>BIL-18: tax rate bounds and SQL numeric(5,2) scale; callers fail closed on this.</summary>
+    public static void ValidateTaxRate(decimal taxRatePct)
+    {
+        if (taxRatePct < 0m || taxRatePct > 100m)
+            throw new BillValidationException("Tax rate must be between 0 and 100 percent");
+        ValidateScale(taxRatePct, "Tax rate", 999.99m); // numeric(5,2)
+    }
 
     private static decimal ValidateNone(decimal discountValue)
     {

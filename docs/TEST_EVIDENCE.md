@@ -1,6 +1,86 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
+## Slice 6 iteration 6.4a2 - STEP 0 baseline and final gates (2026-12-14)
+
+STEP 0 on HEAD `5152721`, `git status --short` empty. Commands run one at a time; no other
+agent/test session was open. Harness bootstrap then the two baseline suites:
+```
+& .\tools\harness\setup_harness.ps1
+salon schema already loaded - skipping 02 and seed
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+EXIT=0
+
+& .\tools\test_functions.ps1
+ok | 43 passed | 0 failed (18s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+EXIT=0
+
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed:     0, Passed:   503, Skipped:     0, Total:   503, Duration: 1 m 19 s - Salon.Tests.dll (net10.0)
+EXIT=0
+```
+
+Focused GREEN after implementation (cash/change, salon-settings tax, C63-1 invalidation):
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~CheckoutPaymentTests"
+Passed!  - Failed:     0, Passed:    19, Skipped:     0, Total:    19, Duration: 4 s - Salon.Tests.dll (net10.0)
+EXIT=0
+```
+
+Mutation check: `SyncWithCart` was changed from `_payments = [];` to `_payments = _payments.ToList();`
+so a cash payment survived every cart change:
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~C63_1"
+Failed C63-1: every line/discount/package/customer/tax change clears payments and tendered
+  Assert.Empty() Failure: Collection was not empty
+  Collection: [PaymentLine { Method = cash, Amount = 150, Reference =  }]
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1
+EXIT=1
+```
+Exact clearing restored; focused C63-1 returned **1/1** green.
+
+Final gates on the restored tree (one suite at a time):
+```
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed:     0, Passed:   513, Skipped:     0, Total:   513, Duration: 1 m 56 s - Salon.Tests.dll (net10.0)
+EXIT=0
+
+& .\tools\test_functions.ps1
+ok | 43 passed | 0 failed (25s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+EXIT=0
+
+& .\tools\scan_secrets.ps1
+SECRET SCAN: clean (545 files scanned, 15 rules)
+SCAN_EXIT=0
+
+& .\tools\check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+HASH_EXIT=0
+
+python .\tools\trace.py
+BIL-10: AUTO test in desktop\Salon.Tests\CheckoutPaymentTests.cs
+BIL-18: AUTO test in desktop\Salon.Tests\BillMathPropertyTests.cs
+FAIL: 64 requirement(s) not covered by any test (later slices)
+TRACE_EXIT=1 (expected before the final project gate; 67 AUTO / 64 UNCOVERED)
+```
+
+Graphify rebuilt after code changes (no LLM):
+```
+[graphify watch] Rebuilt: 3808 nodes, 10358 edges, 184 communities
+[graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+```
+The pre-existing `mobile/linux/runner/my_application.h` header warning was printed; the graph
+was written and the command exited 0.
+
 ## Slice 6 iteration 6.4a - STEP 0 baseline and final gates (2026-12-14)
 
 STEP 0 on HEAD `194383b`, `git status --short` empty. Commands run one at a time; no other

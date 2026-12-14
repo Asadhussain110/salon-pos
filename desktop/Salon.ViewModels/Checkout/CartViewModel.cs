@@ -10,13 +10,14 @@ public sealed record CartLine(Guid LineId, string ItemType, Guid? ServiceId, Gui
 }
 public sealed record CartSnapshot(IReadOnlyList<CartLine> Lines, decimal Subtotal,
     DiscountType BillDiscountType, decimal BillDiscountValue, decimal BillDiscountAmount, decimal Total,
-    Guid? CustomerId = null)
+    Guid? CustomerId = null, decimal TaxRatePct = 0m, decimal TaxAmount = 0m)
 {
     public CartSnapshot(IReadOnlyList<CartLine> lines, decimal subtotal)
         : this(lines, subtotal, DiscountType.None, 0m, 0m, subtotal) { }
     public static readonly CartSnapshot Empty = new([], 0m);
     public string SubtotalDisplay => MoneyFormatter.Format(Subtotal);
     public string TotalDisplay => MoneyFormatter.Format(Total);
+    public string TaxAmountDisplay => MoneyFormatter.Format(TaxAmount);
     /// <summary>D5: a zero-total bill has no payment rows.</summary>
     public bool RequiresPayment => Total > 0m;
 }
@@ -29,8 +30,12 @@ public sealed class CartViewModel
     private Guid? _customerId;
     private DiscountType _billDiscountType = DiscountType.None;
     private decimal _billDiscountValue;
+    private decimal _taxRatePct;
+    private int _revision;
     private IReadOnlyList<CheckoutStaff> _staff = [];
     public CartSnapshot Snapshot { get { lock (_gate) return _snapshot; } }
+    /// <summary>C63-1: increments on every total/customer/tax change; payment state binds to it.</summary>
+    public int Revision { get { lock (_gate) return _revision; } }
     public Guid? CustomerId { get { lock (_gate) return _snapshot.CustomerId; } }
     public IReadOnlyList<CartLine> LinesMissingHelper
     {
@@ -47,7 +52,7 @@ public sealed class CartViewModel
         var text = Clean(description);
         if (text.Length == 0) throw new BillValidationException("Custom line description is required");
         if (price <= 0m) throw new BillValidationException("Custom line price must be greater than zero");
-        lock (_gate) { var lines = _snapshot.Lines.ToList(); lines.Add(NewLine("custom", null, null, null, text, 1m, price)); _snapshot = Rebuild(lines); }
+        lock (_gate) { var lines = _snapshot.Lines.ToList(); lines.Add(NewLine("custom", null, null, null, text, 1m, price)); _snapshot = Mutate(lines); }
     }
     public void AddPackage(CataloguePackage package)
     {
@@ -61,7 +66,7 @@ public sealed class CartViewModel
             for (var i = 0; i < allocated.Count; i++)
                 lines.Add(NewLine("service", serviceIds[i], null, package.Id,
                     allocated[i].Description, allocated[i].Quantity, allocated[i].UnitPrice));
-            _snapshot = Rebuild(lines);
+            _snapshot = Mutate(lines);
         }
     }
     public void Remove(Guid lineId)
@@ -70,7 +75,7 @@ public sealed class CartViewModel
         {
             var lines = _snapshot.Lines.Where(line => line.LineId != lineId).ToList();
             if (lines.Count == _snapshot.Lines.Count) throw new BillValidationException("Cart line not found");
-            _snapshot = Rebuild(lines);
+            _snapshot = Mutate(lines);
         }
     }
     public void ChangeQuantity(Guid lineId, decimal quantity)
@@ -84,7 +89,7 @@ public sealed class CartViewModel
             var line = lines[index];
             var result = BillMath.ComputeLine(line.Description, quantity, line.UnitPrice, line.DiscountType, line.DiscountValue);
             lines[index] = line with { Quantity = quantity, DiscountAmount = result.DiscountAmount, LineTotal = result.LineTotal };
-            _snapshot = Rebuild(lines);
+            _snapshot = Mutate(lines);
         }
     }
     public void Clear()
@@ -94,15 +99,19 @@ public sealed class CartViewModel
             _customerId = null;
             _billDiscountType = DiscountType.None;
             _billDiscountValue = 0m;
+            _taxRatePct = 0m;
             _snapshot = CartSnapshot.Empty;
+            _revision++;
         }
     }
     public void SetCustomer(Guid? customerId)
     {
         lock (_gate)
         {
+            if (_customerId == customerId) return;
             _customerId = customerId;
             _snapshot = _snapshot with { CustomerId = customerId };
+            _revision++;
         }
     }
     public void SetLineDiscount(Guid lineId, DiscountType type, decimal value, string actorRole)
@@ -116,7 +125,7 @@ public sealed class CartViewModel
             var line = lines[index];
             var result = BillMath.ComputeLine(line.Description, line.Quantity, line.UnitPrice, type, value);
             lines[index] = line with { DiscountType = type, DiscountValue = value, DiscountAmount = result.DiscountAmount, LineTotal = result.LineTotal };
-            _snapshot = Rebuild(lines);
+            _snapshot = Mutate(lines);
         }
     }
     public void SetBillDiscount(DiscountType type, decimal value, string actorRole)
@@ -128,7 +137,17 @@ public sealed class CartViewModel
             _ = BillMath.ComputeTotals(ToLineResults(_snapshot.Lines), type, value, 0m);
             _billDiscountType = type;
             _billDiscountValue = value;
-            _snapshot = Rebuild(_snapshot.Lines.ToList());
+            _snapshot = Mutate(_snapshot.Lines.ToList());
+        }
+    }
+    public void SetTaxRate(decimal taxRatePct)
+    {
+        BillMath.ValidateTaxRate(taxRatePct);
+        lock (_gate)
+        {
+            if (_taxRatePct == taxRatePct) return;
+            _taxRatePct = taxRatePct;
+            _snapshot = Mutate(_snapshot.Lines.ToList());
         }
     }
     public void SetStaffDirectory(IReadOnlyList<CheckoutStaff> staff)
@@ -162,7 +181,7 @@ public sealed class CartViewModel
     {
         var text = Clean(name);
         if (text.Length == 0) throw new BillValidationException("Line description is required");
-        lock (_gate) { var lines = _snapshot.Lines.ToList(); lines.Add(NewLine(itemType, serviceId, productId, null, text, 1m, price)); _snapshot = Rebuild(lines); }
+        lock (_gate) { var lines = _snapshot.Lines.ToList(); lines.Add(NewLine(itemType, serviceId, productId, null, text, 1m, price)); _snapshot = Mutate(lines); }
     }
     private static CartLine NewLine(string itemType, Guid? serviceId, Guid? productId, Guid? packageId,
         string description, decimal quantity, decimal unitPrice)
@@ -171,17 +190,18 @@ public sealed class CartViewModel
         return new CartLine(Guid.NewGuid(), itemType, serviceId, productId, packageId, description,
             quantity, unitPrice, DiscountType.None, 0m, result.DiscountAmount, result.LineTotal);
     }
+    private CartSnapshot Mutate(IReadOnlyList<CartLine> lines) { _revision++; return Rebuild(lines); }
     private CartSnapshot Rebuild(IReadOnlyList<CartLine> lines)
     {
         if (lines.Count == 0)
         {
             _billDiscountType = DiscountType.None;
             _billDiscountValue = 0m;
-            return CartSnapshot.Empty with { CustomerId = _customerId };
+            return CartSnapshot.Empty with { CustomerId = _customerId, TaxRatePct = _taxRatePct };
         }
-        var totals = BillMath.ComputeTotals(ToLineResults(lines), _billDiscountType, _billDiscountValue, 0m);
+        var totals = BillMath.ComputeTotals(ToLineResults(lines), _billDiscountType, _billDiscountValue, _taxRatePct);
         return new CartSnapshot(lines.ToList(), totals.Subtotal, totals.DiscountType,
-            totals.DiscountValue, totals.DiscountAmount, totals.Total, _customerId);
+            totals.DiscountValue, totals.DiscountAmount, totals.Total, _customerId, _taxRatePct, totals.TaxAmount);
     }
     private static IReadOnlyList<LineResult> ToLineResults(IReadOnlyList<CartLine> lines) =>
         lines.Select(line => new LineResult(line.Description, 0m, line.DiscountType,

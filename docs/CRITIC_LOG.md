@@ -3626,3 +3626,38 @@ No CRITICAL/HIGH/MEDIUM finding reproduced. Independent review remains a later s
 - **Sync/offline N/A:** no persistence/outbox/network path in 6.4a; save is 6.4b.
 - **Security YES:** fixed escaped PII-free blockers; bounded/control-stripped references; credit checks fail closed for missing/inactive/invalid-phone/not-allowed customers; scans/hashes green.
 - **Quality YES:** focused 9/9, full 503/503, Deno 43/43, mutation RED/restore, no test skipped/deleted/weakened, 298 code+test lines inside the firm cap. WPF/hardware remain 6.8 and are not verified.
+
+# Slice 6 iteration 6.4a2 (2026-12-14)
+
+## STEP 1 PLAN (10 lines; firm ~250 added code+test lines, docs/evidence excluded)
+1. `BillMath.ValidateTaxRate` extracted from `ComputeTotals`; `LocalTaxSettings` reads the local `salon_settings` row (absent = 0) and returns valid/invalid without new money maths (BIL-18).
+2. `CartViewModel`: tax rate in snapshots (`TaxAmount`, `TaxRatePct`), `SetTaxRate`, and a `Revision` bumped on line add/remove, quantity, line/bill discount, package, customer, tax and clear (C63-1).
+3. `CheckoutPaymentViewModel`: `SetCashTendered`/change with no-cash-line rejection (BIL-10), tax blocker incl. rate-not-applied mismatch, and `SyncWithCart` clearing payments+tender on any revision change with a fixed notice; every read and `ReadyToSave` derives from current state (C63-1).
+4. Tests `CheckoutPaymentTests`: BIL-10 exact/over/under/no-cash/zero; BIL-18 rate 0/fractional/half-paisa/100%-discount/zero-total/absent/invalid; C63-1 all eight mutation kinds; MoneyFormatter displays; fixed PII-free messages.
+5. Reuse `BillMath`, `MoneyFormatter`, `LocalMirrors` patterns, `SalonSettings` entity; no new dependency, SQL, master, TFM or WPF.
+6. D5 tax base/rounding and snapshot rate; D8 unaffected; K1 exact payment sum re-derived; K2 unchanged.
+7. Cap: exactly 250 added code+test lines (BillMath 9, checkout lookups 13, tests 139, CartViewModel 31, payment VM 58); 35 replaced lines are the pre-existing methods modified.
+8. VERIFY: focused GREEN, mutation RED/restore, one full .NET, one Deno, secret scan, SQL hashes, trace once, graphify, real evidence, explicit-path commit.
+9. STEP 4: explicit self-critique role switch; owner forbade an in-session reviewer (independent DeepSeek review after 6.4b).
+10. RECORD: REQUIREMENTS/PROGRESS/CRITIC_LOG/OPEN_QUESTIONS/TEST_EVIDENCE; no tag, no push, `opencode.json` uncommitted, AGENTS.md/continue.md untouched.
+
+## STEP 2/3 GENERATE + VERIFY (6.4a2)
+- Delivered BIL-10 (tendered separate from the cash payment, exact/over change, under and no-cash-line fixed rejections, zero-total rejected), BIL-18 (`LocalTaxSettings` absent=0, invalid/negative/>100/>2dp fail closed to a blocker, valid-rate-not-applied mismatch blocker, tax snapshot in `CartSnapshot`) and C63-1 (`Revision` + `SyncWithCart` clears payment lines and tendered on add/remove/quantity/line/bill discount/package/customer/tax/clear; customer retained; fixed notice; all reads sync).
+- Focused `CheckoutPaymentTests` **19/19**. Full .NET **513/513** (503 baseline + 10), zero failed/skipped; Deno **43/43** + central **18/18**; secret scan clean **545 files/15 rules**; SQL/master hashes OK; trace **67 AUTO / 64 UNCOVERED** with BIL-10 now AUTO (expected exit 1). Graphify **3808 nodes / 10358 edges / 184 communities** (same pre-existing mobile header warning; graph written).
+- Mutation: `SyncWithCart` clearing was replaced with a copy; the C63-1 test failed `Assert.Empty() Failure: Collection was not empty` with the surviving `cash 150` line. Exact clearing restored, focused **1/1** green.
+- Code+tests: **250 added lines** (BillMath 9, checkout lookups 13, tests 139, CartViewModel 31, payment VM 58), at the firm ~250 cap; docs/evidence excluded. No SQL/master/TFM/dependency edit.
+
+## STEP 4 CRITIQUE (explicit self-critique role switch; no in-session reviewer per owner)
+| ID | Severity | Finding | Disposition |
+|----|----------|---------|-------------|
+| C64A2-1 | OBSERVATION (interpretation) | `SetStaffDirectory`/`AssignHelper` rebuild the cart but do not bump `Revision`, because they cannot change the amount due; a helper-only change therefore does not clear payments. Readiness still rechecks helpers live. | ACCEPTED: OPEN_QUESTIONS C63-1-RULE records that payment invalidation follows total/customer/tax changes; if the owner intends helper assignment to clear payments, bump the revision in those two methods. |
+| C64A2-2 | OBSERVATION (save gate is 6.4b) | The payment VM blocks a valid settings rate that was not applied to the cart, but there is no checkout composition root yet; 6.4b must call `LocalTaxSettings.Read()` and `CartViewModel.SetTaxRate` before save. | ACCEPTED for 6.4b: mismatch blocker test proves a stale zero rate cannot be saved; OPEN_QUESTIONS BIL18-SETTINGS records the wiring contract. |
+| C64A2-3 | OBSERVATION (documented decision) | Tendered with no cash line is rejected (not ignored), under-tender is rejected with a fixed message, and a rejected under-tender leaves the previous valid tender intact. | ACCEPTED: OPEN_QUESTIONS BIL10-TENDER records the decision and impact; exact/over/under/no-cash/zero tests cover it. |
+No CRITICAL/HIGH/MEDIUM finding reproduced. The payment-invalidation aspect of C63-1 is CLOSED; the original 6.3 bill-amount-discount mutation UX remains accepted for 6.8. Independent review remains a later separate session.
+
+### Section 3.2 checklist (6.4a2 scope)
+- **Spec fidelity YES, scoped:** BIL-10 and BIL-18 have named tests; BIL-10 trace is now AUTO (67/64). No new SQL identifier, dependency, feature, SQL/master/TFM edit. D5 tax base/rounding/snapshot, K1 exact sum and K2 credit are preserved.
+- **Money YES:** tax and change reuse BillMath/MoneyFormatter; tendered never becomes the cash payment; invalid tax fails closed; payments are re-derived against the current total.
+- **Sync/offline N/A:** no persistence/outbox/network path in 6.4a2; save is 6.4b.
+- **Security YES:** fixed PII-free blockers/notice; local settings read only; scans/hashes green.
+- **Quality YES:** focused 19/19, full 513/513, Deno 43/43, mutation RED/restore, no test skipped/deleted/weakened, 250 added code+test lines at the firm cap. WPF remains 6.8 and is not verified.
