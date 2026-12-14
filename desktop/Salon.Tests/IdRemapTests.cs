@@ -4,7 +4,9 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Salon.Data;
+using Salon.Services.Checkout;
 using Salon.Sync;
+using Salon.ViewModels;
 
 namespace Salon.Tests;
 
@@ -40,6 +42,42 @@ public sealed class IdRemapTests : IDisposable
         Assert.DoesNotContain(oldId.ToString(), done.Payload, StringComparison.OrdinalIgnoreCase);
         Assert.Equal((table, key, value), Assert.Single(rest.Fetches));
         Assert.DoesNotContain(value, done.ToString());
+    }
+
+    [Fact(DisplayName = "BIL-07/SYN-09: a locally created customer phone conflict remaps and the cart follows the server id")]
+    public async Task BIL07_SYN09_LocallyCreatedCustomerConflict_RemapRefreshesCart()
+    {
+        const string phone = "03211234567";
+        using var db = _host.OpenInitialized("customer-vm-remap");
+        var actor = UuidV7.NewGuid();
+        using (var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+        {
+            context.Staff.Add(new Staff(actor, null, "Owner", "owner", null, null,
+                DateOnly.FromDateTime(Now.Date), null, true, Now, Now));
+            context.SaveChanges();
+        }
+        var cart = new CartViewModel();
+        var vm = new CustomerLookupViewModel(new LocalCustomerDirectory(db), cart, actor);
+        var local = vm.CreateOrGet("Local Customer", phone);
+        var server = UuidV7.NewGuid();
+        var rest = new RecordingRestClient
+        {
+            Failure = _ => new SalonRestException("customers", HttpStatusCode.Conflict, "23505", "duplicate"),
+        };
+        rest.ConflictRows[("customers", "phone", phone)] = Json(Entity("customers", server, phone, "Server Customer"));
+
+        Assert.Equal(1, await new OutboxPushWorker(db, new FakeActorSessions().Add(actor), rest).PushPendingAsync());
+        vm.RefreshSelection();
+
+        Assert.Equal(("customers", "phone", phone), Assert.Single(rest.Fetches));
+        Assert.Equal(server, cart.CustomerId);
+        Assert.Equal(server, vm.Selected!.Id);
+        using var verify = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());
+        Assert.Null(verify.Customers.Find(local.Id));
+        Assert.NotNull(verify.Customers.Find(server));
+        var done = verify.Outbox.Single();
+        Assert.Equal(("done", server), (done.Status, done.RecordId));
+        Assert.Null(done.ErrorMessage);
     }
 
     [Fact(DisplayName = "SYN-09/SYN-04: merge updates every modelled customer reference and all unsent outbox ids")]

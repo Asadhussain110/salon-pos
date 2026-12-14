@@ -23,7 +23,11 @@ public sealed record AppState(short Id, string SalonName, string AppDisplayName,
 public sealed record SalonSettings(short Id, string AttendanceMode, string? ReceiptHeader, string? ReceiptFooter, string WhatsappTemplate, bool EmailEnabled, decimal TaxRatePct, int DefaultGraceMinutes, DateTimeOffset UpdatedAt);
 
 [Table("customers")]
-public sealed record Customer(Guid Id, string Phone, string FullName, string? Email, DateOnly? Birthday, string? Notes, bool CreditAllowed, decimal? CreditLimit, bool IsActive, Guid? DeviceId, Guid? CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+public sealed record Customer(Guid Id, string Phone, string FullName, string? Email, DateOnly? Birthday, string? Notes, bool CreditAllowed, decimal? CreditLimit, bool IsActive, Guid? DeviceId, Guid? CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt)
+{
+    /// <summary>SEC-06: log-safe rendering; phone/name/email/notes are personal data.</summary>
+    public override string ToString() => $"Customer {{ Id = {Id}, IsActive = {IsActive} }}";
+}
 
 [Table("service_categories")]
 public sealed record ServiceCategory(Guid Id, string Name, int SortOrder, bool IsActive, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);

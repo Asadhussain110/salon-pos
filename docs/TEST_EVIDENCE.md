@@ -1,6 +1,89 @@
 ﻿# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
+## Slice 6 iteration 6.3b - STEP 0 baseline and final gates (2026-12-14)
+
+STEP 0 on HEAD `8d55f67`, `git status --short` empty. Commands run one at a time; no other
+agent/test session was open. Harness bootstrap then the two baseline suites:
+```
+& .\tools\harness\setup_harness.ps1
+salon schema already loaded - skipping 02 and seed
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+EXIT=0
+
+& .\tools\test_functions.ps1
+ok | 43 passed | 0 failed (22s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+EXIT=0
+
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed:     0, Passed:   482, Skipped:     0, Total:   482, Duration: 1 m 50 s - Salon.Tests.dll (net10.0)
+EXIT=0
+```
+
+Implementation: BIL-07 local customer search/create, D8 phone normalization (including the spaced
+malformed `+92 0...` guard), walk-in predicate, customer+outbox atomic write, concurrent VM dedupe,
+privacy-safe rendering, and a phone-conflict remap test that refreshes the cart to the server id.
+Focused tests after the D8 fix:
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~CustomerDirectoryTests|FullyQualifiedName~BIL07_SYN09|FullyQualifiedName~NormalizationTests"
+Passed!  - Failed:     0, Passed:    32, Skipped:     0, Total:    32, Duration: 4 s - Salon.Tests.dll (net10.0)
+EXIT=0
+```
+
+Final gates on the restored tree (one suite at a time):
+```
+dotnet test .\desktop\Salon.slnx --no-restore
+Passed!  - Failed:     0, Passed:   494, Skipped:     0, Total:   494, Duration: 1 m 46 s - Salon.Tests.dll (net10.0)
+EXIT=0
+
+& .\tools\test_functions.ps1
+ok | 43 passed | 0 failed (22s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+EXIT=0
+
+& .\tools\scan_secrets.ps1
+SECRET SCAN: clean (542 files scanned, 15 rules)
+SCAN_EXIT=0
+
+& .\tools\check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+HASH_EXIT=0
+
+python .\tools\trace.py
+BIL-07: AUTO test in desktop\Salon.Tests\CustomerDirectoryTests.cs
+FAIL: 66 requirement(s) not covered by any test (later slices)
+TRACE_EXIT=1 (expected before the final project gate; 65 AUTO / 66 UNCOVERED)
+```
+
+Mutation check: `session.Add(customer, "customers", "insert", customer.Id)` was replaced by
+`session.Context.Add(customer)` so the customer row committed without its outbox row:
+```
+dotnet test .\desktop\Salon.slnx --no-restore --filter "FullyQualifiedName~BIL07_SYN01_SYN02_WritePath_IsAtomicAndLocal"
+Failed BIL-07/SYN-01/SYN-02: create commits customer and outbox with actor/device provenance
+  Assert.Single() Failure: The collection was empty
+Failed!  - Failed:     1, Passed:     0, Total:     1
+```
+Exact original line restored; the focused 32-test set returned **32/32** (output above).
+
+Graphify rebuilt after code changes (no LLM):
+```
+[graphify watch] Rebuilt: 3727 nodes, 10119 edges, 188 communities
+[graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+```
+The pre-existing `mobile/linux/runner/my_application.h` syntax warning was printed; the graph was
+written and the command exited 0. `graphify-out/` is gitignored. Code+tests: **385 added / 8 removed = 393 touched lines**, inside the firm ~400 cap (docs/evidence/graph output excluded).
+
+Not verified: WPF visuals/binding and the future sync-completion caller that will invoke
+`CustomerLookupViewModel.RefreshSelection`; real GoTrue/hosted Supabase/Edge/hardware (ADR-001).
+
 ## Slice 6 iteration 6.3 - STEP 0 baseline gate (2026-12-14)
 
 HEAD `7dd429e` (6.2 record commit), `git status --short` empty. Commands run one at a time;

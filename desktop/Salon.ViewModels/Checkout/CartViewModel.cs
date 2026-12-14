@@ -9,7 +9,8 @@ public sealed record CartLine(Guid LineId, string ItemType, Guid? ServiceId, Gui
     public string DescriptionHtml => WebUtility.HtmlEncode(Description); public string LineTotalDisplay => MoneyFormatter.Format(LineTotal);
 }
 public sealed record CartSnapshot(IReadOnlyList<CartLine> Lines, decimal Subtotal,
-    DiscountType BillDiscountType, decimal BillDiscountValue, decimal BillDiscountAmount, decimal Total)
+    DiscountType BillDiscountType, decimal BillDiscountValue, decimal BillDiscountAmount, decimal Total,
+    Guid? CustomerId = null)
 {
     public CartSnapshot(IReadOnlyList<CartLine> lines, decimal subtotal)
         : this(lines, subtotal, DiscountType.None, 0m, 0m, subtotal) { }
@@ -25,10 +26,12 @@ public sealed class CartViewModel
     public const decimal MaxQuantity = 9999.99m;
     private readonly object _gate = new();
     private CartSnapshot _snapshot = CartSnapshot.Empty;
+    private Guid? _customerId;
     private DiscountType _billDiscountType = DiscountType.None;
     private decimal _billDiscountValue;
     private IReadOnlyList<CheckoutStaff> _staff = [];
     public CartSnapshot Snapshot { get { lock (_gate) return _snapshot; } }
+    public Guid? CustomerId { get { lock (_gate) return _snapshot.CustomerId; } }
     public IReadOnlyList<CartLine> LinesMissingHelper
     {
         get { lock (_gate) return _snapshot.Lines.Where(NeedsHelper).ToList(); }
@@ -88,9 +91,18 @@ public sealed class CartViewModel
     {
         lock (_gate)
         {
+            _customerId = null;
             _billDiscountType = DiscountType.None;
             _billDiscountValue = 0m;
             _snapshot = CartSnapshot.Empty;
+        }
+    }
+    public void SetCustomer(Guid? customerId)
+    {
+        lock (_gate)
+        {
+            _customerId = customerId;
+            _snapshot = _snapshot with { CustomerId = customerId };
         }
     }
     public void SetLineDiscount(Guid lineId, DiscountType type, decimal value, string actorRole)
@@ -165,11 +177,11 @@ public sealed class CartViewModel
         {
             _billDiscountType = DiscountType.None;
             _billDiscountValue = 0m;
-            return CartSnapshot.Empty;
+            return CartSnapshot.Empty with { CustomerId = _customerId };
         }
         var totals = BillMath.ComputeTotals(ToLineResults(lines), _billDiscountType, _billDiscountValue, 0m);
         return new CartSnapshot(lines.ToList(), totals.Subtotal, totals.DiscountType,
-            totals.DiscountValue, totals.DiscountAmount, totals.Total);
+            totals.DiscountValue, totals.DiscountAmount, totals.Total, _customerId);
     }
     private static IReadOnlyList<LineResult> ToLineResults(IReadOnlyList<CartLine> lines) =>
         lines.Select(line => new LineResult(line.Description, 0m, line.DiscountType,

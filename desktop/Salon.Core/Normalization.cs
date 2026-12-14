@@ -23,8 +23,6 @@ public static class Normalization
         if (international) raw = raw[1..];
         else if (raw.StartsWith("00", StringComparison.Ordinal)) { raw = raw[2..]; doubleZero = true; }
 
-        if ((international || doubleZero) && raw.StartsWith("920", StringComparison.Ordinal))
-            throw Invalid("Phone repeats the Pakistani prefix and domestic zero");
         var digits = new char[raw.Length];
         var count = 0;
         foreach (char c in raw)
@@ -37,6 +35,8 @@ public static class Normalization
 
     private static PhoneNumber Canonical(bool plus, bool doubleZero, string digits)
     {
+        if ((plus || doubleZero) && digits.StartsWith("920", StringComparison.Ordinal))
+            throw Invalid("Phone repeats the Pakistani prefix and domestic zero");
         if ((plus || doubleZero) && digits.StartsWith("00", StringComparison.Ordinal))
             throw Invalid("Phone contains a repeated international prefix");
         bool countryPrefix = plus || doubleZero || digits.StartsWith("92", StringComparison.Ordinal);
