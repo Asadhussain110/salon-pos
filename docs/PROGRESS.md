@@ -1,4 +1,4 @@
-# PROGRESS.md
+﻿# PROGRESS.md
 # Slice tracking, iteration counter, coverage, defect counts
 
 ## Slice Status
@@ -11,7 +11,7 @@
 | 3 | Salon.Sync (push, pull, cursors, failure classes, dead-letter, id remap, drift, status) | done (tag slice-3-done at 1d6ef29, created once 2026-11-25) | 11 | 2026-11-25 |
 | 4 | Edge Functions + central migrations 000/001/002/003/004 | done (tag slice-4-done at 44552bd, created once 2026-11-29) | 14 | 2026-11-29 |
 | 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | done (tag slice-5-done, created once 2026-12-12) | 16 | 2026-12-12 |
-| 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | in_progress | 8 (6.1, 6.2, 6.3, 6.3b, 6.4a, 6.4a2, 6.4b, 6.4c) | 2026-12-16 |
+| 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | in_progress (independent review 6.4 returned 1 HIGH + 3 MEDIUM open; NOT exit-ready) | 9 (6.1, 6.2, 6.3, 6.3b, 6.4a, 6.4a2, 6.4b, 6.4c, 6.4-review) | 2026-12-16 |
 | 7 | Desktop till (open/close/approve, top-up, withdrawal, multi-PC late records) | todo | 0 | - |
 | 8 | Desktop money screens (payouts, expenses, payables, suppliers/purchases, dues, write-off, advances, salary/commission, void) | todo | 0 | - |
 | 9 | Desktop staff, commission rules, schedules, leaves, PIN/fingerprint attendance, enrolment | todo | 0 | - |
@@ -22,23 +22,24 @@
 | 14 | Hardening (E1-E8, perf, a11y, installer, docs) | todo | 0 | - |
 
 ## Iteration Counter
-- Total iterations used: 60 (slice 6 iteration 6.4c complete; slice 5 complete at 52; `slice-5-done` created once 2026-12-12)
+- Total iterations used: 61 (slice 6 iteration 6.4 independent review complete; slice 5 complete at 52; `slice-5-done` created once 2026-12-12)
 - Budget: 250 (hard cap; raised from 100 by owner amendment 2026-12-08 - see BUDGET_AMENDMENT.md)
 - Slice 4 actual: 14 (4.1, 4.2, 4.3, 4.4, 4.4b, 4.5, 4.6, 4.7 harness hardening, stabilisation 2, independent review, remediation 4.8a/b/c, close-out).
 - Slice 5 actual: 16 (5.1, 5.2, 5.2b, 5.2c, 5.3, 5.4, 5.4b, 5.4c, 5.4d, 5.5, 5.6, 5.6b, 5.7a, 5.7c, 5.7b, close-out 52). Line counts: 5.7a = 316 code+test (172 probe + 144); 5.7c = 413 plus a 63-line harness follow-up; 5.7b = 411 total (AppComposition 168, App shell 70, tests 162 including fixtures). 5.7a is inside ~350; the 5.7c/5.7b cap variances are recorded in CRITIC_LOG.md rather than hidden. Close-out 52 is docs only (evidence, WPF smoke test, owners, tag).
-- Slice 6 actual: 6.1 = 977 added / 42 removed code+test lines (over the firm ~300 cap; recorded variance: two independent high-risk fixes plus the independent reviewer's universal-gate, activation-path and resume remediation; no verification was skipped). 6.2 = **400 code+test lines exactly** (MoneyFormatter 26, local checkout catalogue 52, catalogue ViewModel 42, cart ViewModel 97, CheckoutViewModelTests 183), inside the firm ~400 cap. 6.3 = **355 added / 6 removed code+test lines** (CheckoutRules 7, local staff directory 24, cart ViewModel +103/-6, CheckoutDiscountTests 174, CheckoutStaffTests 47), inside the firm ~400 cap; the all-in-one ~491 draft was split per owner instruction, items 4-6 handed to 6.3b. 6.3b = **385 added / 8 removed = 393 touched code+test lines** (CustomerDirectory 84, CustomerLookupViewModel 36, CustomerDirectoryTests 200, existing-file edits 65/8), inside the firm ~400 cap. 6.4a = **298 code+test lines** (CheckoutPaymentViewModel 109, CreditLookup 19, CheckoutPaymentTests 170), inside the firm ~300 cap; items 3-5 (cash/change, tax, C63-1) split to 6.4a2. 6.4a2 = **250 added / 35 removed code+test lines** (BillMath 9, checkout lookups 13, CheckoutPaymentTests 139, CartViewModel 31, CheckoutPaymentViewModel 58), at the firm ~250 added-line cap. 6.4b = 420 added / 17 removed including 36 fixture lines (384 non-fixture additions). 6.4c = 310 added / 0 removed including 83 fixture lines (227 additions excluding lines 227–309). Combined 611 non-fixture additions, 17 deletions.
+- Slice 6 actual: 6.1 = 977 added / 42 removed code+test lines (over the firm ~300 cap; recorded variance: two independent high-risk fixes plus the independent reviewer's universal-gate, activation-path and resume remediation; no verification was skipped). 6.2 = **400 code+test lines exactly** (MoneyFormatter 26, local checkout catalogue 52, catalogue ViewModel 42, cart ViewModel 97, CheckoutViewModelTests 183), inside the firm ~400 cap. 6.3 = **355 added / 6 removed code+test lines** (CheckoutRules 7, local staff directory 24, cart ViewModel +103/-6, CheckoutDiscountTests 174, CheckoutStaffTests 47), inside the firm ~400 cap; the all-in-one ~491 draft was split per owner instruction, items 4-6 handed to 6.3b. 6.3b = **385 added / 8 removed = 393 touched code+test lines** (CustomerDirectory 84, CustomerLookupViewModel 36, CustomerDirectoryTests 200, existing-file edits 65/8), inside the firm ~400 cap. 6.4a = **298 code+test lines** (CheckoutPaymentViewModel 109, CreditLookup 19, CheckoutPaymentTests 170), inside the firm ~300 cap; items 3-5 (cash/change, tax, C63-1) split to 6.4a2. 6.4a2 = **250 added / 35 removed code+test lines** (BillMath 9, checkout lookups 13, CheckoutPaymentTests 139, CartViewModel 31, CheckoutPaymentViewModel 58), at the firm ~250 added-line cap. 6.4b = 420 added / 17 removed including 36 fixture lines (384 non-fixture additions). 6.4c = 310 added / 0 removed including 83 fixture lines (227 additions excluding lines 227â€“309). Combined 611 non-fixture additions, 17 deletions.
 - Forward estimate (owner-directed, 2026-12-08 amendment): 60 used + ~143 remaining = ~203/250, ~47 headroom. Remaining breakdown is the envelope in BUDGET_AMENDMENT.md (6=18; 7=10; 8=18; 9=14; 10=10; 11=12; 12=16; 13=12; 14=14; remediation/regression 25). This replaces the old 56-remaining / 101-of-100 estimate, which the owner judged too low for slices 6-14. Planning figures, not commitments; the cap is a ceiling, not a target. Estimates do not permit skipped verification or weakened tests.
 
-## Requirement Coverage (trace.py, 2026-12-16, 6.4c)
+## Requirement Coverage (trace.py, 2026-12-16, 6.4 review)
 131 requirements, 68 AUTO including BIL-19, 0 manual, 63 uncovered. Exit 1 expected pending later work.
+Unchanged by the review: the reviewed save path is BIL-01..12/16/18/19 + SYN-01..10, all AUTO.
 
-## Defect Counts by Severity (2026-12-16 slice 6 iteration 6.4c, see CRITIC_LOG.md)
+## Defect Counts by Severity (2026-12-16 slice 6 iteration 6.4 independent review, see CRITIC_LOG.md)
 | Severity | Open | Closed in remediation |
 |----------|------|-----------------------|
 | CRITICAL/BLOCKER | 0 | none |
-| HIGH/MAJOR | 0 | R5-1, R5-2, R5-3 |
-| MEDIUM | 5 (3 pre-existing F29/R3RR-5/X3-4 slice 14; C63-1 discount-mutation UX owner 6.8, payment invalidation closed 6.4a2; C63B-1 owner slice 14) | R5-4, R5-5, R5-6, R5-7, R5-8 |
-| LOW/MINOR | 23 (19 pre-existing + C63-2/C63-4 owner 6.8 + C63B-2 owner 6.8 + C63B-4 accepted) | R5-10..R5-16; R5R-1 and R5R-4 closed in 6.1; R5R-3 closed in close-out |
+| HIGH/MAJOR | 1 (R64-2: a bill for a pending offline customer dead-letters, no parent `depends_on`) | R5-1, R5-2, R5-3 |
+| MEDIUM | 8 (5 previous + R64-1 helper/note after save silently swallowed; R64-3 actor not validated/burns a number; R64-4 write gate has no timeout) | R5-4, R5-5, R5-6, R5-7, R5-8 |
+| LOW/MINOR | 26 (23 previous + R64-5 untested re-check; R64-6 `sync_at` stamped at creation; R64-7 payload money scale accepted) | R5-10..R5-16; R5R-1 and R5R-4 closed in 6.1; R5R-3 closed in close-out |
 | UNTRIAGED | 0 | none |
 
 ## Last Verification Summary (2026-12-16, 6.4c)
@@ -63,6 +64,7 @@ CheckoutSaveService, cart idempotency ADR-014, gated snapshot validation and fiv
 - **X3-4 (MEDIUM, owner slice 14):** design and regression-test immediate canonical field merge after ID remap for two-PC unsent edits; ADR-006 currently documents conditional convergence only.
 
 ## Slice 6 notes
+- 6.4 REVIEW (iteration 61, docs only). Independent money-path review of `05fd6bd..439ef89`: baseline reproduced (526/526 .NET, 43/43 + 18/18 Deno/central, 0 warnings), 13 temporary probes (2 against the real harness) and 7 mutations (6 red, M5 green = R64-5). Findings R64-1..R64-7: 1 HIGH, 3 MEDIUM, 3 LOW. **Slice 6 is not exit-ready**: no production fix, no tag, `opencode.json` untouched.
 - 6.4c COMPLETE. Real worker, local PostgREST and mock JWT. Five sales, six items, five payments and unchanged ledger counts after literal replay. Both interrupted saves finished within two seconds.
 - 6.4b COMPLETE. Checkout and queue commit together. Key rotation follows accepted cart mutations. See ADR-014.
 - 6.1 COMPLETE (R5R-4/R5R-1): production sync loop + 5-minute future-`issued_at` skew; .NET 464/464, Deno 43/43, scans/hashes/trace green; mutation RED/restore recorded. 977 added / 42 removed code+test lines; cap variance recorded in CRITIC_LOG.md.
@@ -78,10 +80,10 @@ Rebuild after code changes (no LLM needed):
 ```
 & "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m graphify update .
 ```
-Last rebuild 3902 nodes, 10735 edges, 191 communities (6.4c). Same mobile Linux header warning. Exclude environment files from graphify and scanner.
+Last rebuild 3902 nodes, 10735 edges, 190 communities (6.4 review; labels still keyed to the previous 191-community set - `graphify label` was not run). Same mobile Linux header warning. Exclude environment files from graphify and scanner.
 
 ## NEXT ACTION
-slice 6 money-path independent review (DeepSeek, own session)
+Read CRITIC_LOG.md "STEP 3 CRITIQUE - findings" (R64-1..R64-7). Fix **R64-2 first** in `desktop/Salon.ViewModels/Checkout/CheckoutSaveService.cs:72`: pass the pending `customers` outbox row for `cart.CustomerId` as the bill message `dependsOn` (and refuse a sale whose customer insert is already `dead`), then promote the harness probe as a permanent test (customer backed off, bill must wait and sync after the parent). Then R64-1 (post-save helper/note must not return a false success; amend ADR-014), R64-3 (validate actor active + branch before `BillNumberCounter.Next`), R64-4 (bounded `_syncGate` wait with a typed busy error), R64-5 (delete or test the line-42 re-check). Re-run the full serial baseline, then the 3.2 checklist for slice 6 exit (4.1) again. No tag until 0 open HIGH and every MEDIUM fixed or owner-backlogged.
 
 ## How to Resume (fresh session)
 Start with the 05fd6bd..HEAD diff, docs/ADR/014-checkout-idempotency.md and desktop/Salon.ViewModels/Checkout/CheckoutSaveService.cs. Review the two transaction boundaries, cart key, K1/K2/K3 and D1/D4/D5 against CheckoutSaveTests.cs and CheckoutSaveHarnessTests.cs. Run the harness only in isolation. No tag or push. Keep opencode.json and owner-managed instructions out of commits.

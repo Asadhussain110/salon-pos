@@ -7237,3 +7237,98 @@ AUTO=60 UNCOVERED=71; TRACE_EXIT=1 (EXPECTED)
 Graph remains 3267 nodes, 8548 edges, 156 communities (2026-12-08, slice 5.6b).
 Pre-existing warning: mobile/linux/runner/my_application.h syntax error; no LLM used.
 ```
+
+## Slice 6 iteration 6.4 independent money-path review (2026-12-16) | review evidence
+
+Reviewer session, baseline `05fd6bd..439ef89` (10 desktop files, 1603 insertions / 64 deletions with docs).
+Environment: Windows PowerShell 5.1, SDK 10.0.400 selected process-locally from the temporary SDK
+(`%TEMP%\salon64-751603c2-2403-4f14-aff1-8d3e14ba69c9\sdk`) via `DOTNET_ROOT` + `Path` only. The machine
+SDK 8.0.411 stayed default for every other process; `global.json`/`Directory.Build.props` untouched.
+Everything below ran serially (harness, then Deno, then build, then .NET); no other agent session was running.
+
+```text
+dotnet --version (with the process-local SDK) -> 10.0.400
+tools\harness\setup_harness.ps1
+  PostgREST :3000 -> HTTP 200
+  PostgREST :3001 -> HTTP 200
+  Harness setup complete.
+
+tools\test_functions.ps1
+  passing suite totals: 43/43 (salon functions, incl. e2e 18/18 central assertions)
+  FAILED: 0
+
+dotnet build .\desktop\Salon.slnx --no-restore
+  Build succeeded. 0 Warning(s) 0 Error(s)
+
+dotnet test .\desktop\Salon.slnx --no-restore
+  Passed!  - Failed: 0, Passed: 526, Skipped: 0, Total: 526, Duration: 3 m 2 s
+```
+
+Temporary independent probes (never committed; copy kept outside the repo). 13 tests, 11 in-process and
+2 against the real PostgREST/harness (`R64_10`, `R64_11`); they cover the helper/note-after-save contract,
+actor identity, credit races, pending-customer dependency, two `LocalDatabase` instances on one file,
+the writer gate with an uncooperative runner, raw outbox payload shape and a 12-thread same-VM submit.
+
+```text
+dotnet test --filter "FullyQualifiedName~Review64Probes"
+  Passed!  - Failed: 0, Passed: 13, Skipped: 0, Total: 13, Duration: 17 s
+  R64_1_HelperChangeAfterSave_IsSilentlyDropped        passed (defect reproduces)
+  R64_2_NoteChangeAfterSave_IsSilentlyDropped          passed
+  R64_3_InactiveStaff_CanBeTheAttributedActor          passed
+  R64_4_MissingStaff_IsRejectedOnlyByTheForeignKey     passed (counter burned)
+  R64_5_TwoConcurrentCreditCarts_OnlyOneFitsTheLimit   passed (one bill, CreditLimit blocker)
+  R64_6_PreflightCreditLie_IsCaughtByTheAuthoritativeCheck passed
+  R64_7_BillHasNoDependencyOnItsPendingCustomerInsert  passed (depends_on = null)
+  R64_8_TwoDatabaseInstancesSameFile_MakeUniqueCompleteSales passed (2 numbers, 2 bills, counter 2)
+  R64_9_SaveIsBoundedOnlyWhenSyncHonoursCancellation   passed (3 s stall observed)
+  R64_10_PendingCustomerInsert_DeadLettersTheBill      passed (real server: dead|dependency, bill absent)
+  R64_11_MoneyBoundaries_AreAcceptedByTheRealServer    passed (666.70 / 1.01 / 833.32, trial balance equal,
+                                                       cash delta = sum of the three bills to the paisa)
+  R64_12_RawPayloadShapesAndDependencies               passed (snake_case, decimal strings, no synced_at/
+                                                       unit_cost/commission_*, UUIDv7, +00:00, actor + depends_on)
+  R64_13_TwelveThreadsOneViewModel_NeverFaultsAndNeverDuplicates passed (12 results, 1 bill, 3 outbox rows)
+```
+
+Seven mutation checks (production code broken on purpose, then restored with `git checkout --`;
+`git diff --quiet` verified after each and at the end):
+
+```text
+M1 drop pre-transaction idempotency lookup   -> RED   BIL-09/SYN-01: credit retry at limit returns the original sale
+M2 remove the numeric(12,2) money cap        -> RED   BIL-08/BIL-09/K1/K2/SEC-06
+M3 Round2 with MidpointRounding.ToEven       -> RED   R64_11 (half-paisa line total)
+M4 stop validating sum(payments) = total     -> RED   BIL-08/BIL-09/K1/K2/SEC-06
+M5 drop the in-transaction re-check (line 42)-> GREEN no test notices (finding R64-5)
+M6 stop stripping server-set synced_at       -> RED   BIL-08/BIL-11/BIL-19/SYN-01/SYN-02/SYN-04/D1
+M7 return the same bill number every time    -> RED   10 tests incl. BIL-11/F39, BIL-11/SYN-08, 5 fault stages
+after restore: git status --porcelain -> only docs/CRITIC_LOG.md (this review record)
+```
+
+Final gates on the reviewed tree (probe file deleted, build artifacts ignored):
+
+```text
+dotnet build .\desktop\Salon.slnx --no-restore
+  Build succeeded. 0 Warning(s) 0 Error(s)
+dotnet test .\desktop\Salon.Tests\Salon.Tests.csproj --filter "FullyQualifiedName~CheckoutSaveTests|FullyQualifiedName~DeviceAndBillNumberTests"
+  Passed!  - Failed: 0, Passed: 20, Skipped: 0, Total: 20, Duration: 7 s
+tools\scan_secrets.ps1
+  SECRET SCAN: clean (549 files scanned, 15 rules)
+tools\check_sql_hashes.ps1
+  OK: sql/01_admin_control.sql
+  OK: sql/02_salon_template.sql
+  OK: sql/03_admin_queries.sql
+  OK: sql/04_salon_queries.sql
+  OK: docs/MASTER_PROMPT.md
+  All SQL file hashes verified.
+python tools\trace.py
+  131 requirement IDs; 68 AUTO; 63 uncovered (identical to the 6.4c baseline; exit 1 expected)
+graphify update .
+  Rebuilt: 3902 nodes, 10735 edges, 190 communities (same mobile Linux header warning; no LLM used)
+```
+
+Server identifier greps used to confirm the save path writes only real columns/triggers
+(`sql/02_salon_template.sql`): `bills` (601), `bill_no unique` (603), `guard_bills` (1153),
+`bill_items_after_insert` (1296), `bill_payments_before_insert` (1300), journal postings (1185/1279/1329),
+`devices.bill_prefix unique check` (177). No invented identifier was used by the reviewed code.
+
+Harness cleanup: two early probe runs left one `devices` row named `Probe`; it and its audit row were
+deleted, `select count(*) ... where name='Probe'` -> 0. No fixture row was modified.

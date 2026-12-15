@@ -145,3 +145,16 @@
 | R5R-4 | LOW | CLOSED 2026-12-13 (6.1) | `AppComposition` hosts one `SyncLoop` (one push + one pull task); `AppCompositionTests` proves startup pull, push after a local write, universal writer-priority gate with in-flight sync cancellation, single loops, backoff, both-loop licence pause with resume, clean shutdown, and the activation path; removing the production push call made 7 tests fail, restored green. |
 | R5-9 | LOW | slice 14 (unchanged) | Existing owner/reason unchanged. |
 | N1..N7 | NOTE | unchanged | N1/N2/N3/N5/N7 slice 14, N6 slice 12, N4 covered by the Core deferral tests. |
+
+## Slice 6 Iteration 6.4 Independent Review (2026-12-16, iteration 61)
+No requirement status changes: the implemented behaviour and its tests are unchanged by the review.
+Outstanding risks are recorded in `CRITIC_LOG.md` as R64-1..R64-7 and cross-referenced here:
+| REQ | Review note |
+|-----|-------------|
+| BIL-06 | R64-1 (MEDIUM): the chosen helper is persisted on the first save, but a helper change after that save returns `AlreadySaved` and is silently dropped. Tagged tests still pass; the post-save contract is untested. |
+| BIL-11 / SYN-01 / D4 | R64-2 (HIGH): a bill for an offline-created customer has no `depends_on` on the customer insert, so it dead-letters on 23503 instead of waiting for the parent. Slice 6 is NOT exit-ready until this is fixed. |
+| K3 / SEC-03 | R64-3 (MEDIUM): `CheckoutSaveService` accepts any non-empty actor Guid; an inactive staff member is attributed, an unknown one burns a bill number before the FK rejects it. |
+| SYN-01 / SYN-04 | R64-4 (MEDIUM): the writer gate has no timeout; boundedness relies on cooperative cancellation in every sync stage. |
+| SYN-01 / BIL-11 | R64-5 (LOW): the in-transaction duplicate re-check is not exercised by any test (mutation M5 survives). |
+| D4 / BIL-11 | R64-6 (LOW): locally created bills carry `synced_at = created_at` before they are synced (no reader today). |
+| D1 | R64-7 (LOW, accepted): outbox money strings have no fixed 2-dp scale (`"1000"`); Postgres numeric round-trips exactly. |

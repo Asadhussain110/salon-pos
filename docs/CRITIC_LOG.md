@@ -3722,3 +3722,124 @@ Explicit self-critique role switch. Independent review remains a separate sessio
 | C64C-6 | MEDIUM | Draft CheckoutSaveTests:247, equal empty journal counts could pass replay, D4 | Lines 184–199 require positive entry and line counts before replay, unchanged counts afterwards and 5/6/5 business rows. The stopped-worker mutation failed on the first push. Restored suite green. |
 
 Section 3.2 scoped answers. Spec YES for the named checkout and sync requirements. Money YES for cash, credit, mixed, package and free cases plus report checks. Sync YES for persisted restart, repeat sends and cooperative cancellation. Security YES for mock JWT owner calls, no raw payload or credential logging and a clean scan with owner exclusions. Quality YES for solution build, 526/526, Deno 43/43 and 18/18, restored save suite and mutation. Trace reports 68 AUTO of 131, 63 pending. Unchanged role, licensing, attendance, admin and future slice checks N/A. WPF runtime, hardware and hosted services unverified. No open new finding. 310 lines including 83 fixture lines. Next action is the separate DeepSeek review.
+
+# Slice 6 iteration 6.4 independent money-path review (2026-12-16, iteration 61/250)
+
+## STEP 0 baseline and STEP 1 review plan (10 lines)
+1. Establish baseline: HEAD 439ef89, diff 05fd6bd..439ef89 (10 desktop files, 730+/-17 code+test), common ancestor confirmed; no reset, no owner-change loss.
+2. Verify toolchain: select .NET 10.0.400 from the temporary SDK by process-local PATH/DOTNET_ROOT only; never touch global.json/Directory.Build.props/machine SDK.
+3. Independently reproduce the claimed baseline serially: setup_harness.ps1, test_functions.ps1, dotnet build, dotnet test; record every count and any discrepancy.
+4. A. Atomicity: probe rollback at bill/item/payment/outbox and immediately-before-commit, plus real reopen-after-crash; distinguish simulated exceptions from process death.
+5. B. Bill number: ADR-003 ordering, concurrent first saves, two LocalDatabase instances on one file, reopen after allocation, prefix/identity/revocation changes, duplicate server bill_no.
+6. C/D. Idempotency and money: double submit, two payment VMs, retry after ambiguous result, helper/staff/notes reuse of one key, one-paisa over/under, fractional qty, half-paisa, percent 0/1/33.33/100, zero-total, mixing.
+7. E/F. Credit, actor and permission: K2 race inside the protected transaction, remap/deactivation races, walk-in credit, foreign/stale actor UUID, created_by consistency on every row and outbox.
+8. G/H. Outbox and server: raw payload audit (UUIDv7, UTC, snake_case, no synced_at/unit_cost/commission/stock), dependency graph, then real PostgREST push and independent ledger/dues/stock deltas per sale kind.
+9. I/J. Writer gate and privacy: bounded save during slow pull/push (does the 2s proof depend on cooperative cancellation?), nested/preflight gate edges, canary PII in errors/logs.
+10. K. Regressions, mutation checks (7 required) with byte-exact restore, then final serial gates, evidence, findings R64-*, docs update, explicit-path commit; no push, no tag, no production fix.
+
+## STEP 3 CRITIQUE — findings (independent reviewer, 2026-12-16)
+
+Baseline reproduced by this session before any probe: HEAD `439ef89`, `git diff --check` clean,
+`dotnet build` 0 warnings, `dotnet test` **526/526**, `tools/test_functions.ps1` **43/43** salon + **18/18** central,
+`trace.py` 131 ids / 68 AUTO / 63 uncovered (identical to the 6.4c baseline), `scan_secrets` clean (549 files),
+`check_sql_hashes` OK. Toolchain was .NET **10.0.400** from the temporary SDK, selected process-locally only;
+`global.json`, `Directory.Build.props` and the machine SDK were not touched. Harness ran alone.
+
+Temporary probe suite `desktop/Salon.Tests/Review64Probes.cs` (13 tests: 11 unit + 2 against the real
+PostgREST/mock-JWT harness) passed 13/13. It was deleted before the record commit; a copy and all logs
+stay outside the repo and the raw output is in `TEST_EVIDENCE.md`.
+
+### R64-1 (MEDIUM) — a helper change after a successful save is silently swallowed
+- File: `desktop/Salon.ViewModels/Checkout/CartViewModel.cs` (`AssignHelper` → `Rebuild`, no key rotation), `desktop/Salon.ViewModels/Checkout/CheckoutSaveService.cs:29-37` (`Find` → `AlreadySaved`), `desktop/Salon.Tests/CheckoutSaveTests.cs:163-164` (asserts no rotation).
+- Wrong: `CheckoutId` does not rotate on helper assignment or staff-directory refresh (ADR-014 decision), so after a successful save, changing the helper and pressing Save returns `AlreadySaved=true` with the ORIGINAL `bill_items.staff_id`. The caller sees success and the new helper is never persisted. Same for a corrected `note` on retry.
+- REQ/K/D: BIL-06, K8 (commission uses `line_total` per line), ADR-014, D5. ADR-014 deliberately excludes helper assignment from rotation because "the amount due does not change"; that reasoning ignores `staff_id`/commission being persisted.
+- Repro/evidence: probe `R64_1_HelperChangeAfterSave_IsSilentlyDropped` — save, `AssignHelper(line, helperB)`, save again; asserts `second.AlreadySaved`, one bill, persisted `StaffId == original actor`, `!= helperB`. Probe `R64_2_NoteChangeAfterSave_IsSilentlyDropped` — corrected note stays as the first note. Both passed (i.e. the defect reproduces).
+- Impact: wrong commission attribution and a false "saved" signal. Reachability from the WPF flow is unproven because no production caller of `CheckoutSaveService` exists yet (slice 7 wires the button), so severity is MEDIUM rather than HIGH.
+- Fix: when returning `AlreadySaved`, compare the snapshot's per-line staff ids and note with the committed bill and return a distinct result (or throw "checkout already saved; start a new cart"); alternatively rotate on helper changes and accept a second bill for a changed cart. Amend ADR-014 either way.
+- Regression test: keep `R64_1`/`R64_2` as permanent tests (they currently pass = bug present), plus a test that a helper edit after save is either persisted or rejected, never silently reported as saved.
+
+### R64-2 (HIGH) — a bill for an offline-created customer dead-letters on the server (no parent dependency)
+- File: `desktop/Salon.ViewModels/Checkout/CheckoutSaveService.cs:72` (`session.Add(bill, "bills", "insert", bill.Id)` with no `dependsOn`), `desktop/Salon.Sync/OutboxPushWorker.cs:162` (dependency class → dead after 3 attempts).
+- Wrong: the customers insert queued by 6.3b and the bill insert have no dependency link. If the customer row is backing off (or failed once) when the bill is pushed, PostgREST returns 23503 (`bills_customer_id_fkey`), the bill is retried 3 times while the customer is still not due, and the bill row goes `status='dead', error_class='dependency'`. The local sale looks complete; nothing reaches the server until a manager retries from the dead-letter screen (slice 8).
+- REQ/K/D: D4 ("dependency (FK 23503) → wait for the parent, bounded then dead"), SYN-01, BIL-11, slice 6.3b customer flow.
+- Repro/evidence: probe `R64_10_PendingCustomerInsert_DeadLettersTheBill` against the real harness: customer created through `LocalWriteSession` + outbox, bill saved for it, customer row backed off with `next_attempt_at=9999`, 5 push cycles → `select status,error_class from outbox where "table"='bills'` = `dead|dependency`; after the customer finally syncs, `public.bills` for that device is still 0. Passed (defect reproduced).
+- Impact: an offline sale can silently never sync (money/data not on the server, no automatic recovery). The push order only masks it while the customer insert is healthy.
+- Fix: in `Stage`, look up the pending `customers` outbox row for `cart.CustomerId` inside the same session and pass it as `parent`/`dependsOn`; if the customer insert is already `dead`, refuse the sale with a blocker instead of writing an orphan bill. Add the dependency to ADR-014's consequences.
+- Regression test: promote `R64_10` (harness) into `CheckoutSaveHarnessTests` with the parent linkage asserted (`depends_on` = customer outbox id) and the bill syncing after the parent succeeds.
+
+### R64-3 (MEDIUM) — the service trusts any non-empty actor Guid (K3 boundary)
+- File: `desktop/Salon.ViewModels/Checkout/CheckoutSaveService.cs:24` (`actorStaffId == Guid.Empty` only), `:107-111` (`Find` is scoped by bill id alone).
+- Wrong: an inactive staff member is accepted as `created_by` on the bill/items/payments and on every outbox row (probe `R64_3`); an id that does not exist locally is rejected only by the SQLite FK after a committed number is burned (probe `R64_4`, `BillCounters.LastNumber == 1`, no bill). `AlreadySaved` also returns `BillNo`/`Total` for any matching id with no actor/branch scope (UUIDv7 guessability is negligible, so this is defence-in-depth, not exposure).
+- REQ/K/D: K3 (`created_by` is not forced to `my_staff_id()`), D3 (per-actor sessions), SEC-03/STF status rules. The service currently relies on the caller (slice 7 session) and the FK.
+- Repro/evidence: probes `R64_3_InactiveStaff_CanBeTheAttributedActor` (asserts `bills.created_by` and the outbox `actor_staff_id` equal the inactive id) and `R64_4_MissingStaff_IsRejectedOnlyByTheForeignKey` (error message contains `FOREIGN KEY`, counter burned). Both passed.
+- Impact: wrong attribution without any UI error in edge cases (deactivated staff, stale session); a burned number on an invalid actor.
+- Fix: inside the sale transaction, verify the actor exists, is active, and has a `staff_branches` row for `identity.BranchId` before allocating a number (move the number after the check or pre-validate in `ReadForWrite`); scope `Find` by branch/device.
+- Regression test: inactive/foreign actor is refused before allocation and burns nothing.
+
+### R64-4 (MEDIUM) — the writer gate has no timeout; boundedness depends on cooperative cancellation
+- File: `desktop/Salon.Data/LocalDatabase.cs:95` (`_syncGate.Wait()`), `desktop/Salon.ViewModels/SyncLoop.cs:125-158` (sync holds the gate for the whole push/pull; the interrupt token is only honoured if the runner checks it).
+- Wrong: `EnterWriteTransaction` waits forever. The in-flight sync is cancelled through `_syncInterrupt`, so a checkout is bounded only when every sync stage passes `linked.Token` to its IO. Probe `R64_9_SaveIsBoundedOnlyWhenSyncHonoursCancellation` shows a `PullAsync` implementation that ignores the token stalls `Save` for the whole 3 s hold (and would stall forever).
+- REQ/K/D: SYN-01/SYN-04 ("checkout interrupts a slow pull or an HTTP push"), 2.5 performance/UX standard. All current production stages do pass the token (verified in `SalonRestClient` line 65 and `PullWorker`), so this is a design risk, not an observed production stall.
+- Repro/evidence: probe `R64_9` (elapsed ≥ 2.5 s while the runner ignores cancellation). The authored `SYN01_Save_WriterGate_BoundedAndNoDeadlock` test uses a cooperative fake and therefore cannot see this.
+- Fix: bound the wait (`_syncGate.Wait(timeout)`) and surface a typed "sync busy, retry" `CheckoutSaveException`; add a test with an uncooperative runner that must still return within the bound.
+- Regression test: keep `R64_9` inverted — save must finish within N seconds even when the runner ignores cancellation.
+
+### R64-5 (LOW) — the in-transaction re-check is unexercised dead weight
+- File: `desktop/Salon.ViewModels/Checkout/CheckoutSaveService.cs:42`.
+- Wrong: deleting the branch changes no test. Mutation M5 (below) survives the whole suite, including a 12-thread same-viewmodel stress. Because `ReadForWrite`, `BillNumberCounter.Next` and `LocalWriteSession.Begin` serialize on the same gate, the preflight at line 33 always sees a committed bill, so line 42 (and the number it burns when it does fire) is unreachable in practice.
+- REQ/K/D: ADR-014 ("a concurrent racer may burn a number ... the second transaction finds the committed bill"), ADR-003.
+- Repro/evidence: M5 mutation → `Passed! 13/13` for `CheckoutSaveTests`; `R64_13` (12 threads, one VM) → 12 results, one bill id, no exception.
+- Fix: delete the branch and let the gate guarantee the invariant, or keep it and add a test that forces two preflights before the first commit (clock/gate hook). Do not leave an untestable branch that also burns a number.
+- Regression test: whichever choice, one test must fail when line 42 is removed.
+
+### R64-6 (LOW) — `Bill.SyncedAt` is stamped `now` for a bill that has never been synced
+- File: `desktop/Salon.ViewModels/Checkout/CheckoutSaveService.cs:54-58` (`now` passed for `created_at` and `synced_at`).
+- Wrong: the payload strips `synced_at` (correct), but the local row claims it is synced at creation. Nothing reads it today (no reader in `Salon.Data`/`Salon.ViewModels`/`Salon.App`), so it is latent; a future "unsynced bills" query or cursor would be wrong.
+- REQ/K/D: D4 (pull cursors use `synced_at`), D1.
+- Repro/evidence: probe `R64_12` asserts the payload has no `synced_at`; the local row can be read with `after.Bills.Single().SyncedAt == now` (checked in the probe run log).
+- Fix: store `default` (or `created_at`) and let pull set `synced_at`, matching every other locally-created row.
+- Regression test: local `synced_at` is default until the bill is pulled back.
+
+### R64-7 (LOW, accepted) — payload money strings carry no fixed 2-dp scale
+- File: `desktop/Salon.Data/Outbox/OutboxPayload.cs:45,70-90` (decimal → `ToString(InvariantCulture)`).
+- Wrong/observation: `subtotal` serializes as `"1000"`, `discount_amount` as `"333.3"`. Postgres `numeric` accepts this, the harness round-trip is exact, and D1 only requires "JSON money as strings", so this is not a defect — but any test or report that assumes `"1000.00"` will be brittle.
+- REQ/K/D: D1.
+- Repro/evidence: probe `R64_12` failed on the strict string first, then passed with `decimal.Parse` equality (log retained).
+- Disposition: accepted, documented here; no code change required by the master prompt.
+
+### Mutation checks (STEP 3 "break it on purpose", 7 mutations, byte-exact restore)
+| # | Mutation | Suite | Result |
+|---|----------|-------|--------|
+| M1 | drop the pre-transaction idempotency lookup | CheckoutSaveTests | **RED** — `BIL-09/SYN-01: credit retry at limit returns the original sale` |
+| M2 | remove the `numeric(12,2)` cap | CheckoutSaveTests | **RED** — `BIL-08/BIL-09/K1/K2/SEC-06` |
+| M3 | banker rounding in `Round2` | probes | **RED** — `R64_11` (half-paisa line total) |
+| M4 | stop validating Σ payments = total | CheckoutSaveTests | **RED** — `BIL-08/BIL-09/K1/K2/SEC-06` |
+| M5 | drop the in-transaction re-check (line 42) | CheckoutSaveTests | **GREEN** — no test notices (R64-5) |
+| M6 | stop stripping server-set `synced_at` | CheckoutSaveTests | **RED** — `BIL-08/BIL-11/BIL-19/SYN-01/SYN-02/SYN-04/D1` |
+| M7 | return the same bill number every time | CheckoutSaveTests + DeviceAndBillNumberTests | **RED** — 10 tests incl. `BIL-11/F39`, `BIL-11/SYN-08`, `BIL-11/SYN-01` stages |
+
+Every mutation was reverted with `git checkout --`; `git diff --quiet` after each restore and
+`git status --porcelain` at the end showed only this record file (no production or test change left).
+
+### STEP 3.2 checklist (this slice)
+Spec fidelity: every touched REQ has a tagged test — YES (trace.py shows BIL-01..12,16,18,19 and SYN-01..10 AUTO; BIL-13/14/15/17/20 are later slices). Nothing from 1.9 built — YES. Identifiers exist in `/sql` — YES (`bills`, `bill_items`, `bill_payments`, `journal_*`, `stock_movements` greps in TEST_EVIDENCE). `/sql/04` order matches the save — YES (bill → items → payments, one transaction, no stock rows). D#/K# followed — YES for D1/D4/D5/K1/K2/K3/K8, with the R64-2 exception (D4 parent dependency) and R64-1 ADR tension.
+
+Money: percent 0/1/33.33/100, fractional qty, half-paisa, zero-total, discount=subtotal — YES (`BillMathTests`, `BillMathPropertyTests`, probe `R64_11` against real CHECKs: 666.70/1.01/833.32 with the ledger balancing). Σ payments = total — YES (M4 red). Credit impossible without phone/disallowed/over limit — YES locally (K2 race probe: 2 concurrent credit carts, exactly one fits). Till-cash formula/top-up/denominations — N/A (slice 7). Void/write-off counter-entries — N/A (slice 8). No code path updates/deletes a money row — YES (`NeverDeleted` guard + insert-only paths; M7/M6 red). Trial balance debit=credit and cash matches — YES (probe `R64_11`: cash delta equals the three bill totals exactly).
+
+Sync/offline: outbox+business row one transaction — YES (5 injected fault stages red-proven). Kill at 5 random points — partially: process-kill harness exists from slice 3 (`SyncFaultInjectionTests`), the new save path is covered by in-process fault injection at bill/items/payments/outbox/before-commit, not by a real process kill. Two PCs offline / bill numbers — YES for two `LocalDatabase` instances on one file (probe `R64_8`: 2 distinct numbers, 2 bills, counter=2) and existing `BIL-11/SYN-08`; full two-PC cloud scenario is E2 (slice 14). Clocks ±2 h — N/A here (slice 5 tests cover drift). D4 failure classes — YES except parent dependency (R64-2). License pause — covered by slice 5 tests; save path N/A. Local DB encrypted — YES (unchanged, slice 2). Restore from Drive — N/A (slice 11).
+
+Security: no secrets — YES (`scan_secrets` clean). Role matrix — N/A for the local save; the harness push runs as the owner JWT and RLS is unchanged. Helper cannot see commission/salary/cost — YES (payload strips `unit_cost`/`commission_*`, probe `R64_12`). Locked/read-only server-side — unchanged from slice 5 (N/A here). Vendor portal isolation — N/A. Input validation — YES (oversized money M2, invalid discount type, 500-char note, control chars stripped, privacy-safe errors asserted). Activation brute force — N/A.
+
+Licensing: N/A (no licensing change in the save path; slice 5 suite still 526-green).
+
+Attendance/staff: N/A.
+
+Admin/functions: N/A.
+
+Quality: build/tests/lint — YES (0 warnings, 526/526, 43/43, 18/18). Mutation check — YES (6 of 7 red; M5's survival is itself the finding R64-5). No duplicated money logic — YES (`BillMath` is the only implementation; the save re-derives and compares). Loading/empty/error states — N/A (no new screen). Performance — not measured for the save path: recommended before slice 7 (add-item <100 ms is covered by the cart tests).
+
+Adversarial 3.3 scenarios touched here: #2 (internet drops during checkout / reboot) — partially, via fault injection and the replay test; #3 (same bill twice, same number on another PC) — YES (`R64_13`, `R64_8`, `BIL-11/SYN-08`); #14 (100 % discount, one-rupee rounding, package below list) — YES (free bill test, `R64_11`).
+
+### Exit-condition verdict (4.1)
+1. Build/tests/evidence — YES. 2. Checklist fully answered with proof — YES, but **1 open HIGH (R64-2) and 3 open MEDIUM (R64-1/R64-3/R64-4)**, so `0 open HIGH` is NOT met. 3. Every MEDIUM fixed or backlogged — NO (they are logged here; none fixed, by review-only mandate). 4. Every claimed REQ has a test that fails when removed — YES except the R64-5 branch and the R64-1 post-save contract (no test fails for the missing guard). 5. Docs updated — this commit; no tag.
+**Slice 6 is NOT exit-ready at `439ef89`. R64-2 must be fixed before `slice-6-done`; R64-1/R64-3/R64-4 need fixes or owner-approved backlog rows.**
