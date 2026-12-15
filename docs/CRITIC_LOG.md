@@ -3691,3 +3691,34 @@ Explicit self-critique role switch per owner. Independent review runs in a separ
 | C64B-6 | MEDIUM | CheckoutSaveService:87, two valid payments can exceed numeric(12,2), K1 | Oversized cart blocked with no sale/outbox in RevalidatesMoney. |
 
 Section 3.2 scoped answers. Spec YES for BIL-08/09/10/11/16/18/19 and SYN-01/02/04/10, trace 68 AUTO and 63 remaining. Money YES for staged line, subtotal, discounts, tax and payments via BillMath, credit mirror, no free payment or retail stock writes. Offline YES for rollback, idempotence and insert-only queue. Security YES for fixed validation/FK error text and excluded environment files in the scanner. Quality YES for build, serial tests, explicit mutations and hashes. Ledger and sync interruption follow in 6.4c. Other slice exit checks including till, restore, licensing, attendance, admin, hardware, UI and deployment are N/A to this change. No new dependency or open defect. 420 additions and 17 deletions including 36 fixture lines, 384 additions excluding fixtures.
+
+# Slice 6 iteration 6.4c (2026-12-15)
+## STEP 1 PLAN
+1. Restore and refine the interrupted harness cases as CheckoutSaveHarnessTests.cs, under the existing serial collection.
+2. Seed a dedicated device, customer and two-unit package and clean only generated IDs, including audit rows.
+3. Save cash locally with change and check zero server bills before a late push after reopen (BIL-08/10/11).
+4. Use OutboxPushWorker, real PostgREST on port 3001 and a mock owner JWT (SYN-01/04).
+5. Assert customer_dues_list for credit alone, then for the mixed payment split (K1/K2).
+6. Verify the package allocation and zero-payment 100 percent discount (D1/D5).
+7. Compare rpt_trial_balance and account 1000 after each stage, then replay all rows and count journal entries and lines.
+8. Block SyncLoop on fake pull or real worker mid-HTTP. Require cancellation and bounded checkout completion.
+9. Verify with focused tests, full serial .NET/Deno, hashes, scan, trace, graph and mutation evidence.
+10. Switch roles for self-critique. Record line counts and budget and commit before the separate independent review.
+
+
+## STEPS 2–3 GENERATE and VERIFY (2026-12-16)
+CheckoutSaveHarnessTests.cs extends the 6.4b fixture. Five sales generated 16 outbox inserts. Local PostgREST accepted the original sends and all 16 replays using the mock owner JWT. Authenticated report queries ran in the salon database. See TEST_EVIDENCE for the three focused cases and the complete serial suites. All five stages and replay check trial balance equality and the delta in account 1000. SQL 02 lines 563–590, 601–683, 1299–1336, 1594–1613 and 1869–1881 cover the journal relationships, sales rows and report columns.
+
+## STEPS 4–6 CRITIQUE, REFINE and RECORD
+Explicit self-critique role switch. Independent review remains a separate session.
+
+| ID | Severity | Location and reproduction | Evidence and disposition |
+|---|---|---|---|
+| C64C-1 | MEDIUM | Draft CheckoutSaveTests:151, manually taking the gate never enters a worker send, SYN-01 | CheckoutSaveHarnessTests:19–69 runs SyncLoop with a blocked pull or a real OutboxPushWorker inside HTTP. Both cancellation observations and two-second limits passed. |
+| C64C-2 | MEDIUM | Draft CheckoutSaveTests:223, an immediate drain cannot detect loss on restart, SYN-01 | Lines 99–114 check zero remote bills after closing the offline store, reopen the same encrypted store and send all three records. Green. |
+| C64C-3 | MEDIUM | Draft CheckoutSaveTests:242, checking only aggregate dues can hide a split error, BIL-09 | Lines 145–162 check pure credit, mixed cash 400 and credit 600, dues and trial balance separately. Green. |
+| C64C-4 | MEDIUM | Draft CheckoutSaveTests:217, one package unit misses expansion bugs, D5 | Lines 164–172 verify two quantity-one service rows at 600 each, package ID and helper. The free bill has a 500 discount and zero payments. Green. |
+| C64C-5 | MEDIUM | Draft CheckoutSaveTests:257, prefix cleanup could affect unrelated fixtures and left audits, SYN-10 | Lines 126–138 isolate cleanup to generated device, customer and package IDs with cascades and audit cleanup. Focused and full runs passed. No production delete path. |
+| C64C-6 | MEDIUM | Draft CheckoutSaveTests:247, equal empty journal counts could pass replay, D4 | Lines 184–199 require positive entry and line counts before replay, unchanged counts afterwards and 5/6/5 business rows. The stopped-worker mutation failed on the first push. Restored suite green. |
+
+Section 3.2 scoped answers. Spec YES for the named checkout and sync requirements. Money YES for cash, credit, mixed, package and free cases plus report checks. Sync YES for persisted restart, repeat sends and cooperative cancellation. Security YES for mock JWT owner calls, no raw payload or credential logging and a clean scan with owner exclusions. Quality YES for solution build, 526/526, Deno 43/43 and 18/18, restored save suite and mutation. Trace reports 68 AUTO of 131, 63 pending. Unchanged role, licensing, attendance, admin and future slice checks N/A. WPF runtime, hardware and hosted services unverified. No open new finding. 310 lines including 83 fixture lines. Next action is the separate DeepSeek review.
