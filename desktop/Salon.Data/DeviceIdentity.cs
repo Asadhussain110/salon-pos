@@ -52,6 +52,11 @@ public static class DeviceIdentityStore
     {
         ArgumentNullException.ThrowIfNull(database);
         using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
+        return GetRequired(context);
+    }
+
+    public static DeviceIdentity GetRequired(SalonDbContext context)
+    {
         var local = context.LocalDevices.AsNoTracking().SingleOrDefault(row => row.Id == SingletonId)
             ?? throw new DeviceIdentityException("This PC is not activated; no local device identity is stored.");
         var device = context.Devices.AsNoTracking().SingleOrDefault(row => row.Id == local.DeviceId)

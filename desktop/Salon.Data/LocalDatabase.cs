@@ -73,6 +73,14 @@ public sealed class LocalDatabase : IDisposable
         _syncGate.Release();
     }
 
+    /// <summary>Protect preflight reads on the shared connection before number allocation.</summary>
+    public T ReadForWrite<T>(Func<T> read)
+    {
+        EnterWriteTransaction();
+        try { return read(); }
+        finally { ExitWriteTransaction(); }
+    }
+
     internal void EnterWriteTransaction()
     {
         if (_syncContext.Value)

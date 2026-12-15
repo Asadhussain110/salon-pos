@@ -2627,7 +2627,7 @@ The same fresh-context reviewer inspected `db46eae` without editing or independe
 
 Items **1, 2 and 3** are complete and independently approved; X3-7 is closed at the production Services composition level. Item **4** alone moves to **5.2c**: heartbeat announcement/update notice data for the 5.5 banner ViewModels. Slice 5 remains `in_progress`; 5.3 per-actor sessions follows 5.2c. Pre-review commit `ef947d6`; remediation commit `db46eae`; final record commit follows. No tag, no push, no SQL/master/framework/dependency change, and `opencode.json` remains uncommitted.
 
-# Slice 5, Iteration 5.2c — heartbeat announcement and update-notice data (LIC-09, UXX-04)
+# Slice 5, Iteration 5.2c ï¿½ heartbeat announcement and update-notice data (LIC-09, UXX-04)
 
 ## STEP 0 blocking gate
 
@@ -2635,12 +2635,12 @@ Harness setup passed (PostgREST 3000/3001 HTTP 200). Full .NET baseline **345/34
 
 ## STEP 1 PLAN (owner cap about 150 code+test lines; docs/evidence excluded)
 
-1. Tests first in `Salon.Tests/HeartbeatNoticesTests.cs` (LIC-09/UXX-04 in names): parse the real Deno heartbeat response shape through `HeartbeatClient` — this salon's announcement appears, another salon's is dropped, expired/future hidden by the injected clock, malformed entries dropped not fatal, control characters stripped, HTML-escaped display output, count/length bounded, no token in any rendering.
+1. Tests first in `Salon.Tests/HeartbeatNoticesTests.cs` (LIC-09/UXX-04 in names): parse the real Deno heartbeat response shape through `HeartbeatClient` ï¿½ this salon's announcement appears, another salon's is dropped, expired/future hidden by the injected clock, malformed entries dropped not fatal, control characters stripped, HTML-escaped display output, count/length bounded, no token in any rendering.
 2. Same file: a `min_required` release sets `MustUpdateAtNextIdle` through `HeartbeatCycle` presentation; `sha256`/`signature` pass through unverified (slice 11 verifies); a null or malformed release yields no flag and no exception.
 3. New `Salon.Services/Licensing/HeartbeatNotices.cs`: immutable sealed records `SalonAnnouncement` (escaped `TitleHtml`/`BodyHtml` output only), `UpdateNotice` (version, channel, min_required, unverified sha256/signature) and `HeartbeatNotices` (bounded list + `MustUpdateAtNextIdle`); a static `Parse(JsonElement, salonId, TimeProvider)` that is pure data, never executable.
 4. `HeartbeatClient.Validated` parses `announcements`/`release` (containers stay hard-validated as today) with the injected clock and the verified token's salon; `HeartbeatResult` gains `Notices`.
 5. `HeartbeatRuntime`: `HeartbeatPresentation` gains `Notices` published atomically with drift under the existing lock; `HeartbeatCycle` exposes `MustUpdateAtNextIdle` for the 5.5 banner ViewModels to apply at the next idle moment (same LIC-05 pattern; the cycle already refreshes through `IIdleLicenseStateProvider`).
-6. Deno `supabase/functions/heartbeat/mod_test.ts` real-PostgREST test extended: an announcement targeted at another salon is absent, and the stored release sets `min_required=true` (server-side truth; .NET tests must not spawn Deno — toolchain rule).
+6. Deno `supabase/functions/heartbeat/mod_test.ts` real-PostgREST test extended: an announcement targeted at another salon is absent, and the stored release sets `min_required=true` (server-side truth; .NET tests must not spawn Deno ï¿½ toolchain rule).
 7. Contract rows: `announcements` and `app_releases` via the existing heartbeat response only; D14 unchanged; no SQL action, no SQL 01..04/master/framework/dependency edit, no new UI feature.
 8. Interpretation recorded (1.11): "must update at next idle moment" is exposed as data on the notices presentation; enforcing the idle moment (never interrupting an open checkout) follows the LIC-05 pattern and is consumed by 5.5/11. Client window filtering uses the injected local clock (defense in depth on top of server_time filtering).
 9. VERIFY: focused new tests RED?GREEN, full .NET 345+new, `tools/test_functions.ps1` once, build 0/0, secret scan, SQL hashes, trace; mutation: remove the salon filter so another salon's announcement appears, confirm a test fails, restore.
@@ -2657,9 +2657,9 @@ Harness setup passed (PostgREST 3000/3001 HTTP 200). Full .NET baseline **345/34
 
 ### Section 3.2 checklist (5.2c scope)
 
-- **Spec fidelity YES:** LIC-09/UXX-04 have named AUTO tests on both sides of the wire; only the existing heartbeat response (`announcements`, `app_releases` rows via D14) is consumed — no new SQL identifier, action, 1.9 feature, dependency, framework or tag change. Interpretations recorded per 1.11 (plan line 8).
+- **Spec fidelity YES:** LIC-09/UXX-04 have named AUTO tests on both sides of the wire; only the existing heartbeat response (`announcements`, `app_releases` rows via D14) is consumed ï¿½ no new SQL identifier, action, 1.9 feature, dependency, framework or tag change. Interpretations recorded per 1.11 (plan line 8).
 - **Money N/A. Sync/offline N/A:** no outbox/protocol change; notices are read-only parsed data published under the existing presentation lock.
-- **Security/licensing YES:** title/body are control-stripped and length-bounded at parse and HTML-escaped only through dedicated display properties (never executable); no token, key, fingerprint or credential enters notices, logs or renderings (asserted). `min_required` is a data flag applied at the next idle moment (LIC-05 pattern) — never a mid-checkout interruption; release sha256/signature remain unverified passthrough for slice 11.
+- **Security/licensing YES:** title/body are control-stripped and length-bounded at parse and HTML-escaped only through dedicated display properties (never executable); no token, key, fingerprint or credential enters notices, logs or renderings (asserted). `min_required` is a data flag applied at the next idle moment (LIC-05 pattern) ï¿½ never a mid-checkout interruption; release sha256/signature remain unverified passthrough for slice 11.
 - **Quality YES:** all gates green with pasted evidence; mutation RED/restore proven; no duplicated rules (server stays the filter authority, the client mirrors bounds as defense in depth); no performance-sensitive path touched. Hosted Edge/GoTrue remains ADR-001-not-verified; actual WPF/ViewModel banners remain 5.5.
 
 ## STEP 4 independent critique (`503d257`) + STEP 5 REFINE
@@ -2670,7 +2670,7 @@ Fresh-context reviewer (inspection only, no tests run, no edits) returned **0 CR
 |----|----------|---------|-------------------------------------------|
 | N1 | MEDIUM | The positive salon-filter branch (`target_salon_id` equal to this salon) was never exercised: the "kept" fixture was global (null) and the only targeted fixture was the other salon, so an inverted/always-false match passed the entire suite. | Fixture now contains BOTH a targeted-at-this-salon announcement and a global one; the test asserts 2 kept entries and deep-assertes the targeted one. Reverse mutation (reject targeted) is RED **1 failed / 6 passed** (`LIC09_UXX04_Announcements_FilteredSanitizedEscaped`), restored green. |
 | N2 | LOW | Over-length `version`/`sha256`/`signature` were silently truncated into different valid-looking values feeding the slice-11 update decision (client rejects >32 for its own app_version); surrogate pairs could split at the cut. | Over-length version now DROPS the release; over-length sha256/signature are absent, never corrupted (`Bounded`); title/body truncation backs off a high surrogate. `LIC09_UXX04_MalformedRelease_DroppedNotFatal` extended with 40-char version and 129-char sha256 cases. |
-| N3 | LOW | Cc-only stripping let Unicode format characters (Cf: U+202E RTL override, bidi isolates, zero-width) through into raw and escaped output — banner spoofing vector. | `Strip` now removes Control AND Format categories; fixture title carries `\u202E` and asserts it stripped. |
+| N3 | LOW | Cc-only stripping let Unicode format characters (Cf: U+202E RTL override, bidi isolates, zero-width) through into raw and escaped output ï¿½ banner spoofing vector. | `Strip` now removes Control AND Format categories; fixture title carries `\u202E` and asserts it stripped. |
 | N4 | LOW | Public `Parse` relied on HeartbeatClient's container pre-validation; called directly it threw raw `KeyNotFoundException`, contradicting "malformed dropped, not fatal". | `Parse` checks its own containers and returns `Empty`; new `LIC09_UXX04_MalformedContainers_DroppedNotFatal` direct test. |
 
 Focused suites post-REFINE **50/50**; full .NET **352/352**, zero skips; build **0/0**; secret scan clean **493/15**; SQL/master hashes OK; trace **52 AUTO / 79 expected UNCOVERED**; Deno gate unchanged (no Deno file touched after the recorded 43/43 + 18/18). Reverse mutation for N1 RED/restore proven. Raw output in TEST_EVIDENCE.md.
@@ -3661,3 +3661,33 @@ No CRITICAL/HIGH/MEDIUM finding reproduced. The payment-invalidation aspect of C
 - **Sync/offline N/A:** no persistence/outbox/network path in 6.4a2; save is 6.4b.
 - **Security YES:** fixed PII-free blockers/notice; local settings read only; scans/hashes green.
 - **Quality YES:** focused 19/19, full 513/513, Deno 43/43, mutation RED/restore, no test skipped/deleted/weakened, 250 added code+test lines at the firm cap. WPF remains 6.8 and is not verified.
+
+# Slice 6 iteration 6.4b (2026-12-15)
+## STEP 1 PLAN
+1. Preserve 05fd6bd baseline and review the interrupted draft against 6.4a/a2 and ADR-003/004.
+2. Strengthen CheckoutSaveTests first for unsaved concurrent carts, raw queued JSON and all five rollback points.
+3. Keep the cart UUIDv7 as bills.id (ADR-014), shared by payment VMs. Use UUIDv7 children and outbox IDs.
+4. Gate preflight and reject stale settings, payments, credit and helpers before posting (BIL-08/09, K1/K2).
+5. Commit the counter before LocalWriteSession, then recheck identity and idempotency (BIL-11).
+6. Match SQL 02 bills/items/payments and 04 G1-G3. Use BillMath for D5, explicit UTC and actor for BIL-19/K3.
+7. Stage inserts only, depend on parent message ID, omit D1 server fields and stock (SYN-01/04/10, BIL-16).
+8. Verify rollback after actual database writes, retries, privacy, one-paisa mismatch and counter gaps.
+9. Run serial tests, mutations, scan with owner exclusions, hashes, trace and graph update.
+10. Self-critique separately, record counts and commit explicit paths before 6.4c. Independent review later.
+
+## STEPS 2â€“3 GENERATE and VERIFY
+The tests exercised the interrupted implementation first. Two failures involved first submission and retry at the credit limit. CheckoutSaveService now guards reads, takes two ordered commits per ADR-003 and validates actual staged values with BillMath. LocalWriteSession uses LocalWriteTransaction. SQL 02 lines 601â€“683 and 1299â€“1320 and SQL 04 G1â€“G3 were checked against the EF records and saved JSON. The locked schema has tax_amount only. See TEST_EVIDENCE for 513 baseline, 523 full, 60 after refinement, Deno 43 and mutations.
+
+## STEPS 4â€“6 CRITIQUE, REFINE and RECORD
+Explicit self-critique role switch per owner. Independent review runs in a separate session.
+
+| ID | Severity | Location and reproduction | Evidence and disposition |
+|---|---|---|---|
+| C64B-1 | HIGH | Draft CheckoutSaveService:42 and CheckoutSaveTests:138, race two first submissions against one connection, SYN-01 | Initial RED. Gated preflight, identity in the counter transaction and a second lookup in the sale transaction. DoubleSubmitAndConcurrentViewModels passes. |
+| C64B-2 | HIGH | Draft CheckoutSaveService:42, retry a credit sale at its limit, BIL-09 | RED in CreditRetry. Check the durable key before applying new-sale credit limits. Retest green. |
+| C64B-3 | HIGH | CartViewModel:196, reject quantity under a fixed discount then reassign helper, SYN-01 | RED with unequal UUIDs. Rotate only after successful rebuild. DoubleSubmit regression green in 60/60. |
+| C64B-4 | MEDIUM | Draft CheckoutSaveTests:45 masked D1 violations through push sanitization | RowsAndOutbox parses raw JSON for all three rows, checks actor, UTC and exact dependency IDs. Green. |
+| C64B-5 | MEDIUM | Draft CheckoutSaveService:83 fired three hooks before EF wrote anything, SYN-01 | FaultStages tests real SQLite AFTER INSERT failures and deferred commit failure. All five recover with 000002. Removed unused friend assembly from the draft. |
+| C64B-6 | MEDIUM | CheckoutSaveService:87, two valid payments can exceed numeric(12,2), K1 | Oversized cart blocked with no sale/outbox in RevalidatesMoney. |
+
+Section 3.2 scoped answers. Spec YES for BIL-08/09/10/11/16/18/19 and SYN-01/02/04/10, trace 68 AUTO and 63 remaining. Money YES for staged line, subtotal, discounts, tax and payments via BillMath, credit mirror, no free payment or retail stock writes. Offline YES for rollback, idempotence and insert-only queue. Security YES for fixed validation/FK error text and excluded environment files in the scanner. Quality YES for build, serial tests, explicit mutations and hashes. Ledger and sync interruption follow in 6.4c. Other slice exit checks including till, restore, licensing, attendance, admin, hardware, UI and deployment are N/A to this change. No new dependency or open defect. 420 additions and 17 deletions including 36 fixture lines, 384 additions excluding fixtures.

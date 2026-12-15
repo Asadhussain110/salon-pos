@@ -24,6 +24,12 @@ public static class LocalMirrors
         ArgumentNullException.ThrowIfNull(database);
         using var context = database.CreateMirrorContext();
 
+        return CustomerDues(context, search, onlyWithDues);
+    }
+
+    public static IReadOnlyList<CustomerDue> CustomerDues(
+        SalonDbContext context, string? search = null, bool onlyWithDues = true)
+    {
         var bills = context.Bills.AsNoTracking()
             .Select(row => new { row.Id, row.CustomerId, row.Status, row.TaxAmount, row.DiscountAmount, row.CreatedAt })
             .ToList().Where(row => row.CustomerId is not null).ToList();

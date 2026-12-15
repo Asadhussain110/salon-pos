@@ -43,6 +43,7 @@ public sealed class CheckoutPaymentViewModel
         _cartRevision = cart.Revision;
     }
     public IReadOnlyList<PaymentLine> Payments { get { SyncWithCart(); return _payments.ToList(); } }
+    public CartSnapshot Snapshot { get { SyncWithCart(); return _cart.Snapshot; } }
     public decimal BillTotal { get { SyncWithCart(); return _cart.Snapshot.Total; } }
     public decimal PaymentTotal { get { SyncWithCart(); return _payments.Sum(line => line.Amount); } }
     public decimal Remaining { get { SyncWithCart(); return _cart.Snapshot.Total - _payments.Sum(line => line.Amount); } }
@@ -75,14 +76,16 @@ public sealed class CheckoutPaymentViewModel
         if (tendered < CashTotal) throw new BillValidationException(CheckoutBlockers.TenderedBelowCash);
         _cashTendered = tendered;
     }
-    public CheckoutReadiness ReadyToSave(bool isSharing = false)
+    public CheckoutReadiness ReadyToSave(bool isSharing = false) => ReadyToSave(isSharing, _creditLookup, _taxRate);
+    internal CheckoutReadiness ReadyToSave(bool isSharing, Func<Guid, CreditStanding?> creditLookup,
+        Func<TaxRateSetting> taxRate)
     {
         SyncWithCart();
         var blockers = new List<string>();
         var snapshot = _cart.Snapshot;
         if (snapshot.Lines.Count == 0) blockers.Add(CheckoutBlockers.EmptyCart);
         if (_cart.LinesMissingHelper.Count > 0) blockers.Add(CheckoutBlockers.MissingHelper);
-        var tax = _taxRate();
+        var tax = taxRate();
         if (!tax.IsValid || tax.RatePct != snapshot.TaxRatePct) blockers.Add(CheckoutBlockers.TaxRateInvalid);
         var hasCredit = _payments.Any(line => line.Method == "credit");
         if (!CheckoutRules.IsWalkInAllowed(hasCredit, isSharing) && snapshot.CustomerId is null)
@@ -93,7 +96,7 @@ public sealed class CheckoutPaymentViewModel
                 _payments.Select(line => new PaymentInput(line.Method, line.Amount)).ToList());
         }
         catch (BillValidationException) { blockers.Add(CheckoutBlockers.PaymentMismatch); }
-        CheckCredit(blockers);
+        CheckCredit(blockers, creditLookup);
         return new CheckoutReadiness(blockers);
     }
     private decimal CashTotal => _payments.Where(line => line.Method == "cash").Sum(line => line.Amount);
@@ -117,11 +120,11 @@ public sealed class CheckoutPaymentViewModel
         var standing = _creditLookup(customerId);
         return (standing is null ? null : standing.CurrentDues + credit, standing);
     }
-    private void CheckCredit(List<string> blockers)
+    private void CheckCredit(List<string> blockers, Func<Guid, CreditStanding?> lookup)
     {
         var credit = CreditTotal;
-        if (credit == 0m || _cart.Snapshot.CustomerId is null) return; // CustomerRequired already listed
-        var standing = Credit().Standing;
+        if (credit == 0m || _cart.Snapshot.CustomerId is not Guid id) return; // CustomerRequired already listed
+        var standing = lookup(id);
         if (standing is null || !ValidPhone(standing.Phone))
             blockers.Add(CheckoutBlockers.CreditCustomer);
         else if (!standing.CreditAllowed)

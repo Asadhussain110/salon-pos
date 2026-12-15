@@ -38,9 +38,11 @@ public static class BillNumberCounter
     public static string Next(LocalDatabase database)
     {
         ArgumentNullException.ThrowIfNull(database);
-        var identity = DeviceIdentityStore.GetRequired(database);
 
         using var transaction = database.BeginWriteTransaction();
+        using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
+        context.Database.UseTransaction(transaction.Transaction);
+        var identity = DeviceIdentityStore.GetRequired(context);
         long next;
         using (var read = database.Connection.CreateCommand())
         {
