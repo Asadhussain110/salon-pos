@@ -39,7 +39,8 @@ public sealed class CheckoutSaveService(LocalDatabase database, TimeProvider? cl
             });
             if (existing != null) return existing;
             // ADR-003 allocates only after preflight.
-            var billNo = BillNumberCounter.Next(database);
+            var billNo = BillNumberCounter.Next(database,
+                (context, device) => RequireActor(context, actorStaffId, device));
             using var session = LocalWriteSession.Begin(database, actorStaffId);
             var db = session.Context;
             var identity = RequireActor(db, actorStaffId);
@@ -122,9 +123,9 @@ public sealed class CheckoutSaveService(LocalDatabase database, TimeProvider? cl
     {
         if (!readiness.IsReady) throw new CheckoutSaveException("Checkout is not ready to save.", readiness.Blockers);
     }
-    private static DeviceIdentity RequireActor(SalonDbContext db, Guid actor)
+    private static DeviceIdentity RequireActor(SalonDbContext db, Guid actor, DeviceIdentity? identity = null)
     {
-        var identity = DeviceIdentityStore.GetRequired(db);
+        identity ??= DeviceIdentityStore.GetRequired(db);
         if (!db.Staff.Any(s => s.Id == actor && s.IsActive &&
                 db.StaffBranches.Any(b => b.StaffId == s.Id && b.BranchId == identity.BranchId)))
             throw new CheckoutSaveException("Active staff assigned to this branch are required.");

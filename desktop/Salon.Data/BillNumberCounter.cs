@@ -35,7 +35,7 @@ public static class BillNumbers
 /// </summary>
 public static class BillNumberCounter
 {
-    public static string Next(LocalDatabase database)
+    public static string Next(LocalDatabase database, Action<SalonDbContext, DeviceIdentity>? validate = null)
     {
         ArgumentNullException.ThrowIfNull(database);
 
@@ -43,6 +43,8 @@ public static class BillNumberCounter
         using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
         context.Database.UseTransaction(transaction.Transaction);
         var identity = DeviceIdentityStore.GetRequired(context);
+        // A second connection may have changed staff eligibility since checkout preflight.
+        validate?.Invoke(context, identity);
         long next;
         using (var read = database.Connection.CreateCommand())
         {
