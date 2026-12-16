@@ -172,3 +172,7 @@ Existing AUTO scope retained. Independent review of the remediation is pending.
 | SYN-01, BIL-11 | R64-5 closed | SYN01_R645_TransactionRecheck kills M5. |
 | D4, BIL-19 | R64-6 closed | BIL08_BIL09_SYN04_RealHarness_SaveAndPush checks the unset stamp after reopen and push, then exact server time after pull. |
 | BIL-08, D1 | R64-7 accepted | BIL08_R647_DecimalRoundTrip checks invariant strings and Postgres numeric values. |
+
+## Slice 6 close-out
+
+Slice 6 is **done** at iteration 71. BIL-01..20 and the slice-6 portions of LIC-08 and UXX-01..04 retain their scoped AUTO evidence in the register above. The independent re-check and passing suites are recorded in CRITIC_LOG.md and TEST_EVIDENCE.md. Remaining cross-slice work and human checks retain their existing scope.

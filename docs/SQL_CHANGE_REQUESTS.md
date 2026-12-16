@@ -111,3 +111,7 @@
 - **Client mitigation**: The Edge handler continues to canonicalize request fingerprints to lowercase; the database lookup must also tolerate legacy stored case rather than trusting every writer.
 - **Implemented for human review**: `/sql/migrations/004_activation_fingerprint_case_central.sql` — ADDITIVE, IDEMPOTENT, FORWARD-ONLY, CENTRAL-ONLY; **HUMAN REVIEW REQUIRED before any real project**. Replaces both activation RPCs with case-insensitive matching, refuses when any matching row is revoked, then deterministically selects active-only rows while preserving the advisory lock, generic refusal and service-role-only grants. Applied twice only to the local central harness; excluded from salon builds.
 - **Severity**: LOW; closed locally by the real uppercase-stored revoked-fingerprint test (400, unchanged code/revocation, one device). Production deployment remains pending human review.
+
+## Slice 6 human review — migration 005 (K9 void check)
+
+Review additive salon migration `005_bill_void_guard.sql` before any hosted deployment. It checks linked receivable payments and write-offs before void and locks the bill on linked inserts. Local harness application passed; human SQL review remains pending. See K9 above.

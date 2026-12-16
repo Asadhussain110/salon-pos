@@ -11,7 +11,7 @@
 | 3 | Salon.Sync (push, pull, cursors, failure classes, dead-letter, id remap, drift, status) | done (tag slice-3-done at 1d6ef29, created once 2026-11-25) | 11 | 2026-11-25 |
 | 4 | Edge Functions + central migrations 000/001/002/003/004 | done (tag slice-4-done at 44552bd, created once 2026-11-29) | 14 | 2026-11-29 |
 | 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | done (tag slice-5-done, created once 2026-12-12) | 16 | 2026-12-12 |
-| 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | in_progress (6.10 barcode flow delivered, slice re-check pending) | 18 (6.1, 6.2, 6.3, 6.3b, 6.4a, 6.4a2, 6.4b, 6.4c, 6.4-review, 6.4r, 6.5, 6.6, 6.7, 6.8, 6.8b, independent review, 6.9, 6.10) | 2026-12-17 |
+| 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | done (tag slice-6-done) | 19 (through close-out 71) | 2026-12-17 |
 | 7 | Desktop till (open/close/approve, top-up, withdrawal, multi-PC late records) | todo | 0 | - |
 | 8 | Desktop money screens (payouts, expenses, payables, suppliers/purchases, dues, write-off, advances, salary/commission, void) | todo | 0 | - |
 | 9 | Desktop staff, commission rules, schedules, leaves, PIN/fingerprint attendance, enrolment | todo | 0 | - |
@@ -22,7 +22,7 @@
 | 14 | Hardening (E1-E8, perf, a11y, installer, docs) | todo | 0 | - |
 
 ## Iteration Counter
-- Total iterations used: 70 of 250 (52 through slice 5 and 18 in slice 6, 180 remaining).
+- Total iterations used: 71 of 250 (52 through slice 5 and 19 in slice 6, 179 remaining).
 - Budget: 250 (hard cap; raised from 100 by owner amendment 2026-12-08 - see BUDGET_AMENDMENT.md)
 - Slice 4 actual: 14 (4.1, 4.2, 4.3, 4.4, 4.4b, 4.5, 4.6, 4.7 harness hardening, stabilisation 2, independent review, remediation 4.8a/b/c, close-out).
 - Slice 5 actual: 16 (5.1, 5.2, 5.2b, 5.2c, 5.3, 5.4, 5.4b, 5.4c, 5.4d, 5.5, 5.6, 5.6b, 5.7a, 5.7c, 5.7b, close-out 52). Line counts: 5.7a = 316 code+test (172 probe + 144); 5.7c = 413 plus a 63-line harness follow-up; 5.7b = 411 total (AppComposition 168, App shell 70, tests 162 including fixtures). 5.7a is inside ~350; the 5.7c/5.7b cap variances are recorded in CRITIC_LOG.md rather than hidden. Close-out 52 is docs only (evidence, WPF smoke test, owners, tag).
@@ -43,8 +43,8 @@
 |----------|------|-----------------------|
 | CRITICAL/BLOCKER | 0 | none |
 | HIGH/MAJOR | 0 | REV6-1, REV6-2, R68B-1, R68B-2, R64-2, R5-1, R5-2, R5-3 |
-| MEDIUM | 5 | REV6-3 through 9, R68-4, R68B-3, R68B-4, R68-3, R64-1, R64-3, R64-4, R5-4 through R5-8 |
-| LOW/MINOR | 24 (23 previous plus REV6-17) | REV6-10 through 16, R68B-5, R64-5, R64-6 closed, R64-7 accepted. R5-10 through R5-16, R5R-1, R5R-3 and R5R-4 closed previously. |
+| MEDIUM | 5 | F29, R3RR-5, X3-4, C63B-1, C61-3 (all slice 14; reasons below) |
+| LOW/MINOR | 23 | REV6-17 closed at close-out; previous dispositions in CRITIC_LOG.md |
 | UNTRIAGED | 0 | none |
 
 ## Last Verification Summary (2026-12-17, 6.10)
@@ -138,17 +138,19 @@ if ($LASTEXITCODE -eq 0) {
 Iteration 70 rebuilt the filtered source snapshot with 4623 nodes, 12457 edges and 224 communities. Graphify renamed 89 communities from hub nodes. The existing mobile/linux/runner/my_application.h parser warning remains.
 
 ## NEXT ACTION
-slice 6 re-check of the review fixes (DeepSeek, own session), then close
+slice 7 planning (till), awaiting owner approval
 
 ## How to Resume (fresh session)
-Read the slice 6 review dispositions and 6.10 record in CRITIC_LOG.md, then the 6.10 evidence. In a separate DeepSeek session, independently re-check the 6.9 and 6.10 fixes and REV6-17. Start by reviewing CheckoutProductTests, the offline product outbox dependency, the checkout dialog binding and the owner checklist. Apply the exit criteria after the independent re-check.
+Read PROGRESS.md, CRITIC_LOG.md and the master-prompt sections for slice 7. Wait for owner approval before starting slice 7. Use PowerShell 5.1 and run harness suites serially.
 
-PowerShell 5.1 only. PATH resolved SDK 8. Select the process-local 10.0.400 SDK with the existing use.ps1 below. Run one suite at a time with no other harness sessions.
-```powershell
-. "C:\Users\Asad\AppData\Local\Temp\salon64-751603c2-2403-4f14-aff1-8d3e14ba69c9\use.ps1"
-dotnet --version
-& .\tools\harness\setup_harness.ps1
-& .\tools\test_functions.ps1
-Push-Location desktop
-try { dotnet test Salon.slnx --no-restore } finally { Pop-Location }
-```
+## Slice 6 close-out — iteration 71
+
+| MEDIUM | Owner | Reason |
+|---|---|---|
+| F29 | Slice 14 | Full-table dues/open-bill mirror reads need measured bounded queries. |
+| R3RR-5 | Slice 14 | Bound pending-outbox reads with keyset pagination while preserving blocked dependencies. |
+| X3-4 | Slice 14 | Measure and design immediate canonical field merging after ID remap for two-PC unsent edits. |
+| C63B-1 | Slice 14 | Customer search materializes active customers before filtering; measure and bound for large salons. |
+| C61-3 | Slice 14 | Push/pull serialization can delay pull behind a long push on the shared SQLite connection. Measure network wait and separate network I/O from local write gating where safe. |
+
+REV6-17 closed after the independent re-check and close-out verification. See TEST_EVIDENCE.md and CRITIC_LOG.md. Open defects are 0 CRITICAL, 0 HIGH, 5 MEDIUM and 23 LOW. Hardware, configured WPF and hosted-service checks remain with the owner in MANUAL_TESTS.md.

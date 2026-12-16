@@ -4444,3 +4444,19 @@ Before/after SHA-256 matched for every mutated file (`ReceiptRenderer` `E8DE3EF6
 4. **Tag once:** create `slice-6-done` once, without force, on the verified close-out commit after the docs above are committed; do not push from this session (owner pushes). Do not claim configured WPF interaction, physical barcode/printer/drawer hardware or two-PC human runs as verified; those remain documented owner-manual items.
 
 **Re-check verdict:** REV6-1 through REV6-16 **PASS**; REV6-17 **FAIL (open until close-out)**. Open defect position at `bdc1d02`: **0 CRITICAL / 0 HIGH / 5 MEDIUM / 24 LOW**. No product defect was found in the remediation or in the create-product flow; slice 6 is not yet tagged because the close-out steps above remain undone.
+
+## Slice 6 close-out — iteration 71, 2026-12-17
+
+REV6-17 **CLOSED**. The independent re-check at 033dc68 recorded REV6-1..16 PASS and 0 open CRITICAL/HIGH. The close-out reran setup, 43/43 Deno, 629/629 .NET, secret scan, SQL/master hashes and trace. Real output is in TEST_EVIDENCE.md, slice 6 close-out. Trace has 74 AUTO, 0 manual and 57 uncovered for other scopes, exit 1 as expected. All BIL-01..20 are AUTO within the recorded slice scope. The re-check and mutation results above establish non-vacuous coverage.
+
+### Open MEDIUM backlog
+
+| MEDIUM | Owner | Reason |
+|---|---|---|
+| F29 | Slice 14 | Full-table dues/open-bill mirror reads need measured bounded queries. |
+| R3RR-5 | Slice 14 | Bound pending-outbox reads with keyset pagination while preserving blocked dependencies. |
+| X3-4 | Slice 14 | Measure and design immediate canonical field merging after ID remap for two-PC unsent edits. |
+| C63B-1 | Slice 14 | Customer search materializes active customers before filtering; measure and bound for large salons. |
+| C61-3 | Slice 14 | Push/pull serialization can delay pull behind a long push on the shared SQLite connection. Measure network wait and separate network I/O from local write gating where safe. |
+
+Section 3 review uses the independent re-check above. Spec fidelity, money, sync/offline, security and UI checks are supported by its actor, branch, K9, atomicity, remap, licence and mutation evidence. Physical devices, configured WPF and real services remain unverified as listed in MANUAL_TESTS.md. No product or test changes in this close-out. Exit counts are 0 CRITICAL, 0 HIGH, 5 MEDIUM and 23 LOW. Slice 6 is done. Tag only after committing the close-out documents.

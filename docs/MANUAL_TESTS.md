@@ -90,3 +90,12 @@ No human or live-runtime evidence exists yet for:
 4. To test offline sale, first sign in and stage a working session. Disconnect the test PC from the local API, create a new product, and save a cash bill using it. Confirm both actions complete locally. Reconnect and verify the product and bill item sync, with stock handled by the server.
 5. To test a conflict, start two configured test PCs with the same missing barcode. While both are offline, create a product with that barcode on each. Reconnect the first PC and wait for its product to sync. Save the second PC's bill offline, reconnect it, and confirm one server product for that barcode and both local and server bill lines referencing the surviving product ID.
 6. Turn off the flag, then separately turn off the PC setting. In each case confirm Barcode is hidden and the scan cannot open the form.
+
+## Slice 6 unverified items
+
+- Receipt printer, 58/80 mm and Windows queues — not yet run by a human. Follow Checkout hardware steps 1–2.
+- Cash drawer — not yet run by a human. Follow Checkout hardware steps 3–4.
+- Barcode scanner — not yet run by a human. Follow Checkout hardware step 5 and Barcode product creation.
+- Configured WPF click-through, including create-product flow — not yet run by a human. Follow Slice 6 desktop checkout click-through and Barcode product creation.
+- Helper PIN dialog for manager approval — not yet run by a human. Follow checkout click-through step 11 and Checkout hardware step 4.
+- Real GoTrue and hosted Supabase — not yet run by a human. Follow Real Supabase Cloud under owner-controlled authorization. Local mock JWT testing does not verify these services.
