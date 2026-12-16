@@ -10483,3 +10483,66 @@ Central fixture content baseline unchanged: 18/18 tables (admin_audit_log exclud
 10.0.400
 Passed!  - Failed:     0, Passed:   562, Skipped:     0, Total:   562, Duration: 2 m 31 s - Salon.Tests.dll (net10.0)
 ```
+
+### 6.8 focused tests, mutations, WPF startup and integrity checks
+
+```text
+Passed!  - Failed:     0, Passed:    18, Skipped:     0, Total:    18, Duration: 99 ms - Salon.Tests.dll (net10.0)
+
+LIC03_UXX03_Route(activated: True, setup: True, signedIn: True, state: ReadOnly, rollback: False, expected: ReadOnlyCheckout) [FAIL]
+Expected: ReadOnlyCheckout
+Actual:   Checkout
+Failed!  - Failed:     1, Passed:     7, Skipped:     0, Total:     8, Duration: 46 ms - Salon.Tests.dll (net10.0)
+
+BIL20_D9_DirectVoidRequiresPrivilegedRole(role: "helper", expected: False) [FAIL]
+Expected: False
+Actual:   True
+Failed!  - Failed:     1, Passed:     3, Skipped:     0, Total:     4, Duration: 33 ms - Salon.Tests.dll (net10.0)
+```
+
+Both original byte sequences were restored by the mutation runner. The helper mutation checked the platform-neutral permission for 6.8b UI binding.
+
+```text
+WPF window title: Salon POS
+Found: Activate this PC
+Found: PC name
+Found: Activation code
+Found: Activate
+WPF closed, exit code 0.
+```
+
+Windows UI Automation used a new local data directory and localhost central URL. Activation submission, setup, login, WPF checkout interaction, checkout performance and physical peripherals await verification. The local mock-JWT suites exercised the underlying services.
+
+```text
+Salon SQL build twice unchanged: E209EC41E44C66813CB86E8B2880583E53A0A510379B5B2F41AEB15E6DDCFA9A
+ok | 43 passed | 0 failed (25s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+
+SECRET SCAN: clean (570 files scanned, 15 rules)
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+
+Found 131 requirement IDs
+FAIL: 57 requirement(s) not covered by any test:
+Trace totals: 74 AUTO, 0 MANUAL, 57 uncovered. Exit 1.
+```
+
+Trace totals matched 6.7. The secret-scan wrapper excluded environment-name paths before descent and restored the original scanner bytes. Trace and Graphify used a source snapshot filtered before copying any paths.
+
+### 6.8 verification after the licence-gate refinement
+
+```text
+Passed!  - Failed:     0, Passed:   581, Skipped:     0, Total:   581, Duration: 2 m 56 s - Salon.Tests.dll (net10.0)
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:05.35
+
+[graphify watch] Rebuilt: 4363 nodes, 11806 edges, 215 communities
+[graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+```

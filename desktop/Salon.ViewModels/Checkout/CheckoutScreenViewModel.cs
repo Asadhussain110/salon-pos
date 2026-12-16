@@ -3,7 +3,6 @@ using System.Windows.Input;
 using Salon.Core;
 using Salon.Services.Auth;
 using Salon.Services.Checkout;
-using Salon.Services.Licensing;
 
 namespace Salon.ViewModels;
 
@@ -35,9 +34,9 @@ public sealed partial class CheckoutScreenViewModel : WindowViewModel
     public event Action<CheckoutTarget>? FocusRequested;
     public event Action? CancelRequested;
     public CheckoutShortcuts Shortcuts { get; }
-    public bool Writable => _app.Licenses.Current is { EffectiveState: < LicenseState.ReadOnly,
-        IsCheckoutAllowed: true, IsNewBusinessWriteAllowed: true, IsClockRollback: false };
-    private bool CanFinish => _app.Licenses.Current?.IsCheckoutAllowed == true;
+    private ShellRoute Route => ShellRoute.Resolve(true, true, true, _app.Licenses.Current);
+    public bool Writable => Route.CanStartBill;
+    private bool CanFinish => Route.Screen == ShellScreen.Checkout;
     public bool HasOpenBill { get; private set; }
     public bool CanEdit => (HasOpenBill ? CanFinish : Writable) && _saved is null && !_saving;
     public bool IsSaved => _saved is not null;
@@ -86,7 +85,12 @@ public sealed partial class CheckoutScreenViewModel : WindowViewModel
     public ICommand PickCategory => Command(() => Update(nameof(Items)));
     public ICommand Reload => AsyncCommand(LoadAsync);
     public ICommand Add => Edit(() => (SelectedItem ?? throw new BillValidationException("Select an item.")).Add());
-    public ICommand Remove => Edit(() => _cart.Remove(LineId()));
+    public ICommand Remove => AsyncCommand(async () =>
+    {
+        if (!CanEdit) return;
+        Perform(() => _cart.Remove(LineId()));
+        if (Lines.Count == 0) await EndBillAsync();
+    });
     public ICommand SetQuantity => Edit(() => _cart.ChangeQuantity(LineId(), Number(Quantity)));
     public ICommand Assign => Edit(() => _cart.AssignHelper(LineId(),
         Helper?.Id ?? throw new BillValidationException("Select a helper.")));
@@ -148,7 +152,7 @@ public sealed partial class CheckoutScreenViewModel : WindowViewModel
             });
             if (_saved is not null) await EndBillAsync();
         }
-        catch (LicenseStateException) { Message = "Could not verify the licence."; }
+        catch (Exception error) { ShowError(error); }
         finally { _saving = false; Update(); Refresh(); }
     }
 
@@ -180,14 +184,18 @@ public sealed partial class CheckoutScreenViewModel : WindowViewModel
         if (!HasOpenBill || _saving) return;
         _cart.Clear();
         ResetCustomer();
-        try { await EndBillAsync(); } catch (LicenseStateException error) { ShowError(error); }
-        Update(); Refresh();
+        await EndBillAsync();
     }
     private async Task EndBillAsync()
     {
         if (!HasOpenBill) return;
+        var saving = _saving;
+        _saving = true;
         HasOpenBill = false;
-        await _app.Licenses.BillFinishedAndQueuedAsync(default);
+        Refresh();
+        try { await _app.Licenses.BillFinishedAndQueuedAsync(default); }
+        catch (Exception error) { ShowError(error); }
+        finally { _saving = saving; Update(); Refresh(); }
     }
     private void ShowError(Exception error) => Message = error switch
     {

@@ -3996,3 +3996,34 @@ Section 3.2 checks
 8. Confirm the read-only and helper-void tests fail under each isolated mutation. Restore both.
 9. Run the final serial gates and document owner verification.
 10. Self-critique, record actual line counts, rebuild graphify with environment exclusions, and commit.
+
+### STEP 2 GENERATE
+
+Checkpoint daec64d records 18 focused route, shortcut and direct-void permission cases. Checkpoint a547a1f binds the shell, activation, branch-scoped login and sale form. The fallback keeps checkout working on a provisioned PC. Finish setup, recent bills and their dialogs stay in 6.8b.
+
+### STEP 3 VERIFY
+
+Baseline 562/562 .NET and 43/43 Deno. Final .NET 581/581, Deno 43/43, central fixtures 18/18 unchanged. Windows app build zero warnings/errors. Windows UI Automation observed the fresh activation window and clean shutdown. Both mutations failed their intended case and were restored. Secret scan and protected hashes passed. Trace found 74 AUTO and 57 uncovered of 131, the same totals as 6.7. See TEST_EVIDENCE.md for real output.
+
+### STEPS 4–5 CRITIQUE and REFINE
+
+Switched to self-critique under section 3. No in-session reviewer.
+
+| ID | Severity | Location | Reproduction and evidence | Resolution |
+|---|---|---|---|---|
+| R68-1 | HIGH | ShellRoute.cs, Resolve | LIC-03. Route read-only to Checkout. The read-only route test reports expected ReadOnlyCheckout and actual Checkout. | Restored the distinct route. The sale gate uses the same route and denies new bills. |
+| R68-2 | HIGH | ShellRoute.cs, CheckoutPermissions | D9/BIL-20. Admit a helper to direct void. The helper permission case reports expected false and actual true. | Restored privileged-only direct void. 6.8b must bind direct and elevated actions separately. |
+| R68-3 | MEDIUM | CheckoutScreenViewModel.cs, Remove and EndBillAsync | LIC-05. The first draft only released open-bill deferral after save or explicit discard. Removing the last item left the licence provider counting an open bill. | Release deferral when the final item is removed, hold edits during the licence refresh and share the shell gate. LIC05_OpenBillDefersCheckoutRestrictionWithoutAllowingNewBills and the full regression suite passed after the refinement. |
+| R68-4 | MEDIUM | AppComposition.cs, LoadRoster and ReadStaff | D3/D13. A fresh PC has no local staff mapping. Password sign-in needs a staff ID bound to the authenticated user and the existing pull roster comes from the local mirror. The fresh activation smoke used an empty data directory. | 6.8b must seed the authenticated actor and branch mirror safely before FinishSetupViewModel is wired. The existing binding must stay fail-closed. |
+| R68-5 | LOW | MainWindow.xaml, activation screen | UXX-03. The prior window had no actionable controls on a fresh profile. UI Automation on 6.8 found PC name, activation code and Activate, then observed exit code 0. | Closed for startup and form visibility. Activation submission remains in the owner checklist. |
+
+Section 3.2 review
+
+- Scoped specification and permissions use the existing service contracts. The checkout project changes add no SQL schema or server operations. The direct-void permission mutation covers the UI policy that 6.8b will bind. Clock rollback and read-only route tests pass. A manager-PIN dialog and fresh setup require 6.8b.
+- Money and persistence continue through CartViewModel, CheckoutPaymentViewModel and CheckoutSaveService. Regression covers cash/change, credit limits, balanced real local fixture posting, replay, rollback, encryption, and active-actor guards. WPF supplies decimal text input and binds display strings. No money formulas or transaction paths moved into WPF.
+- Network-loss/reconnect, replay and helper-void adversarial cases ran through the local harness. Rollback routing and open-bill deferral ran in the platform-neutral suite. Physical offline checkout, UI-triggered reconnect, peripherals, WPF focus order and performance measurements await the owner checklist. The harness uses mock JWTs.
+- Branding and names are passed as literal WPF text. The logo remains validated by BrandingViewModel. The app has no logo download path. Hardware uses local settings and the flag gate. Auth requests use the activated salon URL and the existing actor-to-auth-user binding.
+
+### STEP 6 RECORD
+
+66 of 250 iterations used. Desktop diff +850/-51 (901 touched). Finish setup and recent bills moved to 6.8b under the checkout fallback. An independent end-of-slice review follows 6.8b. The owner checklist is marked not yet run by a human.
