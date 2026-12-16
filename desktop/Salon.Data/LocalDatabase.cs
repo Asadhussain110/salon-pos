@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Salon.Data;
 
+public sealed class LocalWriteBusyException() : TimeoutException("Local writer gate is busy.");
+
 public sealed class LocalDatabaseIntegrityException(IReadOnlyList<string> results, Exception? innerException = null)
     : InvalidOperationException("Local database quick_check failed; do not open or write this database.", innerException)
 {
@@ -70,6 +72,8 @@ public sealed class LocalDatabase : IDisposable
 
     public void ExitSync()
     {
+        // The interrupting writer may already have timed out. Allow the next sync to run.
+        ResetInterrupt();
         _syncGate.Release();
     }
 
@@ -90,17 +94,23 @@ public sealed class LocalDatabase : IDisposable
         // A writer has priority: cancel the in-flight sync action, then take the write lock.
         lock (_syncInterruptSync)
         {
-            try { _syncInterrupt.Cancel(); } catch (ObjectDisposedException) { }
+            _ = _syncInterrupt.CancelAsync(); // Never run sync callbacks on the checkout thread.
         }
-        _syncGate.Wait();
+        if (!_syncGate.Wait(TimeSpan.FromSeconds(1))) throw new LocalWriteBusyException();
         Volatile.Write(ref _writerThreadId, Environment.CurrentManagedThreadId);
         lock (_writeGateSync)
         {
             if (_writeTransactions++ == 0)
                 _writeTransactionsClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         }
+        ResetInterrupt();
+    }
+
+    private void ResetInterrupt()
+    {
         lock (_syncInterruptSync)
         {
+            if (!_syncInterrupt.IsCancellationRequested) return;
             _syncInterrupt.Dispose();
             _syncInterrupt = new CancellationTokenSource();
         }

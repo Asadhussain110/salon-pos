@@ -63,6 +63,10 @@ public sealed class CheckoutSaveService(LocalDatabase database, TimeProvider? cl
             session.Commit();
             return new(bill.Id, billNo, bill.Total, false);
         }
+        catch (LocalWriteBusyException)
+        {
+            throw new CheckoutSaveException("Sync is busy. Retry checkout.", ["sync_busy"]);
+        }
         catch (Exception error) when (error is DbUpdateException or SqliteException or DeviceIdentityException
                                       or BillValidationException or OverflowException)
         {
