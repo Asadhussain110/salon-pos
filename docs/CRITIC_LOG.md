@@ -4460,3 +4460,7 @@ REV6-17 **CLOSED**. The independent re-check at 033dc68 recorded REV6-1..16 PASS
 | C61-3 | Slice 14 | Push/pull serialization can delay pull behind a long push on the shared SQLite connection. Measure network wait and separate network I/O from local write gating where safe. |
 
 Section 3 review uses the independent re-check above. Spec fidelity, money, sync/offline, security and UI checks are supported by its actor, branch, K9, atomicity, remap, licence and mutation evidence. Physical devices, configured WPF and real services remain unverified as listed in MANUAL_TESTS.md. No product or test changes in this close-out. Exit counts are 0 CRITICAL, 0 HIGH, 5 MEDIUM and 23 LOW. Slice 6 is done. Tag only after committing the close-out documents.
+
+### Slice 6 tag record
+
+`slice-6-done` was created once without force at `6bd14f215f6ad579d246b892b8a96bf1575237ba`. The tag includes the independent PASS verdict, close-out verification, backlog ownership and manual-test record. This follow-up records the tag without moving it.
