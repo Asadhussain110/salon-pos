@@ -16,35 +16,27 @@ public sealed class WindowsCheckout
     {
         _app = app;
         _hardware = ReadHardware(Path.Combine(dataDirectory, "checkout-hardware.json"));
-        if (!string.IsNullOrWhiteSpace(_hardware.DrawerQueue))
-            Drawer = new DrawerService(app.Database, new EscPosDrawer(new WindowsRawPrinter(_hardware.DrawerQueue)),
-                () => Allowed(FeatureFlags.CashDrawer), () => true);
-        Save = new CheckoutSaveService(app.Database, drawer: Drawer);
-        Actions = new ReceiptActions(app.Database, () => Allowed(FeatureFlags.ThermalPrinter),
-            canRecord: () => app.Licenses.Current?.IsNewBusinessWriteAllowed == true, elevation: () => app.Elevation);
-        Barcode = new CheckoutBarcode(app.Database, () => Allowed(FeatureFlags.Barcode));
+        var drawer = string.IsNullOrWhiteSpace(_hardware.DrawerQueue)
+            ? null : new EscPosDrawer(new WindowsRawPrinter(_hardware.DrawerQueue));
+        Hardware = app.CreateCheckoutHardware(Allowed, drawer, () => CanPrintThermal,
+            () => !string.IsNullOrWhiteSpace(_hardware.WindowsQueue), Print, new WindowsBillLinkLauncher());
     }
 
-    public CheckoutSaveService Save { get; }
-    public DrawerService? Drawer { get; }
-    public ReceiptActions Actions { get; }
-    public CheckoutBarcode Barcode { get; }
+    public CheckoutHardware Hardware { get; }
     public bool CanPrintThermal => Allowed(FeatureFlags.ThermalPrinter) && !string.IsNullOrWhiteSpace(_hardware.ThermalQueue)
         && _hardware.ThermalWidth is 58 or 80;
 
-    public void Print(Guid bill, Guid actor, bool thermal)
+    private void Print(ReceiptActions actions, Guid bill, Guid actor, bool thermal)
     {
         if (thermal && CanPrintThermal)
-            Actions.Print(bill, actor, new ThermalPrinter(new WindowsRawPrinter(_hardware.ThermalQueue!), _hardware.ThermalWidth), true);
+            actions.Print(bill, actor, new ThermalPrinter(new WindowsRawPrinter(_hardware.ThermalQueue!), _hardware.ThermalWidth), true);
         else if (!thermal && !string.IsNullOrWhiteSpace(_hardware.WindowsQueue))
-            Actions.Print(bill, actor, new WindowsReceiptPrinter(_hardware.WindowsQueue), false);
+            actions.Print(bill, actor, new WindowsReceiptPrinter(_hardware.WindowsQueue), false);
         else throw new CheckoutSaveException("The selected receipt printer is unavailable.");
     }
 
-    public void Share(Guid bill, Guid actor, BillShareChannel channel) =>
-        Actions.Share(bill, actor, channel, new WindowsBillLinkLauncher());
-
     private bool Allowed(string flag) => _app.Licenses.Current?.IsNewBusinessWriteAllowed == true &&
+        (flag != FeatureFlags.Barcode || _hardware.BarcodeEnabled) &&
         FeatureFlags.IsEnabled(_app.Heartbeat?.Features ?? _app.Activation?.Features, flag);
 
     private static LocalHardware ReadHardware(string path)
@@ -58,7 +50,7 @@ public sealed class WindowsCheckout
     }
 
     private sealed record LocalHardware(string? WindowsQueue = null, string? ThermalQueue = null,
-        int ThermalWidth = 80, string? DrawerQueue = null);
+        int ThermalWidth = 80, string? DrawerQueue = null, bool BarcodeEnabled = true);
 
     private sealed class WindowsBillLinkLauncher : IBillLinkLauncher
     {

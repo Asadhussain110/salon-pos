@@ -107,6 +107,42 @@ public sealed class AppComposition : IAsyncDisposable
         return state;
     }
 
+    internal IReadOnlyList<StaffActor> ReadStaff()
+    {
+        using var db = new SalonDbContext(_database.CreateContextOptions<SalonDbContext>());
+        if (Device is not { } device) return [];
+        var staff = db.Staff.AsNoTracking().Where(row => row.IsActive && row.LeftOn == null &&
+            db.StaffBranches.Any(link => link.StaffId == row.Id && link.BranchId == device.BranchId));
+        return staff.OrderBy(row => row.FullName).Select(row => new StaffActor(row.Id, row.FullName, row.Role)).ToList();
+    }
+
+    internal BannerListViewModel ReadBanners(string? role)
+    {
+        if (Activation is null) return Banners;
+        try
+        {
+            var counts = DeviceSyncStatus.ReadCounts(_database, _clock.GetUtcNow());
+            var heartbeat = Heartbeat?.Current;
+            return BannerListViewModel.Build(new BannerInputs(Licenses.Current, false,
+                heartbeat?.Drift, counts.UnsentCount, counts.DeadCount, heartbeat?.Notices), role is "owner" or "manager");
+        }
+        catch { return BannerListViewModel.Error(); }
+    }
+
+    public CheckoutHardware CreateCheckoutHardware(Func<string, bool> enabled, Salon.Services.Checkout.IDrawer? drawer,
+        Func<bool> thermal, Func<bool> windows, Action<ReceiptActions, Guid, Guid, bool> print,
+        IBillLinkLauncher links)
+    {
+        bool Writable() => Licenses.Current?.IsNewBusinessWriteAllowed == true;
+        var pulse = drawer is null ? null : new DrawerService(_database, drawer, () => enabled(FeatureFlags.CashDrawer), () => true);
+        var receipts = new ReceiptActions(_database, () => enabled(FeatureFlags.ThermalPrinter),
+            canRecord: Writable, elevation: () => Elevation);
+        return new(new CheckoutSaveService(_database, drawer: pulse), receipts,
+            new CheckoutBarcode(_database, () => enabled(FeatureFlags.Barcode)), thermal, windows, pulse,
+            (bill, actor, raw) => print(receipts, bill, actor, raw),
+            (bill, actor, channel) => receipts.Share(bill, actor, channel, links));
+    }
+
     public void Start()
     {
         if (Interlocked.Exchange(ref _started, 1) != 0) return;
@@ -132,7 +168,7 @@ public sealed class AppComposition : IAsyncDisposable
         }
         var actors = new SalonAuthSessionProvider(_options.CentralHttp,
             new DpapiRefreshTokenStore(Path.Combine(_options.DataDirectory, "refresh"), _protector),
-            activation.AnonKey, new LocalStaffAuthBinding(_database));
+            activation.AnonKey, new LocalStaffAuthBinding(_database), new Uri(activation.SalonUrl.TrimEnd('/') + "/"));
         var syncDown = new SyncDownSessionProvider(actors, _options.SyncDownRoster ?? LoadRoster());
         var heartbeat = _options.HeartbeatClientFactory?.Invoke(activation)
             ?? new HeartbeatClient(_options.CentralHttp, _activations, _options.LicensePublicKeys,

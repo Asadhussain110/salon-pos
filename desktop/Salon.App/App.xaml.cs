@@ -12,7 +12,6 @@ public partial class App : Application
 {
     private SingleInstanceGuard? _instanceGuard;
     private AppComposition? _composition;
-    public WindowsCheckout? Checkout { get; private set; }
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -27,10 +26,14 @@ public partial class App : Application
             return;
         }
 
+        var window = new MainWindow();
+        MainWindow = window;
+        window.Show();
         try
         {
             var central = Environment.GetEnvironmentVariable("SALON_CENTRAL_URL");
-            var dataDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SalonPOS");
+            var dataDirectory = Environment.GetEnvironmentVariable("SALON_LOCAL_DATA_DIRECTORY") ??
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SalonPOS");
             _composition = new AppComposition(new AppCompositionOptions
             {
                 DataDirectory = dataDirectory,
@@ -43,14 +46,16 @@ public partial class App : Application
                 AppVersion = typeof(App).Assembly.GetName().Version?.ToString() ?? "0.0.0",
             });
             await _composition.InitializeAsync();
-            Checkout = new WindowsCheckout(_composition, dataDirectory);
+            var hardware = new WindowsCheckout(_composition, dataDirectory).Hardware;
             _composition.Start();
+            await window.BindAsync(new ShellViewModel(_composition,
+                actor => new CheckoutScreenViewModel(_composition, actor, hardware)));
         }
         catch
         {
             // Startup failure must not leave a half-composed background scheduler.
             if (_composition is not null) await _composition.DisposeAsync();
-            Shutdown();
+            window.ShowStartupFailure();
         }
     }
 

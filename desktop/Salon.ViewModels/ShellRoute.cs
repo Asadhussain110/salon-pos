@@ -5,9 +5,9 @@ namespace Salon.ViewModels;
 
 public enum ShellScreen { Activation, FinishSetup, Login, Checkout, ReadOnlyCheckout, Locked, ClockRollback }
 
-public sealed record ShellRoute(ShellScreen Screen, string? Message = null)
+public sealed record ShellRoute(ShellScreen Screen, string? Message = null, bool FinishOnly = false)
 {
-    public bool CanStartBill => Screen == ShellScreen.Checkout;
+    public bool CanStartBill => Screen == ShellScreen.Checkout && !FinishOnly;
 
     public static ShellRoute Resolve(bool activated, bool setup, bool signedIn, LicenseStateResult? license)
     {
@@ -18,10 +18,12 @@ public sealed record ShellRoute(ShellScreen Screen, string? Message = null)
         var writable = license.IsCheckoutAllowed && license.IsNewBusinessWriteAllowed &&
             license.EffectiveState < LicenseState.ReadOnly;
         if (!setup) return writable
-            ? new(ShellScreen.FinishSetup) : new(ShellScreen.Locked, "A writable licence is required to finish setup.");
+            ? new(ShellScreen.FinishSetup, "This PC needs branch and till setup.") : new(ShellScreen.Locked, "A writable licence is required to finish setup.");
         if (!signedIn) return new(ShellScreen.Login);
-        return writable ? new(ShellScreen.Checkout)
-            : new(ShellScreen.ReadOnlyCheckout, "Read-only licence. New bills are unavailable.");
+        if (writable) return new(ShellScreen.Checkout);
+        if (license.IsCheckoutAllowed && license.EffectiveState < LicenseState.ReadOnly)
+            return new(ShellScreen.Checkout, "Finish the open bill before starting another.", FinishOnly: true);
+        return new(ShellScreen.ReadOnlyCheckout, "Read-only licence. New bills are unavailable.");
     }
 }
 

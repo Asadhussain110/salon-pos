@@ -1,0 +1,57 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using Salon.ViewModels;
+
+namespace Salon.App;
+
+public partial class CheckoutView : UserControl
+{
+    public CheckoutView() => InitializeComponent();
+    private CheckoutScreenViewModel? Model => DataContext as CheckoutScreenViewModel;
+
+    private void BindCheckout(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.OldValue is CheckoutScreenViewModel old)
+        {
+            old.FocusRequested -= FocusInput;
+            old.CancelRequested -= AskDiscard;
+        }
+        if (e.NewValue is CheckoutScreenViewModel next)
+        {
+            next.FocusRequested += FocusInput;
+            next.CancelRequested += AskDiscard;
+        }
+    }
+
+    private void FocusInput(CheckoutTarget target) => (target switch
+    {
+        CheckoutTarget.Search => (Control)Search,
+        CheckoutTarget.Customer => Customer,
+        CheckoutTarget.Payment => Payment,
+        CheckoutTarget.Discount => Discount,
+        _ => Barcode,
+    }).Focus();
+
+    private void Shortcut(object sender, KeyEventArgs e) => e.Handled = Model?.Shortcuts.TryExecute(e.Key.ToString()) == true;
+
+    private void Scan(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        Model?.Barcode(Barcode.Text);
+        Barcode.Clear();
+        Barcode.Focus();
+        e.Handled = true;
+    }
+    private void CategoryChanged(object sender, SelectionChangedEventArgs e) => Model?.PickCategory.Execute(null);
+    private void AllCategories(object sender, RoutedEventArgs e) => Categories.SelectedIndex = -1;
+    private void AddItem(object sender, MouseButtonEventArgs e) => Model?.Add.Execute(null);
+    private void Discard(object sender, RoutedEventArgs e) => AskDiscard();
+
+    private async void AskDiscard()
+    {
+        if (Model is { HasOpenBill: true } model && MessageBox.Show(Window.GetWindow(this), "Discard this unsaved bill?",
+            "Discard cart", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
+            await model.DiscardAsync();
+    }
+}

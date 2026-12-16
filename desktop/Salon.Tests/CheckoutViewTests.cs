@@ -26,6 +26,15 @@ public sealed class CheckoutViewTests
     }
 
     [Fact]
+    public void LIC05_OpenBillDefersCheckoutRestrictionWithoutAllowingNewBills()
+    {
+        var license = new LicenseStateResult(LicenseState.Locked, LicenseState.Grace, true, false, true, false, null);
+        var route = ShellRoute.Resolve(true, true, true, license);
+        Assert.Equal(ShellScreen.Checkout, route.Screen);
+        Assert.False(route.CanStartBill);
+    }
+
+    [Fact]
     public void LIC03_MissingDecisionFailsClosed()
     {
         Assert.Equal(ShellScreen.Locked, ShellRoute.Resolve(true, true, true, null).Screen);

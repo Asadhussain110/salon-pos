@@ -73,7 +73,7 @@ public sealed class DpapiRefreshTokenStore(string directory, ILocalKeyProtector 
 
 /// <summary>D3 salon Auth sessions. Access tokens are process-memory only; no credential is logged.</summary>
 public sealed class SalonAuthSessionProvider(HttpClient http, IRefreshTokenStore store, string anonKey,
-    IStaffAuthBinding? binding = null) : IActorSessionProvider
+    IStaffAuthBinding? binding = null, Uri? salonUrl = null) : IActorSessionProvider
 {
     private readonly ConcurrentDictionary<Guid, ActorSession> _access = new();
     private readonly ConcurrentDictionary<Guid, Lazy<Task<ActorSession?>>> _refreshes = new();
@@ -162,7 +162,8 @@ public sealed class SalonAuthSessionProvider(HttpClient http, IRefreshTokenStore
         try
         {
             using var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-            using var request = new HttpRequestMessage(HttpMethod.Post, "auth/v1/token?grant_type=" + grant) { Content = content };
+            var endpoint = new Uri("auth/v1/token?grant_type=" + grant, UriKind.Relative);
+            using var request = new HttpRequestMessage(HttpMethod.Post, salonUrl is null ? endpoint : new Uri(salonUrl, endpoint)) { Content = content };
             request.Headers.Add("apikey", anonKey);
             using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             if (response.StatusCode is HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500) throw new HttpRequestException();

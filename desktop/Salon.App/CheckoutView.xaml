@@ -1,0 +1,102 @@
+<UserControl x:Class="Salon.App.CheckoutView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="clr-namespace:Salon.ViewModels;assembly=Salon.ViewModels"
+             PreviewKeyDown="Shortcut" DataContextChanged="BindCheckout">
+    <UserControl.Resources><BooleanToVisibilityConverter x:Key="Visible"/></UserControl.Resources>
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Top">
+            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock Text="{Binding SavedMessage}" FontWeight="SemiBold"/>
+            <WrapPanel>
+                <Button Content="Discard cart" Click="Discard" Visibility="{Binding HasOpenBill, Converter={StaticResource Visible}}"/>
+                <Button Content="New bill" Command="{Binding NewBill}" Visibility="{Binding IsSaved, Converter={StaticResource Visible}}"/>
+                <Button Content="Windows print" Command="{Binding Print}" Visibility="{Binding ShowPrint, Converter={StaticResource Visible}}"/>
+                <Button Content="Thermal print" Command="{Binding PrintThermal}" Visibility="{Binding ShowThermal, Converter={StaticResource Visible}}"/>
+                <Button Content="WhatsApp" Command="{Binding WhatsApp}" Visibility="{Binding ShowShare, Converter={StaticResource Visible}}"/>
+                <Button Content="Email" Command="{Binding EmailBill}" Visibility="{Binding ShowShare, Converter={StaticResource Visible}}"/>
+                <Button Content="Open drawer" Command="{Binding Drawer}" Visibility="{Binding ShowDrawer, Converter={StaticResource Visible}}"/>
+            </WrapPanel>
+        </StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <Grid IsEnabled="{Binding CanEdit}" Margin="8">
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="2*"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,8,0">
+                            <Label Content="Search (F2)" Target="{Binding ElementName=Search}"/>
+                            <TextBox x:Name="Search" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" MaxLength="100"/>
+                            <TextBlock Text="{Binding CatalogueStatus}" TextWrapping="Wrap"/>
+                            <ComboBox x:Name="Categories" ItemsSource="{Binding Categories}" SelectedItem="{Binding Category}"
+                                      DisplayMemberPath="Name" SelectionChanged="CategoryChanged" AutomationProperties.Name="Category"/>
+                            <Button Content="All categories" Click="AllCategories"/>
+                            <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}" DisplayMemberPath="Display"
+                                     Height="220" MouseDoubleClick="AddItem" AutomationProperties.Name="Catalogue items"/>
+                            <Button Content="Add item" Command="{Binding Add}"/>
+                            <Button Content="Reload catalogue" Command="{Binding Reload}"/>
+                            <TextBox x:Name="Barcode" AutomationProperties.Name="Barcode" MaxLength="129" KeyDown="Scan"
+                                     Visibility="{Binding ShowBarcode, Converter={StaticResource Visible}}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                            <DataGrid ItemsSource="{Binding Lines}" SelectedItem="{Binding Line}" AutoGenerateColumns="False"
+                                      IsReadOnly="True" SelectionMode="Single" Height="210" AutomationProperties.Name="Cart">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Item" Binding="{Binding Description}" Width="*"/>
+                                    <DataGridTextColumn Header="Qty" Binding="{Binding Quantity}"/>
+                                    <DataGridTextColumn Header="Total" Binding="{Binding LineTotalDisplay}"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <WrapPanel>
+                                <TextBox Width="64" Text="{Binding Quantity}" AutomationProperties.Name="Quantity"/>
+                                <Button Content="Set quantity" Command="{Binding SetQuantity}"/>
+                                <Button Content="Remove line" Command="{Binding Remove}"/>
+                            </WrapPanel>
+                            <WrapPanel>
+                                <ComboBox Width="155" ItemsSource="{Binding Helpers}" SelectedItem="{Binding Helper}"
+                                          DisplayMemberPath="FullName" AutomationProperties.Name="Helper for selected service"/>
+                                <Button Content="Assign helper" Command="{Binding Assign}"/>
+                            </WrapPanel>
+                            <Label Content="Discount (F5)" Target="{Binding ElementName=Discount}"/>
+                            <WrapPanel>
+                                <ComboBox Name="Discount" Width="115" ItemsSource="{x:Static vm:CheckoutScreenViewModel.Discounts}" SelectedItem="{Binding Discount}"/>
+                                <TextBox Width="75" Text="{Binding DiscountValue}" AutomationProperties.Name="Discount value"/>
+                                <Button Content="Apply to line" Command="{Binding LineDiscount}"/>
+                                <Button Content="Apply to bill" Command="{Binding BillDiscount}"/>
+                            </WrapPanel>
+                            <Label Content="Customer (F3)" Target="{Binding ElementName=Customer}"/>
+                            <WrapPanel>
+                                <TextBox x:Name="Customer" Width="155" Text="{Binding CustomerSearch}" MaxLength="100"/>
+                                <Button Content="Find" Command="{Binding FindCustomer}"/>
+                                <Button Content="Walk-in" Command="{Binding WalkIn}"/>
+                            </WrapPanel>
+                            <ComboBox ItemsSource="{Binding Customers}" DisplayMemberPath="FullName" SelectedItem="{Binding CustomerChoice}"
+                                      AutomationProperties.Name="Matching customers"/>
+                            <Button Content="Use selected customer" Command="{Binding PickCustomer}"/>
+                            <TextBlock Text="{Binding CurrentCustomer, StringFormat=Customer · {0}}"/>
+                            <Expander Header="New customer"><StackPanel>
+                                <Label Content="Full name" Target="{Binding ElementName=FullName}"/>
+                                <TextBox x:Name="FullName" Text="{Binding CustomerName}" MaxLength="120"/>
+                                <Label Content="Phone" Target="{Binding ElementName=Phone}"/>
+                                <TextBox x:Name="Phone" Text="{Binding CustomerPhone}" MaxLength="40"/>
+                                <Button Content="Create / select customer" Command="{Binding CreateCustomer}"/>
+                            </StackPanel></Expander>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="{Binding Total, StringFormat=Total · {0}}" FontSize="20" FontWeight="SemiBold"/>
+                            <Label Content="Payment method" Target="{Binding ElementName=Method}"/>
+                            <ComboBox x:Name="Method" ItemsSource="{x:Static vm:CheckoutScreenViewModel.Methods}" SelectedItem="{Binding PaymentMethod}"/>
+                            <Label Content="Payment amount (F4)" Target="{Binding ElementName=Payment}"/>
+                            <TextBox x:Name="Payment" Text="{Binding PaymentAmount}"/>
+                            <Label Content="Reference" Target="{Binding ElementName=Reference}"/>
+                            <TextBox x:Name="Reference" Text="{Binding PaymentReference}" MaxLength="60"/>
+                            <Button Content="Add payment" Command="{Binding AddPayment}"/>
+                            <ItemsControl ItemsSource="{Binding Payments}"/>
+                            <Button Content="Clear payments" Command="{Binding ClearPayments}"/>
+                            <TextBlock Text="{Binding PaymentNotice}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding CreditBalance}"/>
+                            <Label Content="Cash tendered" Target="{Binding ElementName=Tendered}"/>
+                            <TextBox x:Name="Tendered" Text="{Binding Tendered}"/>
+                            <Button Content="Set cash tendered" Command="{Binding SetTendered}"/>
+                            <TextBlock Text="{Binding Change, StringFormat=Change · {0}}"/>
+                            <Button Content="Save bill (F9)" Command="{Binding Shortcuts.Save}"/>
+                        </StackPanel>
+                    </Grid>
+                </ScrollViewer>
+    </DockPanel>
+</UserControl>
