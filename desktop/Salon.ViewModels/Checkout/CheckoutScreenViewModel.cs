@@ -133,18 +133,21 @@ public sealed partial class CheckoutScreenViewModel : WindowViewModel
     public ICommand SetTendered => Edit(() => _payment.SetCashTendered(Number(Tendered)));
     public ICommand NewBill => Command(() => Perform(() => { if (Writable && IsSaved) { _saved = null; _cart.Clear(); ResetCustomer(); } }));
 
-    public void Barcode(string value) => Perform(() =>
+    public CreateProductViewModel? Barcode(string value)
     {
-        if (!ShowBarcode) return;
-        Message = _hardware.Barcode.Submit(_cart, _actor.StaffId, value) switch
-        {
-            BarcodeResult.Added => null,
-            BarcodeResult.Invalid => "Enter a valid barcode.",
-            BarcodeResult.OfferCreate => "Product not found. Add the barcode in product setup.",
-            BarcodeResult.Unknown => "Product not found.",
-            _ => "Barcode lookup is unavailable.",
-        };
-    });
+        CreateProductViewModel? create = null;
+        if (ShowBarcode)
+            Perform(() => (create, Message) = _hardware.Barcode.Scan(_cart, _actor.StaffId,
+                value, () => Writable && CanEdit, _app.Clock));
+        return create;
+    }
+
+    public bool SaveProduct(CreateProductViewModel form)
+    {
+        var saved = false;
+        Perform(() => saved = form.TrySave());
+        return saved;
+    }
 
     public async Task LoadAsync()
     {
@@ -170,6 +173,7 @@ public sealed partial class CheckoutScreenViewModel : WindowViewModel
                 if (!CanFinish || (!HasOpenBill && !Writable))
                     throw new CheckoutSaveException("Saving bills is unavailable in this licence state.");
                 _customer.RefreshSelection();
+                _hardware.Barcode.RefreshProductIds(_cart);
                 _saved = _hardware.Save.Save(_payment, _actor.StaffId);
                 Message = _saved.DrawerFailed ? "Bill saved. The drawer did not open." : null;
             });

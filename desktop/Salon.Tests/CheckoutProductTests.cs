@@ -118,7 +118,21 @@ public sealed partial class CheckoutSaveTests
         };
         rest.ConflictRows[("products", "barcode", form.Barcode)] = OutboxPayload.Serialize(server);
 
-        Assert.True(await new OutboxPushWorker(db, new FakeActorSessions().Add(f.Actor), rest).PushPendingAsync() > 0);
+        var clock = new FixedTimeProvider(Now);
+        var worker = new OutboxPushWorker(db, new FakeActorSessions().Add(f.Actor), rest, clock);
+        using (var wait = Context(db))
+        {
+            var product = wait.Outbox.AsNoTracking().Single(row => row.Table == "products");
+            wait.Outbox.Update(product with { NextAttemptAt = Now.AddMinutes(1) });
+            wait.SaveChanges();
+        }
+        Assert.True(await worker.PushPendingAsync() > 0);
+        Assert.DoesNotContain(rest.Batches, batch => batch.Table == "bill_items");
+        clock.Now = Now.AddMinutes(2);
+        Assert.True(await worker.PushPendingAsync() > 0);
+        var itemBatch = Assert.Single(rest.Batches, batch => batch.Table == "bill_items");
+        using var itemPayload = JsonDocument.Parse(Assert.Single(itemBatch.Payloads));
+        Assert.Equal(server.Id, itemPayload.RootElement.GetProperty("product_id").GetGuid());
         barcode.RefreshProductIds(cart);
 
         Assert.Equal(("products", "barcode", form.Barcode), Assert.Single(rest.Fetches));

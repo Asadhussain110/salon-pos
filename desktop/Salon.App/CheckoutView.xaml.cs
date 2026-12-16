@@ -39,10 +39,11 @@ public partial class CheckoutView : UserControl
     private void Scan(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter) return;
-        Model?.Barcode(Barcode.Text);
+        e.Handled = true;
+        if (Model is { } model && model.Barcode(Barcode.Text) is { } form)
+            new CreateProductDialog(form, model.SaveProduct) { Owner = Window.GetWindow(this) }.ShowDialog();
         Barcode.Clear();
         Barcode.Focus();
-        e.Handled = true;
     }
     private void CategoryChanged(object sender, SelectionChangedEventArgs e) => Model?.PickCategory.Execute(null);
     private void AllCategories(object sender, RoutedEventArgs e) => Categories.SelectedIndex = -1;
