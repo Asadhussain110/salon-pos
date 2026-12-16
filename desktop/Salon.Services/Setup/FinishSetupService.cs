@@ -50,6 +50,8 @@ public sealed class FinishSetupService(LocalDatabase database, IActivationStore 
         {
             var context = write.Context;
             EnsureBranchAccess(context, actor, branchId);
+            if (isMainTill && context.Devices.Any(d => d.Id != deviceId && d.BranchId == branchId && d.IsMainTillPc && !d.IsRevoked))
+                throw new FinishSetupException("This branch already has a main till PC.");
             var existing = context.Devices.SingleOrDefault(row => row.Id == deviceId);
             if (existing is not null)
             {
@@ -58,13 +60,15 @@ public sealed class FinishSetupService(LocalDatabase database, IActivationStore 
                 // PC's central device id, so finishing setup may safely complete it.
                 if (existing.IsRevoked)
                     throw new FinishSetupException("This PC has been revoked; ask the owner to activate a replacement.");
-                EnsureBranchAccess(context, actor, existing.BranchId);
+                // R5-5: resume a queued local registration without renaming it on retry.
+                var resume = !context.LocalDevices.Any() && context.Outbox.Any(row => row.Table == "devices" &&
+                    row.Op == "insert" && row.RecordId == deviceId && row.Status == "pending");
+                if (existing.BranchId != branchId || (!resume && existing.Name != name) || existing.IsMainTillPc != isMainTill)
+                    throw new FinishSetupException("Use the branch, PC name and main till setting from the original setup.");
                 device = existing;
             }
             else
             {
-                if (isMainTill && context.Devices.Any(device => device.BranchId == branchId && device.IsMainTillPc && !device.IsRevoked))
-                    throw new FinishSetupException("This branch already has a main till PC.");
                 var now = clock.GetUtcNow();
                 device = new Device(deviceId, branchId, name, NextPrefix(context), "windows", isMainTill, false, now, now);
                 write.Add(device, "devices", "insert", deviceId);

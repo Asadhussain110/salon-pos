@@ -16,6 +16,10 @@ public static class ReceiptRenderer
         var lines = new List<string>();
         AddBlock(lines, string.IsNullOrWhiteSpace(settings?.ReceiptHeader) ? salon : settings.ReceiptHeader);
         lines.Add("Bill " + Clean(bill.BillNo));
+        if (bill.Status == "void")
+            lines.Add(bill.VoidedAt is { } at
+                ? "VOID " + TimeZoneInfo.ConvertTime(at, Karachi).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)
+                : "VOID (date unavailable)");
         lines.Add(TimeZoneInfo.ConvertTime(bill.CreatedAt, Karachi).ToString("dd/MM/yyyy hh:mm tt", CultureInfo.InvariantCulture));
         if (!string.IsNullOrWhiteSpace(bill.CustomerName)) lines.Add(Clean(bill.CustomerName));
         foreach (var item in items)
@@ -30,7 +34,7 @@ public static class ReceiptRenderer
         lines.Add($"Total: {Pkr(bill.Total)}");
         foreach (var payment in payments) lines.Add($"{Clean(payment.Method)}: {Pkr(payment.Amount)}");
         var credit = payments.Where(payment => payment.Method == "credit").Sum(payment => payment.Amount);
-        if (credit > 0) lines.Add($"Credit balance: {Pkr(credit)}");
+        if (credit > 0) lines.Add($"Credit on this bill: {Pkr(credit)}");
         AddBlock(lines, settings?.ReceiptFooter);
         return lines;
     }

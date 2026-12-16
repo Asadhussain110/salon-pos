@@ -9,6 +9,7 @@ public sealed partial class ReceiptActions
 {
     public IReadOnlyList<RecentBill> Recent(Guid sessionStaffId)
     {
+        if (canRecord?.Invoke() == false) throw new CheckoutSaveException("Recent bills are unavailable in this licence state.");
         try
         {
             return database.ReadForWrite(() =>
@@ -25,7 +26,11 @@ public sealed partial class ReceiptActions
                     """).ToList();
             });
         }
-        catch (Exception)
+        catch (DeviceIdentityException)
+        {
+            throw new CheckoutSaveException("Check this PC's device setup before loading recent bills.");
+        }
+        catch (Exception error) when (error is LocalWriteBusyException or Microsoft.Data.Sqlite.SqliteException)
         {
             throw new CheckoutSaveException("Recent bills are unavailable on this PC.");
         }

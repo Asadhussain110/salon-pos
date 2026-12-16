@@ -27,6 +27,7 @@ public sealed partial class ReceiptActions
         };
         var link = Record(billId, actor, name, (db, bill, items, settings, salon) =>
         {
+            if (bill.Status == "void") throw new CheckoutSaveException("Voided bills cannot be shared.");
             if (bill.CustomerId is not Guid id) throw new CheckoutSaveException(CheckoutBlockers.CustomerRequired);
             var customer = db.Customers.AsNoTracking().SingleOrDefault(row => row.Id == id && row.IsActive)
                 ?? throw new CheckoutSaveException("The selected customer is unavailable.");

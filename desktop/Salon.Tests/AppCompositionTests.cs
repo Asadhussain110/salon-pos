@@ -163,6 +163,15 @@ public sealed class AppCompositionTests : IDisposable
         Assert.Equal(saved ? 2 : 0, db.Outbox.Count(row => row.Table == "bill_shares" && row.Status == "pending"));
         if (!writable) await Assert.ThrowsAsync<CheckoutSaveException>(() => hardware.Receipts.VoidAsync(bill, actor, "error"));
         if (!saved) Assert.Throws<CheckoutSaveException>(() => hardware.Receipts.Recent(actor));
+        if (writable)
+        {
+            view.Recent.RequestVoid.Execute(null);
+            view.Recent.ConfirmReason = "error";
+            await view.Recent.ConfirmAsync("");
+            Assert.False(view.ShowShare);
+            Assert.False(view.Recent.ShowShare);
+            Assert.True(view.Recent.ShowPrint);
+        }
     }
 
     private sealed class TestOutput : IBillLinkLauncher, Salon.Services.Checkout.IReceiptPrinter
@@ -355,11 +364,14 @@ public sealed class AppCompositionTests : IDisposable
         Assert.InRange(pullTimer.Delays[0], TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(3));
     }
 
-    [Fact(DisplayName = "LIC-05 R5R-4: sync pauses while the licence forbids writes and resumes after refresh")]
-    public async Task LIC05_R5R_4_LicenseWritePause()
+    [Theory(DisplayName = "LIC-05 R5R-4: sync pauses while the licence forbids writes and resumes after refresh")]
+    [InlineData(LicenseState.ReadOnly)]
+    [InlineData(LicenseState.Grace)]
+    public async Task LIC05_R5R_4_LicenseWritePause(LicenseState state)
     {
         var push = new FakePush(); var pull = new FakePull();
-        var licenses = new FakeLicenses { Current = FakeLicenses.ReadOnly };
+        var licenses = new FakeLicenses { Current = state == LicenseState.ReadOnly ? FakeLicenses.ReadOnly :
+            FakeLicenses.Active with { ComputedState = state, EffectiveState = state } };
         var pushTimer = new FakeTimer(); var pullTimer = new FakeTimer();
         await using var composition = await ComposeAsync(new FakeHeartbeat(), new FakeTimer(), Guid.NewGuid(),
             outbox: push, pull: pull, licenses: licenses, sync: SyncOptions(pushTimer, pullTimer));

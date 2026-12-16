@@ -9,7 +9,7 @@
             <TextBlock Text="{Binding SavedMessage}" FontWeight="SemiBold"/>
             <WrapPanel>
                 <Button Content="Discard cart" Click="Discard" Visibility="{Binding HasOpenBill, Converter={StaticResource Visible}}"/>
-                <Button Content="New bill" Command="{Binding NewBill}" Visibility="{Binding IsSaved, Converter={StaticResource Visible}}"/>
+                <Button Content="New bill" Command="{Binding NewBill}" Visibility="{Binding CanStartNext, Converter={StaticResource Visible}}"/>
                 <Button Content="Windows print" Command="{Binding Print}" Visibility="{Binding ShowPrint, Converter={StaticResource Visible}}"/>
                 <Button Content="Thermal print" Command="{Binding PrintThermal}" Visibility="{Binding ShowThermal, Converter={StaticResource Visible}}"/>
                 <Button Content="WhatsApp" Command="{Binding WhatsApp}" Visibility="{Binding ShowShare, Converter={StaticResource Visible}}"/>

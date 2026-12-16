@@ -8,7 +8,8 @@ public sealed class RecentBillsViewModel(StaffActor actor, Func<bool> writable, 
     Func<IReadOnlyList<StaffActor>> approvers, Func<bool> windowsPrinter, Func<bool> thermalPrinter,
     Action<Guid, bool> print, Action<Guid, BillShareChannel> share,
     Func<Guid, string, Func<(Guid Manager, string Pin)?>?, Task> voidBill,
-    Func<bool>? drawerAvailable = null, Func<Guid, string, Task>? openDrawer = null) : WindowViewModel
+    Func<bool>? drawerAvailable = null, Func<Guid, string, Task>? openDrawer = null,
+    Func<bool>? savedAllowed = null) : WindowViewModel
 {
     private BillRow? _selected;
     private Func<string, Task>? _confirm;
@@ -24,9 +25,11 @@ public sealed class RecentBillsViewModel(StaffActor actor, Func<bool> writable, 
     public bool NeedsReason { get; private set; }
     public bool IsConfirming => _confirm is not null;
     private bool CanAct => writable() && !_busy && !IsConfirming;
-    public bool ShowPrint => CanAct && Selected is not null && windowsPrinter();
-    public bool ShowThermal => CanAct && Selected is not null && thermalPrinter();
-    public bool ShowShare => CanAct && Selected is not null;
+    private bool CanRead => savedAllowed?.Invoke() ?? writable();
+    private bool CanReprint => CanRead && !_busy && !IsConfirming;
+    public bool ShowPrint => CanReprint && Selected is not null && windowsPrinter();
+    public bool ShowThermal => CanReprint && Selected is not null && thermalPrinter();
+    public bool ShowShare => CanReprint && Selected?.Status == "completed";
     public bool ShowDirectVoid => CheckoutPermissions.CanVoidDirectly(actor.Role, CanAct, Selected?.Status);
     public bool ShowManagerVoid => CheckoutPermissions.CanRequestVoid(actor.Role, CanAct, Selected?.Status);
     public bool ShowDrawerApproval => CanAct && actor.Role == "helper" && drawerAvailable?.Invoke() == true;
@@ -62,6 +65,7 @@ public sealed class RecentBillsViewModel(StaffActor actor, Func<bool> writable, 
 
     public void Refresh()
     {
+        if (!CanRead && Bills.Count != 0) { Bills = []; _selected = null; Update(); }
         foreach (var property in new[] { nameof(ShowPrint), nameof(ShowThermal), nameof(ShowShare),
             nameof(ShowDirectVoid), nameof(ShowManagerVoid), nameof(ShowDrawerApproval) }) Update(property);
         if (IsConfirming && !writable() && !_busy) CancelConfirmation();
@@ -69,6 +73,7 @@ public sealed class RecentBillsViewModel(StaffActor actor, Func<bool> writable, 
 
     private void Read()
     {
+        if (!CanRead) { Bills = []; _selected = null; return; }
         var id = Selected?.BillId;
         Bills = load().Select(row => new BillRow(row)).ToArray();
         _selected = Bills.FirstOrDefault(bill => bill.BillId == id);

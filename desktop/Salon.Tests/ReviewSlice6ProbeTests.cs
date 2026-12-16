@@ -10,6 +10,18 @@ namespace Salon.Tests;
 public sealed partial class CheckoutSaveTests
 {
     [Fact]
+    public void BIL19_Clock()
+    {
+        using var db = Open("clock"); var f = Seed(db);
+        var clock = new FixedTimeProvider(Now);
+        var customer = new LocalCustomerDirectory(db, clock).CreateOrGet("Guest", "03211234567", f.Actor);
+        new CheckoutSaveService(db, clock).Save(Vm(Cart(f)), f.Actor);
+        using var c = Context(db);
+        var row = c.Customers.Single(x => x.Id == customer.Id);
+        Assert.Equal((Now, Now, Now), (row.CreatedAt, row.UpdatedAt, c.BillCounters.Single().UpdatedAt));
+    }
+
+    [Fact]
     public void BIL07_P5_InactivePhoneRefused()
     {
         using var db = Open("inactive"); var f = Seed(db);

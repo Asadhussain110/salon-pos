@@ -159,7 +159,7 @@ public sealed class SyncLoop : IAsyncDisposable
     }
 
     private bool WritesForbidden() =>
-        _outbox.LicensePaused || _licenses.Current is not { IsNewBusinessWriteAllowed: true };
+        _outbox.LicensePaused || !BillAccess.For(_licenses.Current).Writable;
 
     private async Task WaitForGateAsync(CancellationToken cancellationToken)
     {

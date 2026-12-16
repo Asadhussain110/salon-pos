@@ -10,8 +10,10 @@ public static class CustomerRules
     public static bool IsWalkInAllowed(bool hasCreditLine, bool isSharing) =>
         CheckoutRules.IsWalkInAllowed(hasCreditLine, isSharing);
 }
-public sealed class CustomerWriteException()
-    : InvalidOperationException("Customer could not be saved on this PC.");
+public sealed class CustomerWriteException(bool inactive = false)
+    : InvalidOperationException(inactive
+        ? "Customer is inactive. Use the existing record or ask the owner to reactivate."
+        : "Customer could not be saved on this PC.");
 public sealed record CustomerSummary(Guid Id, string Phone, string FullName, bool CreditAllowed, decimal? CreditLimit, bool IsActive)
 {
     public string FullNameHtml => WebUtility.HtmlEncode(FullName);
@@ -19,7 +21,7 @@ public sealed record CustomerSummary(Guid Id, string Phone, string FullName, boo
         $"CustomerSummary {{ Id = {Id}, CreditAllowed = {CreditAllowed}, IsActive = {IsActive} }}";
 }
 /// <summary>BIL-07/D8: local-mirror customer lookup and create; no network or sync path.</summary>
-public sealed class LocalCustomerDirectory(LocalDatabase database)
+public sealed class LocalCustomerDirectory(LocalDatabase database, TimeProvider? clock = null)
 {
     public const int MaxQueryLength = 100;
     public const int MaxNameLength = 120;
@@ -62,8 +64,9 @@ public sealed class LocalCustomerDirectory(LocalDatabase database)
             throw new CustomerWriteException();
         var existing = session.Context.Customers.AsNoTracking()
             .FirstOrDefault(row => row.Phone == parsed.Digits);
+        if (existing is { IsActive: false }) throw new CustomerWriteException(inactive: true);
         if (existing is not null) return ToSummary(existing);
-        var now = DateTimeOffset.UtcNow;
+        var now = (clock ?? TimeProvider.System).GetUtcNow();
         var customer = new Customer(UuidV7.NewGuid(), parsed.Digits, name, null, null, null,
             true, null, true, identity.DeviceId, actorStaffId, now, now);
         session.Add(customer, "customers", "insert", customer.Id);

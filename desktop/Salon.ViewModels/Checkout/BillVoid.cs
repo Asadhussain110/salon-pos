@@ -40,7 +40,7 @@ public sealed partial class ReceiptActions
         {
             using var session = LocalWriteSession.Begin(database, actor);
             var db = session.Context;
-            if (canRecord?.Invoke() == false) throw new CheckoutSaveException("Void unavailable in this licence state.");
+            if (canRecord?.Invoke() == false || canVoid?.Invoke() == false) throw new CheckoutSaveException("Void unavailable in this licence state.");
             var branch = DeviceIdentityStore.GetRequired(db).BranchId;
             if (CheckoutActor.Require(db, actor, branch) is not ("manager" or "owner") ||
                 (actor != sessionStaffId && CheckoutActor.Require(db, sessionStaffId, branch) != "helper"))
@@ -57,8 +57,7 @@ public sealed partial class ReceiptActions
             var at = (clock ?? TimeProvider.System).GetUtcNow();
             var patch = new { Status = "void", VoidReason = reason, VoidedBy = actor, VoidedAt = at };
             db.Entry(bill).CurrentValues.SetValues(patch);
-            var parent = db.Outbox.Where(x => x.Table == "bills" && x.RecordId == billId &&
-                x.Op == "insert" && x.Status != "done").Select(x => (Guid?)x.Id).SingleOrDefault();
+            var parent = CheckoutSaveService.PendingInsert(db, "bills", billId)?.Id;
             session.Enqueue("bills", "update", billId, patch, parent);
             db.BillVoidAudits.Add(new(billId, sessionStaffId, actor, at));
             session.Commit();

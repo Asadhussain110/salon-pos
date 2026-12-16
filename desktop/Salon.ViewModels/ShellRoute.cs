@@ -5,6 +5,17 @@ namespace Salon.ViewModels;
 
 public enum ShellScreen { Activation, FinishSetup, Login, Checkout, ReadOnlyCheckout, Locked, ClockRollback }
 
+internal readonly record struct BillAccess(bool Saved, bool Writable)
+{
+    public static BillAccess For(LicenseStateResult? state)
+    {
+        if (state is null || state.IsClockRollback || state.ComputedState == LicenseState.Locked ||
+            state.EffectiveState == LicenseState.Locked) return default;
+        return new(true, state.IsCheckoutAllowed && state.IsNewBusinessWriteAllowed &&
+            state.ComputedState < LicenseState.Grace && state.EffectiveState < LicenseState.Grace);
+    }
+}
+
 public sealed record ShellRoute(ShellScreen Screen, string? Message = null, bool FinishOnly = false)
 {
     public bool CanStartBill => Screen == ShellScreen.Checkout && !FinishOnly;
@@ -15,13 +26,12 @@ public sealed record ShellRoute(ShellScreen Screen, string? Message = null, bool
         if (license?.IsClockRollback == true) return new(ShellScreen.ClockRollback, "Fix the PC date/time");
         if (license is null || license.EffectiveState == LicenseState.Locked)
             return new(ShellScreen.Locked, "Licence locked. Refresh the licence to continue.");
-        var writable = license.IsCheckoutAllowed && license.IsNewBusinessWriteAllowed &&
-            license.EffectiveState < LicenseState.ReadOnly;
+        var writable = BillAccess.For(license).Writable;
         if (!setup) return writable
             ? new(ShellScreen.FinishSetup, "This PC needs branch and till setup.") : new(ShellScreen.Locked, "A writable licence is required to finish setup.");
         if (!signedIn) return new(ShellScreen.Login);
         if (writable) return new(ShellScreen.Checkout);
-        if (license.IsCheckoutAllowed && license.EffectiveState < LicenseState.ReadOnly)
+        if (license.IsCheckoutAllowed && license.EffectiveState < license.ComputedState)
             return new(ShellScreen.Checkout, "Finish the open bill before starting another.", FinishOnly: true);
         return new(ShellScreen.ReadOnlyCheckout, "Read-only licence. New bills are unavailable.");
     }

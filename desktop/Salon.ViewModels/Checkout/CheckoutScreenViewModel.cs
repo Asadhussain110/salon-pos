@@ -31,8 +31,12 @@ public sealed partial class CheckoutScreenViewModel : WindowViewModel
             () => app.ReadStaff().Where(staff => staff.Role is "owner" or "manager").ToArray(),
             hardware.WindowsPrinter, hardware.Thermal, (id, thermal) => hardware.Print(id, actor.StaffId, thermal),
             (id, channel) => hardware.Share(id, actor.StaffId, channel),
-            (id, reason, prompt) => hardware.Receipts.VoidAsync(id, actor.StaffId, reason, prompt),
-            () => hardware.Drawer?.Available == true, OpenElevatedDrawerAsync);
+            async (id, reason, prompt) =>
+            {
+                await hardware.Receipts.VoidAsync(id, actor.StaffId, reason, prompt);
+                if (_saved?.BillId == id) { _voided = id; Update(nameof(ShowShare)); }
+            },
+            () => hardware.Drawer?.Available == true, OpenElevatedDrawerAsync, () => _app.BillAccess.Saved);
         Shortcuts = new(value => FocusRequested?.Invoke(value), async () => await SaveAsync(),
             () => CancelRequested?.Invoke(), () => CanEdit);
     }
@@ -53,6 +57,7 @@ public sealed partial class CheckoutScreenViewModel : WindowViewModel
         });
     }
     private ShellRoute Route => ShellRoute.Resolve(true, true, true, _app.Licenses.Current);
+    public bool CanStartNext => IsSaved && Writable;
     public bool Writable => Route.CanStartBill;
     private bool CanFinish => Route.Screen == ShellScreen.Checkout;
     public bool HasOpenBill { get; private set; }
@@ -126,7 +131,7 @@ public sealed partial class CheckoutScreenViewModel : WindowViewModel
         new PaymentLine(PaymentMethod, Number(PaymentAmount), PaymentReference))));
     public ICommand ClearPayments => Edit(() => _payment.SetPayments([]));
     public ICommand SetTendered => Edit(() => _payment.SetCashTendered(Number(Tendered)));
-    public ICommand NewBill => Command(() => Perform(() => { if (IsSaved) { _saved = null; _cart.Clear(); ResetCustomer(); } }));
+    public ICommand NewBill => Command(() => Perform(() => { if (Writable && IsSaved) { _saved = null; _cart.Clear(); ResetCustomer(); } }));
 
     public void Barcode(string value) => Perform(() =>
     {
@@ -176,7 +181,7 @@ public sealed partial class CheckoutScreenViewModel : WindowViewModel
 
     public void Refresh()
     {
-        foreach (var property in new[] { nameof(CanEdit), nameof(ShowBarcode), nameof(ShowThermal), nameof(ShowPrint),
+        foreach (var property in new[] { nameof(CanEdit), nameof(CanStartNext), nameof(ShowBarcode), nameof(ShowThermal), nameof(ShowPrint),
             nameof(ShowShare), nameof(ShowDrawer) }) Update(property);
         ((CheckoutCommand)Shortcuts.Save).Refresh();
         Recent.Refresh();
@@ -226,7 +231,7 @@ public sealed partial class CheckoutScreenViewModel : WindowViewModel
     private static decimal Number(string value) => decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var number)
         ? number : throw new BillValidationException("Enter a valid number.");
     private decimal DiscountAmount() => Discount == DiscountType.None ? 0 : Number(DiscountValue);
-    private CustomerLookupViewModel NewCustomer() => new(new LocalCustomerDirectory(_app.Database), _cart, _actor.StaffId, _app.Device?.DeviceId);
+    private CustomerLookupViewModel NewCustomer() => new(new LocalCustomerDirectory(_app.Database, _app.Clock), _cart, _actor.StaffId, _app.Device?.DeviceId);
     private void ResetCustomer() { _customer = NewCustomer(); _cart.SetCustomer(null); }
 
     public sealed record SaleItem(string Name, decimal Price, Action Add)

@@ -35,7 +35,7 @@ public static class BillNumbers
 /// </summary>
 public static class BillNumberCounter
 {
-    public static string Next(LocalDatabase database, Action<SalonDbContext, DeviceIdentity>? validate = null)
+    public static string Next(LocalDatabase database, Action<SalonDbContext, DeviceIdentity>? validate = null, TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(database);
 
@@ -64,7 +64,7 @@ public static class BillNumberCounter
                 """;
             write.Parameters.AddWithValue("$prefix", identity.BillPrefix);
             write.Parameters.AddWithValue("$number", next);
-            write.Parameters.AddWithValue("$updated", DateTimeOffset.UtcNow);
+            write.Parameters.AddWithValue("$updated", (clock ?? TimeProvider.System).GetUtcNow());
             write.ExecuteNonQuery();
         }
         transaction.Commit();

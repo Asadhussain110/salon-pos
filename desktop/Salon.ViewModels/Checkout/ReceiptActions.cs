@@ -7,7 +7,8 @@ using Salon.Services.Checkout;
 namespace Salon.ViewModels;
 
 public sealed partial class ReceiptActions(LocalDatabase database, Func<bool> thermalEnabled,
-    TimeProvider? clock = null, Func<bool>? canRecord = null, Func<Salon.Services.Auth.PinElevationService?>? elevation = null)
+    TimeProvider? clock = null, Func<bool>? canRecord = null, Func<Salon.Services.Auth.PinElevationService?>? elevation = null,
+    Func<bool>? canVoid = null)
 {
     public void Print(Guid billId, Guid actor, IReceiptPrinter printer, bool thermal)
     {
@@ -35,8 +36,7 @@ public sealed partial class ReceiptActions(LocalDatabase database, Func<bool> th
             var items = db.BillItems.AsNoTracking().Where(row => row.BillId == billId).OrderBy(row => row.Id).ToList();
             var result = prepare(db, bill, items, db.SalonSettings.AsNoTracking().SingleOrDefault(),
                 db.AppState.AsNoTracking().Select(row => row.SalonName).SingleOrDefault() ?? "Salon");
-            var parent = db.Outbox.Where(row => row.Table == "bills" && row.RecordId == billId &&
-                row.Op == "insert" && row.Status != "done").Select(row => (Guid?)row.Id).SingleOrDefault();
+            var parent = CheckoutSaveService.PendingInsert(db, "bills", billId)?.Id;
             var share = new BillShare(UuidV7.NewGuid(), billId, device.BranchId, device.DeviceId, channel, null,
                 (clock ?? TimeProvider.System).GetUtcNow(), actor, default);
             session.Add(share, "bill_shares", "insert", share.Id, parent);

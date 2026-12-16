@@ -35,7 +35,7 @@ public sealed class WindowsCheckout
         else throw new CheckoutSaveException("The selected receipt printer is unavailable.");
     }
 
-    private bool Allowed(string flag) => _app.Licenses.Current?.IsNewBusinessWriteAllowed == true &&
+    private bool Allowed(string flag) =>
         (flag != FeatureFlags.Barcode || _hardware.BarcodeEnabled) &&
         FeatureFlags.IsEnabled(_app.Heartbeat?.Features ?? _app.Activation?.Features, flag);
 

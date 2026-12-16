@@ -10783,3 +10783,25 @@ Expected: typeof(Salon.Services.Checkout.CustomerWriteException)
    Assert.Empty() Failure: Collection was not empty
 Failed!  - Failed:     9, Passed:     2, Skipped:     0, Total:    11, Duration: 3 s - Salon.Tests.dll (net10.0)
 ```
+
+### Checkpoint 2 â€¢ focused pass, broader R5-5 recovery failure, then 47-test recheck
+
+```text
+Passed!  - Failed:     0, Passed:    32, Skipped:     0, Total:    32, Duration: 3 s - Salon.Tests.dll (net10.0)
+  Failed D13 R5-5: a crash after the device commit but before identity activation is recoverable [124 ms]
+   Salon.Services.Setup.FinishSetupException : Use the branch, PC name and main till setting from the original setup.
+Failed!  - Failed:     1, Passed:    46, Skipped:     0, Total:    47, Duration: 3 s - Salon.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:    47, Skipped:     0, Total:    47, Duration: 3 s - Salon.Tests.dll (net10.0)
+```
+
+### Mutation 5 â€¢ disabled void line and sharing refusal separately
+
+```text
+  Failed BIL-13/UXX-01/UXX-02/SEC-05: 58 and 80 mm golden ESC/POS bytes(width: 80, header: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789?\n") [21 ms]
+  Failed BIL-13/UXX-01/UXX-02/SEC-05: 58 and 80 mm golden ESC/POS bytes(width: 58, header: "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345\n6789?\n") [< 1 ms]
+Failed!  - Failed:     2, Passed:     0, Skipped:     0, Total:     2, Duration: 48 ms - Salon.Tests.dll (net10.0)
+Salon.Services/Checkout/ReceiptRenderer.cs [bill.Status == "void" -> bill.Status == "inactive"] restored SHA256 E8DE3EF64E8ED35B73567E060A823F6306F83E2E71BCD292D575C9E9C0F7BD0B
+  Failed Salon.Tests.CheckoutSaveTests.BIL13_BIL17_P7_Void [1 s]
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 1 s - Salon.Tests.dll (net10.0)
+Salon.ViewModels/Checkout/BillSharing.cs [bill.Status == "void" -> bill.Status == "inactive"] restored SHA256 E5A9382390EED89E98F9C5E72F615C3D18ACF9F1FFDCD3E2BF0FD7B969317AB3
+```

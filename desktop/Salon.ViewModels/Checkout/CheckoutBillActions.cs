@@ -4,9 +4,10 @@ namespace Salon.ViewModels;
 
 public sealed partial class CheckoutScreenViewModel
 {
-    public bool ShowThermal => Writable && IsSaved && _hardware.Thermal();
-    public bool ShowPrint => Writable && IsSaved && _hardware.WindowsPrinter();
-    public bool ShowShare => Writable && IsSaved;
+    public bool ShowThermal => _app.BillAccess.Saved && IsSaved && _hardware.Thermal();
+    public bool ShowPrint => _app.BillAccess.Saved && IsSaved && _hardware.WindowsPrinter();
+    private Guid? _voided;
+    public bool ShowShare => _app.BillAccess.Saved && IsSaved && _saved?.BillId != _voided;
     public bool ShowDrawer => Writable && IsSaved && _actor.Role is ("owner" or "manager") && _hardware.Drawer?.Available == true;
     public ICommand Print => PrintBill(false);
     public ICommand PrintThermal => PrintBill(true);

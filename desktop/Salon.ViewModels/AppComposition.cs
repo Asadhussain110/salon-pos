@@ -130,6 +130,8 @@ public sealed class AppComposition : IAsyncDisposable
         Sync?.RequestPull();
     }
 
+    internal TimeProvider Clock => _clock;
+    internal BillAccess BillAccess => BillAccess.For(Licenses.Current);
     internal IReadOnlyList<StaffActor> ReadStaff()
     {
         using var db = new SalonDbContext(_database.CreateContextOptions<SalonDbContext>());
@@ -155,12 +157,12 @@ public sealed class AppComposition : IAsyncDisposable
         Func<bool> thermal, Func<bool> windows, Action<ReceiptActions, Guid, Guid, bool> print,
         IBillLinkLauncher links)
     {
-        bool Writable() => Licenses.Current?.IsNewBusinessWriteAllowed == true;
-        var pulse = drawer is null ? null : new DrawerService(_database, drawer, () => enabled(FeatureFlags.CashDrawer), () => true);
+        var pulse = drawer is null ? null : new DrawerService(_database, drawer, () => enabled(FeatureFlags.CashDrawer), () => BillAccess.Writable, _clock);
         var receipts = new ReceiptActions(_database, () => enabled(FeatureFlags.ThermalPrinter),
-            canRecord: Writable, elevation: () => Elevation);
-        return new(new CheckoutSaveService(_database, drawer: pulse), receipts,
-            new CheckoutBarcode(_database, () => enabled(FeatureFlags.Barcode)), thermal, windows, pulse,
+            _clock, canRecord: () => BillAccess.Saved, elevation: () => Elevation, canVoid: () => BillAccess.Writable);
+        return new(new CheckoutSaveService(_database, _clock, pulse,
+            () => ShellRoute.Resolve(true, true, true, Licenses.Current).Screen == ShellScreen.Checkout), receipts,
+            new CheckoutBarcode(_database, () => BillAccess.Writable && enabled(FeatureFlags.Barcode)), thermal, windows, pulse,
             (bill, actor, raw) => print(receipts, bill, actor, raw),
             (bill, actor, channel) => receipts.Share(bill, actor, channel, links));
     }
@@ -208,7 +210,7 @@ public sealed class AppComposition : IAsyncDisposable
         _scheduler = new HeartbeatScheduler(async ct =>
         {
             await cycle.RunAsync(ct);
-            if (_licenses.Current is { IsNewBusinessWriteAllowed: true })
+            if (BillAccess.Writable)
             {
                 Outbox?.ResumeLicenseAfterTokenRefresh();
                 Pull?.ResumeLicenseAfterTokenRefresh();

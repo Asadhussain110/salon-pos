@@ -18,7 +18,8 @@ public sealed class CheckoutSaveException(string message, IReadOnlyList<string>?
 }
 
 /// <summary>ADR-003/014: one durable number allocation, then one atomic sale per cart revision.</summary>
-public sealed class CheckoutSaveService(LocalDatabase database, TimeProvider? clock = null, DrawerService? drawer = null)
+public sealed class CheckoutSaveService(LocalDatabase database, TimeProvider? clock = null, DrawerService? drawer = null,
+    Func<bool>? canSave = null)
 {
     public CheckoutSaveResult Save(CheckoutPaymentViewModel checkout, Guid actorStaffId,
         bool isSharing = false, string? note = null)
@@ -43,7 +44,7 @@ public sealed class CheckoutSaveService(LocalDatabase database, TimeProvider? cl
             if (existing != null) return existing;
             // ADR-003 allocates only after preflight.
             var billNo = BillNumberCounter.Next(database,
-                (context, device) => RequireActor(context, actorStaffId, device));
+                (context, device) => RequireActor(context, actorStaffId, device), clock);
             Guid savedId;
             decimal total;
             using (var session = LocalWriteSession.Begin(database, actorStaffId))
@@ -88,12 +89,18 @@ public sealed class CheckoutSaveService(LocalDatabase database, TimeProvider? cl
         }
     }
 
+    internal static OutboxMessage? PendingInsert(SalonDbContext db, string table, Guid id)
+    {
+        var matches = db.Outbox.AsNoTracking().Where(row => row.Table == table && row.Op == "insert" &&
+            row.RecordId == id && row.Status != "done").Take(2).ToList();
+        if (matches.Count > 1) throw new CheckoutSaveException("Duplicate pending inserts. Ask the owner to check sync.");
+        return matches.SingleOrDefault();
+    }
+
     private static Guid? CustomerInsert(SalonDbContext db, Guid? customerId)
     {
         if (customerId is not Guid id) return null;
-        var parent = db.Outbox.AsNoTracking()
-            .Where(row => row.Table == "customers" && row.Op == "insert" && row.RecordId == id && row.Status != "done")
-            .Select(row => new { row.Id, row.Status }).SingleOrDefault();
+        var parent = PendingInsert(db, "customers", id);
         if (parent?.Status == "dead")
             throw new CheckoutSaveException("Resolve the customer sync error before saving this bill.");
         return parent?.Id;
@@ -136,8 +143,9 @@ public sealed class CheckoutSaveService(LocalDatabase database, TimeProvider? cl
     {
         if (!readiness.IsReady) throw new CheckoutSaveException("Checkout is not ready to save.", readiness.Blockers);
     }
-    private static DeviceIdentity RequireActor(SalonDbContext db, Guid actor, DeviceIdentity? identity = null)
+    private DeviceIdentity RequireActor(SalonDbContext db, Guid actor, DeviceIdentity? identity = null)
     {
+        if (canSave?.Invoke() == false) throw new CheckoutSaveException("Saving bills is unavailable in this licence state.");
         identity ??= DeviceIdentityStore.GetRequired(db);
         CheckoutActor.Require(db, actor, identity.BranchId);
         return identity;
