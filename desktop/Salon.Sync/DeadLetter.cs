@@ -147,7 +147,7 @@ public static class DeadLetters
     {
         using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
         var staff = context.Staff.AsNoTracking().SingleOrDefault(row => row.Id == actorStaffId);
-        if (staff is not { Role: "manager" or "owner", IsActive: true } || staff.LeftOn is not null)
+        if (staff is not { Role: "manager" or "owner" } || !StaffAccess.IsWorking(staff))
             throw new DeadLetterPermissionException(actorStaffId);
     }
 }

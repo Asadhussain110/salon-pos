@@ -51,10 +51,10 @@ public sealed class StaffPinAdminService(LocalDatabase database, TimeProvider cl
         var target = (from staff in context.Staff.AsNoTracking()
                       join secret in context.StaffPrivate.AsNoTracking() on staff.Id equals secret.StaffId
                       where staff.Id == targetStaffId
-                      select new { staff.Role, staff.IsActive, staff.LeftOn, secret.PinHash }).SingleOrDefault();
+                      select new { staff.Role, Staff = staff, secret.PinHash }).SingleOrDefault();
         var decision = StaffPinPolicy.Evaluate(actorStaffId, actor?.Role,
-            actor is { IsActive: true, LeftOn: null }, targetStaffId, target?.Role, pin,
-            target is { IsActive: true, LeftOn: null });
+            actor is not null && StaffAccess.IsWorking(actor), targetStaffId, target?.Role, pin,
+            target is not null && StaffAccess.IsWorking(target.Staff));
         if (!decision.Allowed)
             throw new StaffPinAuthorizationException(decision.Reason);
         var operation = target!.PinHash is null ? "set" : "reset";

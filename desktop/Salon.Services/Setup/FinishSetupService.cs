@@ -23,10 +23,7 @@ public sealed class FinishSetupService(LocalDatabase database, IActivationStore 
     {
         var actor = Actor();
         using var context = Context();
-        var assigned = actor.Role == "manager"
-            ? context.StaffBranches.Where(row => row.StaffId == actor.Id).Select(row => row.BranchId) : null;
-        var branches = context.Branches.Where(branch => branch.IsActive &&
-            (assigned == null || assigned.Contains(branch.Id)));
+        var branches = context.BranchAccess().Where(a => a.Staff.Id == actor.Id).Select(a => a.Branch);
         return Task.FromResult<IReadOnlyList<BranchOption>>(branches.OrderBy(branch => branch.Name)
             .ThenBy(branch => branch.Id).Select(branch => new BranchOption(branch.Id, branch.Name)).AsEnumerable()
             .Where(branch => snapshot is null || snapshot.Branches.Contains(branch.Id)).ToList());
@@ -84,15 +81,14 @@ public sealed class FinishSetupService(LocalDatabase database, IActivationStore 
     private Staff Actor()
     {
         using var context = Context();
-        var actor = context.Staff.SingleOrDefault(row => row.Id == actorStaffId && row.IsActive);
+        var actor = context.WorkingStaff().SingleOrDefault(row => row.Id == actorStaffId);
         if (actor is null || actor.Role is not ("owner" or "manager"))
             throw new FinishSetupException("Only an active owner or manager can finish setup.");
         return actor;
     }
     private void EnsureBranchAccess(SalonDbContext context, Staff actor, Guid branchId)
     {
-        var allowed = context.Branches.Any(branch => branch.Id == branchId && branch.IsActive) &&
-            (actor.Role == "owner" || context.StaffBranches.Any(row => row.StaffId == actor.Id && row.BranchId == branchId));
+        var allowed = context.StaffFor(branchId).Any(s => s.Id == actor.Id && s.Role == actor.Role);
         if (!allowed || (snapshot is not null && !snapshot.Branches.Contains(branchId))) throw new FinishSetupException("This branch is not available for the signed-in account.");
     }
     private string NextPrefix(SalonDbContext context)

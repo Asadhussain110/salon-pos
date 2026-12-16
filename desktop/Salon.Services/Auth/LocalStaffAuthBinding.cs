@@ -13,7 +13,7 @@ public sealed class LocalStaffAuthBinding(LocalDatabase database) : IStaffAuthBi
     public Guid? AuthUserIdFor(Guid staffId)
     {
         using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
-        var staff = context.Staff.AsNoTracking().SingleOrDefault(row => row.Id == staffId);
-        return staff is { IsActive: true, LeftOn: null } ? staff.AuthUserId : null;
+        var staff = context.WorkingStaff().SingleOrDefault(row => row.Id == staffId);
+        return staff?.AuthUserId;
     }
 }

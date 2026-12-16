@@ -52,13 +52,20 @@ public sealed class LocalCustomerDirectory(LocalDatabase database)
         PhoneNumber parsed;
         try { parsed = Normalization.Phone(phone); }
         catch (NormalizationException ex) { throw new BillValidationException(ex.Message); }
+        if (actorStaffId == Guid.Empty) throw new CustomerWriteException();
         using var session = LocalWriteSession.Begin(database, actorStaffId);
+        DeviceIdentity identity;
+        try { identity = DeviceIdentityStore.GetRequired(session.Context); }
+        catch (DeviceIdentityException) { throw new CustomerWriteException(); }
+        if ((deviceId.HasValue && deviceId != identity.DeviceId) ||
+            !session.Context.StaffFor(identity.BranchId).Any(s => s.Id == actorStaffId))
+            throw new CustomerWriteException();
         var existing = session.Context.Customers.AsNoTracking()
             .FirstOrDefault(row => row.Phone == parsed.Digits);
         if (existing is not null) return ToSummary(existing);
         var now = DateTimeOffset.UtcNow;
         var customer = new Customer(UuidV7.NewGuid(), parsed.Digits, name, null, null, null,
-            true, null, true, deviceId, actorStaffId, now, now);
+            true, null, true, identity.DeviceId, actorStaffId, now, now);
         session.Add(customer, "customers", "insert", customer.Id);
         try { session.Commit(); }
         catch (Exception error) when (error is DbUpdateException or SqliteException)

@@ -10725,3 +10725,9 @@ Passed!  - Failed:     0, Passed:   583, Skipped:     0, Total:   583, Duration:
    Assert.Empty() Failure: Collection was not empty
 Failed!  - Failed:    10, Passed:     3, Skipped:     0, Total:    13, Duration: 3 s - Salon.Tests.dll (net10.0)
 ```
+
+### GREEN checkpoint 1 â€¢ checkout, setup, auth, directory, composition and remap filter
+
+```text
+Passed!  - Failed:     0, Passed:   138, Skipped:     0, Total:   138, Duration: 34 s - Salon.Tests.dll (net10.0)
+```

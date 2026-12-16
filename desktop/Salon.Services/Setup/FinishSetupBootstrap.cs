@@ -17,8 +17,7 @@ public sealed class FinishSetupBootstrap(LocalDatabase database, HttpClient http
     public async Task<FinishSetupSnapshot> LoadAsync(Guid subject, string access, CancellationToken cancellationToken)
     {
         var own = await Read<Staff>($"staff?auth_user_id=eq.{subject:D}&limit=2", access, cancellationToken);
-        if (own is not [var actor] || actor.Id == Guid.Empty || actor.AuthUserId != subject || !actor.IsActive ||
-            actor.LeftOn is not null || actor.Role is not ("owner" or "manager")) throw new ActorSessionException();
+        if (own is not [var actor] || actor.Id == Guid.Empty || actor.AuthUserId != subject || !StaffAccess.IsWorking(actor) || actor.Role is not ("owner" or "manager")) throw new ActorSessionException();
 
         var assignments = await List<StaffBranch>($"staff_branches?staff_id=eq.{actor.Id:D}&order=branch_id",
             access, cancellationToken);
@@ -43,7 +42,7 @@ public sealed class FinishSetupBootstrap(LocalDatabase database, HttpClient http
         var current = db.Staff.AsNoTracking().SingleOrDefault(staff => staff.Id == actor.Id);
         if (current is null) db.Staff.Add(actor);
         else if (current.AuthUserId != actor.AuthUserId || current.Role != actor.Role ||
-            !current.IsActive || current.LeftOn is not null) throw new ActorSessionException();
+            !StaffAccess.IsWorking(current)) throw new ActorSessionException();
 
         var branchIds = db.Branches.Select(branch => branch.Id).ToHashSet();
         var deviceIds = db.Devices.Select(device => device.Id).ToHashSet();

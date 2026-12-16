@@ -54,8 +54,7 @@ public sealed partial class ReceiptActions(LocalDatabase database, Func<bool> th
 internal static class CheckoutActor
 {
     public static string Require(SalonDbContext db, Guid actor, Guid branch) =>
-        db.Staff.Where(row => row.Id == actor && row.IsActive && row.LeftOn == null &&
-                db.StaffBranches.Any(assignment => assignment.StaffId == row.Id && assignment.BranchId == branch))
+        db.StaffFor(branch).Where(row => row.Id == actor)
             .Select(row => row.Role).SingleOrDefault()
         ?? throw new CheckoutSaveException("Active staff assigned to this branch are required.");
 }

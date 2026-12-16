@@ -24,7 +24,7 @@ public sealed class OfflinePinService(LocalDatabase database, TimeProvider clock
     {
         if (staffId == Guid.Empty) return null;
         using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
-        return context.Staff.AsNoTracking().Where(row => row.Id == staffId && row.IsActive)
+        return context.WorkingStaff().Where(row => row.Id == staffId)
             .Select(row => new StaffActor(row.Id, row.FullName, row.Role)).SingleOrDefault();
     }
 
@@ -34,9 +34,9 @@ public sealed class OfflinePinService(LocalDatabase database, TimeProvider clock
         using var transaction = database.BeginWriteTransaction();
         using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
         context.Database.UseTransaction(transaction.Transaction);
-        var credential = (from staff in context.Staff.AsNoTracking()
+        var credential = (from staff in context.WorkingStaff()
                           join secret in context.StaffPrivate.AsNoTracking() on staff.Id equals secret.StaffId
-                          where staff.Id == staffId && staff.IsActive && secret.PinHash != null
+                          where staff.Id == staffId && secret.PinHash != null
                           select new { Actor = new StaffActor(staff.Id, staff.FullName, staff.Role), secret.PinHash })
             .SingleOrDefault();
         if (credential is null) return Invalid();

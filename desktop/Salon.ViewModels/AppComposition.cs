@@ -134,8 +134,7 @@ public sealed class AppComposition : IAsyncDisposable
     {
         using var db = new SalonDbContext(_database.CreateContextOptions<SalonDbContext>());
         if (Device is not { } device) return [];
-        var staff = db.Staff.AsNoTracking().Where(row => row.IsActive && row.LeftOn == null &&
-            db.StaffBranches.Any(link => link.StaffId == row.Id && link.BranchId == device.BranchId));
+        var staff = db.StaffFor(device.BranchId);
         return staff.OrderBy(row => row.FullName).Select(row => new StaffActor(row.Id, row.FullName, row.Role)).ToList();
     }
 
@@ -241,7 +240,7 @@ public sealed class AppComposition : IAsyncDisposable
     private IReadOnlyList<SyncDownActor> LoadRoster()
     {
         using var context = new SalonDbContext(_database.CreateContextOptions<SalonDbContext>());
-        return context.Staff.AsNoTracking().Where(staff => staff.IsActive && staff.LeftOn == null)
+        return context.WorkingStaff()
             .Select(staff => new SyncDownActor(staff.Id, staff.Role)).ToList();
     }
 
