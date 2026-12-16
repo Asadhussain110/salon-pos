@@ -31,7 +31,8 @@ public sealed class CheckoutSaveService(LocalDatabase database, TimeProvider? cl
             {
                 using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
                 // An already charged credit sale can now be at the limit.
-                if (Find(context, cart.CheckoutId, cleanNote) is { } saved) return saved;
+                var device = RequireActor(context, actorStaffId);
+                if (Find(context, cart.CheckoutId, cleanNote, actorStaffId, device) is { } saved) return saved;
                 RequireReady(checkout.ReadyToSave(isSharing));
                 CustomerInsert(context, cart.CustomerId);
                 return null;
@@ -41,8 +42,8 @@ public sealed class CheckoutSaveService(LocalDatabase database, TimeProvider? cl
             var billNo = BillNumberCounter.Next(database);
             using var session = LocalWriteSession.Begin(database, actorStaffId);
             var db = session.Context;
-            if (Find(db, cart.CheckoutId, cleanNote) is { } raced) return raced;
-            var identity = DeviceIdentityStore.GetRequired(db);
+            var identity = RequireActor(db, actorStaffId);
+            if (Find(db, cart.CheckoutId, cleanNote, actorStaffId, identity) is { } raced) return raced;
             if (!billNo.StartsWith(identity.BillPrefix + "-", StringComparison.Ordinal))
                 throw new CheckoutSaveException("Checkout device changed.");
             RequireReady(checkout.ReadyToSave(isSharing, id => LocalCreditLookup.Find(db, id),
@@ -117,10 +118,22 @@ public sealed class CheckoutSaveService(LocalDatabase database, TimeProvider? cl
     {
         if (!readiness.IsReady) throw new CheckoutSaveException("Checkout is not ready to save.", readiness.Blockers);
     }
-    private static CheckoutSaveResult? Find(SalonDbContext context, Guid billId, string? note)
+    private static DeviceIdentity RequireActor(SalonDbContext db, Guid actor)
+    {
+        var identity = DeviceIdentityStore.GetRequired(db);
+        if (!db.Staff.Any(s => s.Id == actor && s.IsActive &&
+                db.StaffBranches.Any(b => b.StaffId == s.Id && b.BranchId == identity.BranchId)))
+            throw new CheckoutSaveException("Active staff assigned to this branch are required.");
+        return identity;
+    }
+
+    private static CheckoutSaveResult? Find(SalonDbContext context, Guid billId, string? note,
+        Guid actor, DeviceIdentity identity)
     {
         var bill = context.Bills.AsNoTracking().SingleOrDefault(row => row.Id == billId);
         if (bill is null) return null;
+        if (bill.CreatedBy != actor || bill.BranchId != identity.BranchId || bill.DeviceId != identity.DeviceId)
+            throw new CheckoutSaveException("This checkout belongs to another session.");
         if (bill.Note != note)
             throw new CheckoutSaveException("Bill already saved. Start a new cart to change the note.");
         return new(bill.Id, bill.BillNo, bill.Total, true);
