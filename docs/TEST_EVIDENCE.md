@@ -10546,3 +10546,140 @@ Time Elapsed 00:00:05.35
 [graphify watch] Rebuilt: 4363 nodes, 11806 edges, 215 communities
 [graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
 ```
+
+## Slice 6 iteration 6.8b (2026-12-16)
+
+### Test-first and adversarial evidence
+
+```text
+CheckoutViewTests.cs(85,24): error CS0246: The type or namespace name 'RecentBillsViewModel' could not be found
+Passed!  - Failed:     0, Passed:    21, Skipped:     0, Total:    21, Duration: 2 s - Salon.Tests.dll (net10.0)
+
+Failed BIL-20: the selected bill ID reaches reprint, share and void [27 ms]
+Assert.Equal() Failure: Collections differ
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 42 ms - Salon.Tests.dll (net10.0)
+
+Failed D13: activated empty mirror signs in, binds its owner and registers the PC [1 s]
+Assert.Empty() Failure: Collection was not empty
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 1 s - Salon.Tests.dll (net10.0)
+```
+
+The first mutation sent void to the first row while reprint and share kept the selected ID. The second skipped the remote setup row's auth subject check and wrote a staff mirror row before the later local binding rejected it. Both mutation files were restored byte-for-byte.
+
+### Serial local regression
+
+```text
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+Passed!  - Failed:     0, Passed:   583, Skipped:     0, Total:   583, Duration: 1 m 52 s - Salon.Tests.dll (net10.0)
+
+Built: sql\build\02_salon_template.full.sql
+Migrations included: ['000_schema_migrations.sql', '005_bill_void_guard.sql']
+Built: sql\build\02_salon_template.full.sql
+Migrations included: ['000_schema_migrations.sql', '005_bill_void_guard.sql']
+Salon SQL build twice unchanged: E209EC41E44C66813CB86E8B2880583E53A0A510379B5B2F41AEB15E6DDCFA9A
+running 7 tests from ./supabase/functions/create-staff-login/mod_test.ts
+STF-01 SEC-05 CNIC TypeScript parity with Salon.Core Normalization.Cnic vectors ... ok (821µs)
+STF-06 SEC-01 SEC-06 SEC-07 owner creates manager once and repeat conflicts without credential leakage ... ok (21ms)
+STF-06 SEC-07 R4S-2 final audit outage cannot strand a linked account ... ok (1ms)
+STF-06 SEC-02 R4S-8 duplicate Auth email is a conflict not an internal error ... ok (1ms)
+STF-06 SEC-02 SEC-07 manager creates helpers only and forged cross salon or helper callers refuse ... ok (10ms)
+STF-06 SEC-05 SEC-06 bounded input and injection strings fail before Auth creation ... ok (977µs)
+STF-06 SEC-01 SEC-02 SEC-06 SEC-07 real harness owner manager helper conflict forged and cross salon ... ok (1s)
+running 4 tests from ./supabase/functions/support-grant/mod_test.ts
+ADM-13 SEC-07 owner creates exactly 24h reads status and revokes with named count-only audit ... ok (22ms)
+ADM-13 SEC-02 manager helper cross salon forged and malformed callers refuse before grants ... ok (7ms)
+ADM-13 SEC-01 SEC-02 SEC-07 real grant heartbeat revoke expiry and audit safety ... ok (1s)
+K12 ADM-15 SEC-02 migration 000 twice is unchanged and salon clients cannot read or write it ... ok (652ms)
+running 6 tests from ./supabase/functions/heartbeat/mod_test.ts
+LIC-02 LIC-06 heartbeat refreshes valid and 59-day tokens and fails every 61-day or forged token identically ... ok (27ms)
+LIC-10 revoked or unknown device is refused before health writes and suspended salon locks now ... ok (5ms)
+SEC-06 heartbeat validates counts and stores numeric drift and backup status only ... ok (2ms)
+LIC-09 rollout buckets filter newest releases and stored signature fields pass through ... ok (2ms)
+LIC-09 R4S-14 announcements adapter returns at most newest fifty ... ok (742µs)
+LIC-02 LIC-06 LIC-09 LIC-10 ADM-13 SEC-06 real PostgREST heartbeat health rollout suspension and expiry ... ok (2s)
+running 4 tests from ./supabase/functions/templates/mod_test.ts
+ADM-11 D15 SEC-01 owner and manager receive the vendor master with the admin import contract ... ok (19ms)
+ADM-11 SEC-02 SEC-07 denied callers refuse identically and the vendor list is never read ... ok (9ms)
+ADM-11 SEC-01 bounded input rejects wrong method malformed values and extra fields ... ok (1ms)
+ADM-11 D15 SEC-02 real harness returns only active vendor rows and no salon business data ... ok (401ms)
+running 12 tests from ./supabase/functions/activate/mod_test.ts
+LIC-01 LIC-02 activate returns config and a handler-signed token without secrets ... ok (19ms)
+LIC-01 LIC-10 failures are generic except device limit and never log activation inputs ... ok (2ms)
+SEC-09 eleventh failed activation is 429 before the code table is touched ... ok (3ms)
+SEC-01 activation transport and configuration failures return fixed safe errors ... ok (1ms)
+SEC-09 R4S-10 limiter infrastructure failure is 500 with a count-only error ... ok (731µs)
+SEC-09 R4S-3 twenty parallel failures reserve exactly ten hourly attempts ... ok (1s)
+SEC-09 R4S-4 IPv4 and IPv4-mapped IPv6 share one real hourly bucket ... ok (384ms)
+LIC-01 LIC-02 SEC-09 real PostgREST redeems once verifies token and limits failures ... ok (707ms)
+LIC-01 LIC-02 R4S-1 signing failure leaves code retryable and lost response recovers one device ... ok (557ms)
+LIC-10 ADM-08 R4S-6 fresh code cannot clear portal revocation ... ok (478ms)
+LIC-10 R4C-3 uppercase and case-variant revoked fingerprints cannot be bypassed ... ok (815ms)
+LIC-10 R4S-5 ten parallel activations leave one active device on a one-device plan ... ok (888ms)
+running 4 tests from ./supabase/functions/shared/mod_test.ts
+LIC-02 Deno Ed25519 round trip preserves the signed UTC payload ... ok (2ms)
+LIC-02 tamper wrong kid expired and wrong algorithm fail closed ... ok (12ms)
+SEC-01 ADM-16 salon secret AES-GCM rejects tamper and wrong key without plaintext leakage ... ok (8ms)
+SEC-09 activation failures are IP-hashed and the eleventh hourly attempt is blocked ... ok (2ms)
+running 6 tests from ./supabase/functions/e2e/mod_test.ts
+LIC-01 LIC-02 LIC-06 STF-06 ADM-11 ADM-13 SEC-01 all five functions share one real activation chain ... ok (2s)
+LIC-03 LIC-06 ADM-05 ADM-06 E3 real heartbeat lifecycle block unblock and payment restoration ... ok (1s)
+ADM-13 SEC-07 E8 no grant grant logged expiry and revoke control real diagnostics gate ... ok (1s)
+LIC-02 LIC-10 SEC-01 SEC-02 every authenticated function has a generic adversarial-token matrix ... ok (1s)
+SEC-09 ten failed activations per IP hash hold across the chain and the eleventh is 429 ... ok (1s)
+ADM-13 A45-8 ten parallel creates produce exactly one active support grant ... ok (1s)
+
+ok | 43 passed | 0 failed (20s)
+
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+```
+
+### Native WPF and integrity verification
+
+A temporary PowerShell loopback fixture used a generated test licence and mock authentication with an isolated app data directory. On the first configured shutdown attempt the fixture emitted `App did not close`. After the dispatcher fix, UI Automation emitted:
+
+```text
+WPF: activated fresh local profile and opened Finish setup
+WPF: authenticated setup loaded the branch, suggested D2 and reached Staff sign-in
+WPF: closing the configured app
+WPF: configured app closed with exit code 0
+WPF: relaunch retained the configured PC
+WPF: online staff sign-in and Recent bills loaded D1-0001 from the local mock
+```
+
+```text
+SECRET SCAN: clean (574 files scanned, 15 rules)
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+
+Found 131 requirement IDs
+  BIL-20: AUTO test in desktop\Salon.Tests\CheckoutViewTests.cs
+FAIL: 57 requirement(s) not covered by any test:
+Trace exit 1. 74 AUTO; 0 MANUAL; 57 uncovered.
+
+[graphify watch] Rebuilt: 4526 nodes, 12122 edges, 211 communities
+[graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+```
+
+Trace and Graphify ran in a snapshot filtered before copying source paths. The secret scanner excluded environment paths before descending and its original bytes were restored.
+
+### Final rerun
+
+```text
+Passed!  - Failed:     0, Passed:   583, Skipped:     0, Total:   583, Duration: 2 m 1 s - Salon.Tests.dll (net10.0)
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:01.90
+
+ok | 43 passed | 0 failed (28s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+```
+
+The native owner smoke loaded a recent bill. The expanded helper automation did not reach the approval dialog. Helper approval lifetime, selected ID, PIN throttling and attribution passed in the ViewModel and receipt-service tests. Physical print and drawer, outbound desktop sharing, human interaction and real GoTrue remain unverified.

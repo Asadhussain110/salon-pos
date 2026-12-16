@@ -31,6 +31,17 @@ public sealed class ShellViewModel(AppComposition app, Func<StaffActor, Checkout
     public string? Message { get; private set; }
     public bool Busy => _busy;
     public CheckoutScreenViewModel? Till { get; private set; }
+    public FinishSetupViewModel? Setup { get; private set; }
+    public bool NeedsSetupSignIn => Setup is null;
+    public bool HasSetup => Setup is not null;
+    public ICommand SubmitSetup => AsyncCommand(CompleteSetupAsync);
+    public ICommand RestartSetup => Command(() =>
+    {
+        if (_busy) return;
+        Setup = null;
+        Message = null;
+        Update();
+    });
 
     public ICommand Refresh => AsyncCommand(RefreshAsync);
     public ICommand SignOut => Command(() =>
@@ -70,6 +81,37 @@ public sealed class ShellViewModel(AppComposition app, Func<StaffActor, Checkout
         _actor = staff;
     });
 
+    public Task SignInForSetupAsync(string password) => Run(async () =>
+    {
+        await app.Licenses.RefreshAsync(default);
+        if (Route.Screen != ShellScreen.FinishSetup) return;
+        var setup = await app.PrepareSetupAsync(Email, password, DeviceName);
+        await setup.LoadAsync();
+        Setup = setup;
+        Message = setup.ErrorMessage ?? (setup.Status == ViewStatus.Empty ? "No active branch is available for this account." : null);
+    });
+
+    public Task SelectSetupBranchAsync(Guid branch) => Run(async () =>
+    {
+        if (Setup is not { } setup || setup.BranchId == branch) return;
+        await setup.SelectBranchAsync(branch);
+        Message = setup.ErrorMessage;
+    });
+
+    public Task CompleteSetupAsync() => Run(async () =>
+    {
+        await app.Licenses.RefreshAsync(default);
+        if (Setup is not { } setup || Route.Screen != ShellScreen.FinishSetup) return;
+        if (!await setup.SubmitAsync())
+        {
+            Message = setup.ErrorMessage ?? "Choose a branch and enter a PC name.";
+            return;
+        }
+        app.SetupCompleted();
+        Setup = null;
+        LoadStaff();
+    });
+
     public Task RefreshAsync() => Run(async () =>
     {
         if (app.Activation is not null) await app.Licenses.RefreshAsync(default);
@@ -95,7 +137,7 @@ public sealed class ShellViewModel(AppComposition app, Func<StaffActor, Checkout
         try { await action(); }
         catch (Exception error)
         {
-            Message = error is ActorSessionException or Salon.Services.Activation.ActivationException
+            Message = error is ActorSessionException or Salon.Services.Activation.ActivationException or Salon.Services.Setup.FinishSetupException
                 ? error.Message : "The operation is unavailable. Check connectivity and try again.";
         }
         finally

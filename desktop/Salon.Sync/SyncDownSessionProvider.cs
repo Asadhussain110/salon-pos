@@ -7,12 +7,19 @@ public sealed record SyncDownActor(Guid StaffId, string Role)
 }
 
 /// <summary>D3 production selector over the PC's stored sessions and active staff roster.</summary>
-public sealed class SyncDownSessionProvider(IActorSessionProvider sessions, IEnumerable<SyncDownActor> roster) : ISyncDownSessionProvider
+public sealed class SyncDownSessionProvider(IActorSessionProvider sessions, Func<IEnumerable<SyncDownActor>> roster) : ISyncDownSessionProvider
 {
-    private readonly IReadOnlyList<SyncDownActor> _roster = roster.OrderBy(actor => actor.Rank).ToArray();
+    public SyncDownSessionProvider(IActorSessionProvider sessions, IEnumerable<SyncDownActor> roster)
+        : this(sessions, TakeSnapshot(roster)) { }
+
+    private static Func<IEnumerable<SyncDownActor>> TakeSnapshot(IEnumerable<SyncDownActor> roster)
+    {
+        var snapshot = roster.ToArray();
+        return () => snapshot;
+    }
     public async ValueTask<ActorSession?> GetSyncDownSessionAsync(CancellationToken cancellationToken)
     {
-        foreach (var actor in _roster)
+        foreach (var actor in roster().OrderBy(actor => actor.Rank))
             if (await sessions.GetSessionAsync(actor.StaffId, cancellationToken) is { } session) return session;
         return null;
     }

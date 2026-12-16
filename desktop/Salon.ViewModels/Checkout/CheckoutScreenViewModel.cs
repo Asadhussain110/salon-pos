@@ -27,6 +27,12 @@ public sealed partial class CheckoutScreenViewModel : WindowViewModel
         _catalogue = new(new LocalCheckoutCatalogue(app.Database));
         _payment = new(_cart, new LocalCreditLookup(app.Database).Find, new LocalTaxSettings(app.Database).Read);
         _customer = NewCustomer();
+        Recent = new(actor, () => Writable, () => hardware.Receipts.Recent(actor.StaffId),
+            () => app.ReadStaff().Where(staff => staff.Role is "owner" or "manager").ToArray(),
+            hardware.WindowsPrinter, hardware.Thermal, (id, thermal) => hardware.Print(id, actor.StaffId, thermal),
+            (id, channel) => hardware.Share(id, actor.StaffId, channel),
+            (id, reason, prompt) => hardware.Receipts.VoidAsync(id, actor.StaffId, reason, prompt),
+            () => hardware.Drawer?.Available == true, OpenElevatedDrawerAsync);
         Shortcuts = new(value => FocusRequested?.Invoke(value), async () => await SaveAsync(),
             () => CancelRequested?.Invoke(), () => CanEdit);
     }
@@ -34,6 +40,18 @@ public sealed partial class CheckoutScreenViewModel : WindowViewModel
     public event Action<CheckoutTarget>? FocusRequested;
     public event Action? CancelRequested;
     public CheckoutShortcuts Shortcuts { get; }
+    public RecentBillsViewModel Recent { get; }
+
+    private async Task OpenElevatedDrawerAsync(Guid manager, string pin)
+    {
+        var elevation = _app.Elevation ?? throw new PinElevationException();
+        await elevation.RunElevatedAsync(_actor.StaffId, ElevatedAction.ManualDrawerOpen, manager, pin, approved =>
+        {
+            if (!Writable || _hardware.Drawer?.OpenManually(approved.StaffId) != true)
+                throw new CheckoutSaveException("Drawer could not be opened.");
+            return Task.FromResult(true);
+        });
+    }
     private ShellRoute Route => ShellRoute.Resolve(true, true, true, _app.Licenses.Current);
     public bool Writable => Route.CanStartBill;
     private bool CanFinish => Route.Screen == ShellScreen.Checkout;
@@ -161,6 +179,7 @@ public sealed partial class CheckoutScreenViewModel : WindowViewModel
         foreach (var property in new[] { nameof(CanEdit), nameof(ShowBarcode), nameof(ShowThermal), nameof(ShowPrint),
             nameof(ShowShare), nameof(ShowDrawer) }) Update(property);
         ((CheckoutCommand)Shortcuts.Save).Refresh();
+        Recent.Refresh();
     }
 
     private ICommand Edit(Action action) => Command(() => { if (CanEdit) Perform(action); });

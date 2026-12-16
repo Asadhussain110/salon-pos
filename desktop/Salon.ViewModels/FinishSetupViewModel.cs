@@ -10,7 +10,7 @@ public sealed class FinishSetupViewModel(IFinishSetupService service)
     public Guid? BranchId { get; private set; } public string DeviceName { get; set; } = "";
     public bool IsMainTill { get; set; } public string? SuggestedPrefix { get; private set; }
     public string? ErrorMessage { get; private set; }
-    public bool CanSubmit => Status == ViewStatus.Content && BranchId is not null && !string.IsNullOrWhiteSpace(DeviceName);
+    public bool CanSubmit => (Status is ViewStatus.Content or ViewStatus.Error) && SuggestedPrefix is not null && BranchId is not null && !string.IsNullOrWhiteSpace(DeviceName);
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
         Status = ViewStatus.Loading; ErrorMessage = null;
@@ -27,7 +27,13 @@ public sealed class FinishSetupViewModel(IFinishSetupService service)
     public async Task SelectBranchAsync(Guid branchId, CancellationToken cancellationToken = default)
     {
         BranchId = branchId;
-        try { SuggestedPrefix = await service.SuggestPrefixAsync(branchId, cancellationToken); }
+        SuggestedPrefix = null;
+        ErrorMessage = null;
+        try
+        {
+            SuggestedPrefix = await service.SuggestPrefixAsync(branchId, cancellationToken);
+            Status = ViewStatus.Content;
+        }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception error) { Fail(error); }
     }

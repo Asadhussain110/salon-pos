@@ -1,0 +1,48 @@
+<UserControl x:Class="Salon.App.RecentBillsView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" PreviewKeyDown="CancelShortcut">
+    <UserControl.Resources><BooleanToVisibilityConverter x:Key="Visible"/></UserControl.Resources>
+    <DockPanel Margin="8">
+        <StackPanel DockPanel.Dock="Top">
+            <WrapPanel>
+                <Button Content="Load recent bills" Command="{Binding Load}"/>
+                <Button Content="Windows reprint" Command="{Binding Print}" Visibility="{Binding ShowPrint, Converter={StaticResource Visible}}"/>
+                <Button Content="Thermal reprint" Command="{Binding PrintThermal}" Visibility="{Binding ShowThermal, Converter={StaticResource Visible}}"/>
+                <Button Content="WhatsApp" Command="{Binding WhatsApp}" Visibility="{Binding ShowShare, Converter={StaticResource Visible}}"/>
+                <Button Content="Email" Command="{Binding Email}" Visibility="{Binding ShowShare, Converter={StaticResource Visible}}"/>
+                <Button Content="Void bill" Command="{Binding RequestVoid}" Visibility="{Binding ShowDirectVoid, Converter={StaticResource Visible}}"/>
+                <Button Content="Request manager void" Command="{Binding RequestVoid}" Visibility="{Binding ShowManagerVoid, Converter={StaticResource Visible}}"/>
+                <Button Content="Request drawer opening" Command="{Binding RequestDrawer}" Visibility="{Binding ShowDrawerApproval, Converter={StaticResource Visible}}"/>
+            </WrapPanel>
+            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            <GroupBox x:Name="Approval" Header="Confirm action" IsVisibleChanged="ApprovalVisibility"
+                      Visibility="{Binding IsConfirming, Converter={StaticResource Visible}}">
+                <StackPanel>
+                    <TextBlock Text="{Binding Confirmation}" TextWrapping="Wrap"/>
+                    <StackPanel Visibility="{Binding NeedsReason, Converter={StaticResource Visible}}">
+                        <Label Content="Void _reason" Target="{Binding ElementName=Reason}"/>
+                        <TextBox x:Name="Reason" Text="{Binding ConfirmReason, UpdateSourceTrigger=PropertyChanged}" MaxLength="256"/>
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding NeedsManager, Converter={StaticResource Visible}}">
+                        <Label Content="_Manager or owner" Target="{Binding ElementName=Manager}"/>
+                        <ComboBox x:Name="Manager" ItemsSource="{Binding Approvers}" SelectedItem="{Binding Approver}" DisplayMemberPath="FullName"/>
+                        <Label Content="Manager _PIN" Target="{Binding ElementName=Pin}"/>
+                        <PasswordBox x:Name="Pin" MaxLength="8"/>
+                    </StackPanel>
+                    <WrapPanel>
+                        <Button Content="Confirm action" Click="Confirm"/>
+                        <Button Content="Cancel (Esc)" Command="{Binding Cancel}"/>
+                    </WrapPanel>
+                </StackPanel>
+            </GroupBox>
+        </StackPanel>
+        <DataGrid ItemsSource="{Binding Bills}" SelectedItem="{Binding Selected}" AutoGenerateColumns="False"
+                  IsReadOnly="True" SelectionMode="Single" AutomationProperties.Name="Recent bills">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Bill" Binding="{Binding BillNo}" Width="*"/>
+                <DataGridTextColumn Header="Date and time" Binding="{Binding DateDisplay}"/>
+                <DataGridTextColumn Header="Total" Binding="{Binding TotalDisplay}"/>
+                <DataGridTextColumn Header="Status" Binding="{Binding Status}"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</UserControl>

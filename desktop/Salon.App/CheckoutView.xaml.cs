@@ -33,7 +33,8 @@ public partial class CheckoutView : UserControl
         _ => Barcode,
     }).Focus();
 
-    private void Shortcut(object sender, KeyEventArgs e) => e.Handled = Model?.Shortcuts.TryExecute(e.Key.ToString()) == true;
+    private void Shortcut(object sender, KeyEventArgs e) =>
+        e.Handled = CheckoutTabs.SelectedIndex == 0 && Model?.Shortcuts.TryExecute(e.Key.ToString()) == true;
 
     private void Scan(object sender, KeyEventArgs e)
     {

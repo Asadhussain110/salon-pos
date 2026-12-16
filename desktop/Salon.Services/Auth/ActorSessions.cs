@@ -83,18 +83,45 @@ public sealed class SalonAuthSessionProvider(HttpClient http, IRefreshTokenStore
     {
         try
         {
-            if (actorStaffId == Guid.Empty || string.IsNullOrWhiteSpace(email) || email.Length > 320 ||
-                string.IsNullOrEmpty(password) || password.Length > 4096) throw new ActorSessionException();
-            var tokens = await ExchangeAsync("password", new { email, password }, cancellationToken);
-            EnsureBound(actorStaffId, tokens.AccessToken);
-            await store.SaveAsync(actorStaffId, tokens.RefreshToken, cancellationToken);
-            var session = new ActorSession(actorStaffId, tokens.AccessToken);
-            _access[actorStaffId] = session; _passwordRequired.TryRemove(actorStaffId, out _);
-            return session;
+            if (actorStaffId == Guid.Empty) throw new ActorSessionException();
+            var tokens = await PasswordAsync(email, password, cancellationToken);
+            return await StoreSignInAsync(actorStaffId, tokens, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (ActorSessionException) { throw; }
         catch { throw new ActorSessionException(); }
+    }
+
+    public async Task SignInForSetupAsync(string email, string password,
+        Func<Guid, string, CancellationToken, Task<Guid>> prepare, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var tokens = await PasswordAsync(email, password, cancellationToken);
+            if (!TryGetSubject(tokens.AccessToken, out var subject)) throw new ActorSessionException();
+            var actor = await prepare(subject, tokens.AccessToken, cancellationToken);
+            await StoreSignInAsync(actor, tokens, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (ActorSessionException) { throw; }
+        catch { throw new ActorSessionException(); }
+    }
+
+    private Task<AuthTokens> PasswordAsync(string email, string password, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(email) || email.Length > 320 ||
+            string.IsNullOrEmpty(password) || password.Length > 4096) throw new ActorSessionException();
+        return ExchangeAsync("password", new { email, password }, cancellationToken);
+    }
+
+    private async Task<ActorSession> StoreSignInAsync(Guid actor, AuthTokens tokens, CancellationToken cancellationToken)
+    {
+        EnsureBound(actor, tokens.AccessToken);
+        await store.SaveAsync(actor, tokens.RefreshToken, cancellationToken);
+        var session = new ActorSession(actor, tokens.AccessToken);
+        _access[actor] = session;
+        _passwordRequired.TryRemove(actor, out _);
+        return session;
     }
 
     public bool NeedsPasswordSignIn(Guid actorStaffId) => _passwordRequired.ContainsKey(actorStaffId);

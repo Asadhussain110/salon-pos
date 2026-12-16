@@ -41,14 +41,16 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
     private readonly Uri _restBaseUri;
     private readonly HttpClient _http;
     private readonly TimeProvider _time;
+    private readonly string? _anonKey;
 
-    public SalonRestClient(Uri restBaseUri, HttpClient? httpClient = null, TimeProvider? timeProvider = null)
+    public SalonRestClient(Uri restBaseUri, HttpClient? httpClient = null, TimeProvider? timeProvider = null, string? anonKey = null)
     {
         ArgumentNullException.ThrowIfNull(restBaseUri);
         if (!restBaseUri.IsAbsoluteUri) throw new ArgumentException("REST base URI must be absolute.", nameof(restBaseUri));
         _restBaseUri = restBaseUri.AbsoluteUri.EndsWith('/') ? restBaseUri : new Uri(restBaseUri.AbsoluteUri + "/");
         _http = httpClient ?? new HttpClient();
         _time = timeProvider ?? TimeProvider.System;
+        _anonKey = anonKey;
     }
 
     public async Task PushInsertsAsync(string table, IReadOnlyList<string> payloads, ActorSession session, CancellationToken cancellationToken)
@@ -59,7 +61,7 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
         if (payloads.Count is < 1 or > 50) throw new ArgumentException("An insert batch must contain 1..50 rows.", nameof(payloads));
         var body = "[" + string.Join(",", payloads.Select(payload => OutboxPushPayload.Sanitize(table, payload))) + "]";
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_restBaseUri, table + "?on_conflict=id"));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        Authorize(request, session);
         request.Headers.TryAddWithoutValidation("Prefer", "resolution=ignore-duplicates,return=minimal");
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
         using var response = await _http.SendAsync(request, cancellationToken);
@@ -92,7 +94,7 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
         var exactPin = parameters["p_pin"]?.GetValue<string>();
         using var request = new HttpRequestMessage(HttpMethod.Post,
             new Uri(_restBaseUri, "rpc/" + Uri.EscapeDataString(function)));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        Authorize(request, session);
         request.Headers.TryAddWithoutValidation("Prefer", "return=minimal");
         request.Content = new StringContent(parameters.ToJsonString(), Encoding.UTF8, "application/json");
         using var response = await _http.SendAsync(request, cancellationToken);
@@ -106,7 +108,7 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
         if (ConflictIdRemapper.BusinessKey(table) != businessKey) throw new ArgumentException("Invalid conflict business key.", nameof(businessKey));
         using var request = new HttpRequestMessage(HttpMethod.Get,
             new Uri(_restBaseUri, $"{table}?{businessKey}=eq.{Uri.EscapeDataString(value)}&limit=2"));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        Authorize(request, session);
         using var response = await _http.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
@@ -141,7 +143,7 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
         if (id == Guid.Empty) throw new ArgumentException("Update id is required.", nameof(id));
         ArgumentNullException.ThrowIfNull(session);
         using var request = new HttpRequestMessage(HttpMethod.Patch, new Uri(_restBaseUri, $"{table}?id=eq.{id}"));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        Authorize(request, session);
         request.Headers.TryAddWithoutValidation("Prefer", "return=minimal");
         request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
         using var response = await _http.SendAsync(request, cancellationToken);
@@ -155,7 +157,7 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
         ArgumentException.ThrowIfNullOrWhiteSpace(table);
         if (id == Guid.Empty) throw new ArgumentException("Row id is required.", nameof(id));
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_restBaseUri, $"{table}?id=eq.{id}&limit=2"));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        Authorize(request, session);
         using var response = await _http.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
             throw await ErrorAsync(table, response, session, cancellationToken, "Fetch from");
@@ -176,7 +178,7 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
         ArgumentNullException.ThrowIfNull(status);
         ArgumentNullException.ThrowIfNull(session);
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_restBaseUri, "device_sync_status?on_conflict=device_id"));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        Authorize(request, session);
         request.Headers.TryAddWithoutValidation("Prefer", "resolution=merge-duplicates,return=minimal");
         request.Content = new StringContent("[" + DeviceSyncStatus.Serialize(status) + "]", Encoding.UTF8, "application/json");
         using var response = await _http.SendAsync(request, cancellationToken);
@@ -225,7 +227,7 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
             query.Add("and=(" + Keyset(columns.ToArray(), values, 0) + ")");
         }
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_restBaseUri, page.Table + "?" + string.Join("&", query)));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        Authorize(request, session);
         using var response = await _http.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
@@ -252,6 +254,12 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
         catch (JsonException error) { throw new HttpRequestException("Pull response was malformed JSON.", error); }
     }
 
+    private void Authorize(HttpRequestMessage request, ActorSession session)
+    {
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        if (_anonKey is not null) request.Headers.Add("apikey", _anonKey);
+    }
+
     private static string Keyset(string[] columns, string[] values, int index)
     {
         if (index == columns.Length - 1) return columns[index] + ".gt." + Uri.EscapeDataString(values[index]);
@@ -262,7 +270,7 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
     private async Task<bool> IsLicenseLockedAsync(ActorSession session, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_restBaseUri, "rpc/can_write"));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        Authorize(request, session);
         using var response = await _http.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode) return false;
         var body = await response.Content.ReadAsStringAsync(cancellationToken);

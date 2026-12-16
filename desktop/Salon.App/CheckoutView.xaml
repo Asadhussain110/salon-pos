@@ -1,5 +1,6 @@
 <UserControl x:Class="Salon.App.CheckoutView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="clr-namespace:Salon.ViewModels;assembly=Salon.ViewModels"
+             xmlns:local="clr-namespace:Salon.App"
              PreviewKeyDown="Shortcut" DataContextChanged="BindCheckout">
     <UserControl.Resources><BooleanToVisibilityConverter x:Key="Visible"/></UserControl.Resources>
     <DockPanel>
@@ -16,6 +17,8 @@
                 <Button Content="Open drawer" Command="{Binding Drawer}" Visibility="{Binding ShowDrawer, Converter={StaticResource Visible}}"/>
             </WrapPanel>
         </StackPanel>
+        <TabControl x:Name="CheckoutTabs">
+            <TabItem Header="Sale">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <Grid IsEnabled="{Binding CanEdit}" Margin="8">
                         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="2*"/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -98,5 +101,10 @@
                         </StackPanel>
                     </Grid>
                 </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Recent bills">
+                <local:RecentBillsView DataContext="{Binding Recent}"/>
+            </TabItem>
+        </TabControl>
     </DockPanel>
 </UserControl>

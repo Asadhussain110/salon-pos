@@ -4027,3 +4027,44 @@ Section 3.2 review
 ### STEP 6 RECORD
 
 66 of 250 iterations used. Desktop diff +850/-51 (901 touched). Finish setup and recent bills moved to 6.8b under the checkout fallback. An independent end-of-slice review follows 6.8b. The owner checklist is marked not yet run by a human.
+
+## Slice 6 iteration 6.8b (67/250)
+
+### STEP 1 PLAN
+
+1. Reproduce the failing selected-bill binding test before generation.
+2. Check selected ID forwarding, format UXX-01/02 display fields, and preserve reprints separately from sales.
+3. Bind selected-bill reprint, share and void through the existing BIL-20 / D6 service.
+4. Expose helper-only requests for D9 manager PIN and retain K9 checks in the service.
+5. Add an empty-mirror D3/D13 setup test with a wrong-subject refusal and a valid owner flow.
+6. Obtain the actor from authenticated salon RLS, retain the local subject binding, then load branch and device rows.
+7. Bind the finish-setup model to branch, prefix, PC name and main till.
+8. Check restart and credential retry paths and run both isolated regressions.
+9. Verify serial suites, WPF build/startup, protected hashes, trace and secret scan.
+10. Self-critique, publish the environment-safe graph, commit explicit paths and hand off to independent review.
+
+### STEP 2 GENERATE
+
+Started with BIL20_SelectedBillIdReachesReceiptActions. Its red build reported the missing ViewModel. Bound the ready-made ReceiptActions to the selected row, captured the bill ID before confirmation, and routed helpers through the existing D9 service. The D13 test starts from an activated empty SQLite mirror and proves refusal for a mismatched subject and helper, plus successful owner setup.
+
+### STEP 3 VERIFY
+
+Full serial regression reached 583/583 .NET and 43/43 Deno with the 18 central fixtures unchanged. The selected-ID mutation failed on a different void bill ID. Removing the bootstrap subject check failed on an unexpected staff row. Both files were restored from their original bytes. Trace returned 74 AUTO and 57 uncovered of 131. Integrity and Windows output are in TEST_EVIDENCE.md.
+
+### STEPS 4–5 CRITIQUE and REFINE
+
+Switched to self-critique under section 3. The independent review is the next session.
+
+| ID | Severity | Location | Reproduction and evidence | Resolution |
+|---|---|---|---|---|
+| R68B-1 | HIGH | RecentBillsViewModel.cs, RequestVoid | BIL-20/BIL-17. Substituting the newest ID for the chosen ID produced a different third call in BIL20_SelectedBillIdReachesReceiptActions. | Pass the ID captured when the operator requests confirmation and keep the receipt action bound to the selected row. |
+| R68B-2 | HIGH | FinishSetupBootstrap.cs, LoadAsync | D3/D13. Removing the remote subject check wrote a local staff row before normal session binding refused the token. D13_FreshActivatedPcFinishesSetup failed its empty-mirror assertion. | Verify the active remote owner/manager and JWT subject before the atomic mirror write. Keep the normal local binding ahead of refresh-token persistence. |
+| R68B-3 | MEDIUM | App.xaml.cs, OnExit | UXX-03. Windows UI Automation reached staff sign-in after setup, then the configured window failed to exit within ten seconds. A synchronous wait held the dispatcher that cleanup was trying to resume on. | Run composition disposal without the dispatcher context. The local activated WPF profile then closed with exit 0 and returned to staff sign-in after relaunch. |
+| R68B-4 | MEDIUM | FinishSetupBootstrap.cs and FinishSetupService.cs | D13. The fixture returns a device prefix from a branch outside the setup mirror. Copying that row locally would require a missing branch parent. Ignoring it for prefix selection would repeat D1. | Take the global prefix snapshot separately and import devices only for visible branches. D13_FreshActivatedPcFinishesSetup selected and committed D2 with the owner as outbox actor. |
+| R68B-5 | LOW | AppCompositionTests.cs, SetupHandler | The initial scan flagged a mock refresh-token literal. | Marked the fixture value as fake. The scanner passed with the original scanner bytes restored. |
+
+Section 3.2 review reused the BIL-17/20 and D9 contracts. The selected bill path calls the existing K9 refusal and audit transaction. Drawer approval uses the same one-action PIN check and existing local drawer audit. The app adds no ledger formulas or server schema changes. Setup GETs are limited to the activated salon origin, carry the actor bearer and anon gateway key, reject the wrong actor before saving, and preserve pending local records. Normal sync selects from the refreshed local roster. The review covered wrong subject, helper setup refusal, mutation of the selected ID, the existing repeated PIN tests, offline bill replay and activated Windows shutdown. Human focus checks, physical peripherals, real GoTrue and simultaneous multi-PC setup remain unverified.
+
+### STEP 6 RECORD
+
+67 of 250 iterations used. Desktop +618/-32, 650 lines touched. R68-4 closed. NEXT ACTION is slice 6 independent end-of-slice review (DeepSeek, own session). No slice exit or tag decision in this iteration.

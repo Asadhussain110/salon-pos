@@ -11,7 +11,7 @@
 | 3 | Salon.Sync (push, pull, cursors, failure classes, dead-letter, id remap, drift, status) | done (tag slice-3-done at 1d6ef29, created once 2026-11-25) | 11 | 2026-11-25 |
 | 4 | Edge Functions + central migrations 000/001/002/003/004 | done (tag slice-4-done at 44552bd, created once 2026-11-29) | 14 | 2026-11-29 |
 | 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | done (tag slice-5-done, created once 2026-12-12) | 16 | 2026-12-12 |
-| 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | in_progress (6.8 shell and checkout, finish setup and recent-bill views remain) | 14 (6.1, 6.2, 6.3, 6.3b, 6.4a, 6.4a2, 6.4b, 6.4c, 6.4-review, 6.4r, 6.5, 6.6, 6.7, 6.8) | 2026-12-16 |
+| 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | in_progress (6.8b finish setup and recent bills, independent review pending) | 15 (6.1, 6.2, 6.3, 6.3b, 6.4a, 6.4a2, 6.4b, 6.4c, 6.4-review, 6.4r, 6.5, 6.6, 6.7, 6.8, 6.8b) | 2026-12-16 |
 | 7 | Desktop till (open/close/approve, top-up, withdrawal, multi-PC late records) | todo | 0 | - |
 | 8 | Desktop money screens (payouts, expenses, payables, suppliers/purchases, dues, write-off, advances, salary/commission, void) | todo | 0 | - |
 | 9 | Desktop staff, commission rules, schedules, leaves, PIN/fingerprint attendance, enrolment | todo | 0 | - |
@@ -22,7 +22,7 @@
 | 14 | Hardening (E1-E8, perf, a11y, installer, docs) | todo | 0 | - |
 
 ## Iteration Counter
-- Total iterations used: 66 of 250 (52 through slice 5 and 14 in slice 6, 184 remaining).
+- Total iterations used: 67 of 250 (52 through slice 5 and 15 in slice 6, 183 remaining).
 - Budget: 250 (hard cap; raised from 100 by owner amendment 2026-12-08 - see BUDGET_AMENDMENT.md)
 - Slice 4 actual: 14 (4.1, 4.2, 4.3, 4.4, 4.4b, 4.5, 4.6, 4.7 harness hardening, stabilisation 2, independent review, remediation 4.8a/b/c, close-out).
 - Slice 5 actual: 16 (5.1, 5.2, 5.2b, 5.2c, 5.3, 5.4, 5.4b, 5.4c, 5.4d, 5.5, 5.6, 5.6b, 5.7a, 5.7c, 5.7b, close-out 52). Line counts: 5.7a = 316 code+test (172 probe + 144); 5.7c = 413 plus a 63-line harness follow-up; 5.7b = 411 total (AppComposition 168, App shell 70, tests 162 including fixtures). 5.7a is inside ~350; the 5.7c/5.7b cap variances are recorded in CRITIC_LOG.md rather than hidden. Close-out 52 is docs only (evidence, WPF smoke test, owners, tag).
@@ -30,21 +30,25 @@
 - 6.5 desktop diff: +491/-42. 6.6 desktop diff: +348/-6. Combined: +838/-47, including 44 lines of golden data, fakes and test setup. 794 added lines excluding those fixtures.
 - 6.7 from ee5ba5b (including fixtures) = desktop +402/-12, harness +3, migration +33. Total +438/-12, 450 touched. Checkpoint f47c092 covered items 1 and 2.
 - 6.8 from c02565a = desktop +850/-51, 901 touched including XAML and tests. The checkout fallback is 50 additions over the approximate 800-line target. Setup and recent-bill WPF views moved to 6.8b.
-- Forward estimate (owner-directed, 2026-12-08 amendment): 66 used + ~140 remaining = ~206/250, ~44 headroom. Remaining breakdown is the envelope in BUDGET_AMENDMENT.md (6=18; 7=10; 8=18; 9=14; 10=10; 11=12; 12=16; 13=12; 14=14; remediation/regression 25). This replaces the old 56-remaining / 101-of-100 estimate, which the owner judged too low for slices 6-14. Planning figures, not commitments; the cap is a ceiling, not a target. Estimates do not permit skipped verification or weakened tests.
+- 6.8b from 08537f1 = desktop +618/-32, 650 touched including XAML and tests.
+- Forward estimate (owner-directed, 2026-12-08 amendment): 67 used + ~140 remaining = ~207/250, ~43 headroom. Remaining breakdown is the envelope in BUDGET_AMENDMENT.md (6=18; 7=10; 8=18; 9=14; 10=10; 11=12; 12=16; 13=12; 14=14; remediation/regression 25). This replaces the old 56-remaining / 101-of-100 estimate, which the owner judged too low for slices 6-14. Planning figures, not commitments; the cap is a ceiling, not a target. Estimates do not permit skipped verification or weakened tests.
 
-## Requirement Coverage (trace.py, 2026-12-16, 6.8)
+## Requirement Coverage (trace.py, 2026-12-16, 6.8b)
 131 requirements, 74 AUTO, 0 manual, 57 uncovered. Exit 1 expected pending later work.
 
-## Defect Counts by Severity (2026-12-16 slice 6 iteration 6.8, see CRITIC_LOG.md)
+## Defect Counts by Severity (2026-12-16 slice 6 iteration 6.8b, see CRITIC_LOG.md)
 | Severity | Open | Closed in remediation |
 |----------|------|-----------------------|
 | CRITICAL/BLOCKER | 0 | none |
-| HIGH/MAJOR | 0 | R64-2, R5-1, R5-2, R5-3 |
-| MEDIUM | 6 (5 previous, R68-4) | R68-3, R64-1, R64-3, R64-4, R5-4 through R5-8 |
-| LOW/MINOR | 23 previous | R64-5, R64-6 closed, R64-7 accepted. R5-10 through R5-16, R5R-1, R5R-3 and R5R-4 closed previously. |
+| HIGH/MAJOR | 0 | R68B-1, R68B-2, R64-2, R5-1, R5-2, R5-3 |
+| MEDIUM | 5 previous | R68-4, R68B-3, R68B-4, R68-3, R64-1, R64-3, R64-4, R5-4 through R5-8 |
+| LOW/MINOR | 23 previous | R68B-5, R64-5, R64-6 closed, R64-7 accepted. R5-10 through R5-16, R5R-1, R5R-3 and R5R-4 closed previously. |
 | UNTRIAGED | 0 | none |
 
-## Last Verification Summary (2026-12-16, 6.8)
+## Last Verification Summary (2026-12-16, 6.8b)
+583/583 .NET and 43/43 Deno. The local central fixtures stayed unchanged (18/18). The selected-bill and wrong-subject mutations each failed and were restored. Windows built with zero warnings/errors. On a fresh profile with loopback mock services, WPF activated, signed in for setup, suggested D2, registered the device, opened staff sign-in and closed and relaunched with the device retained. The same smoke signed in online and loaded a seeded bill in Recent bills. The secret scan and protected hashes passed. See TEST_EVIDENCE.md for the verification boundary.
+
+## Prior verification (6.8)
 Baseline 562/562 .NET and 43/43 Deno. The shell/checkout run passed 581/581 .NET and 43/43 Deno. Central fixtures stayed unchanged (18/18). Windows built with zero warnings/errors, opened the fresh activation form and closed with exit code 0. Both route/permission mutations failed and were restored. The scan and protected hashes passed. Use TEST_EVIDENCE.md and the owner checklist for the WPF checks still pending.
 
 ## Prior verification (6.7)
@@ -72,6 +76,7 @@ Baseline 539/539 .NET and 43/43 Deno. Final 551/551 .NET, Windows build with zer
 - **X3-4 (MEDIUM, owner slice 14):** design and regression-test immediate canonical field merge after ID remap for two-PC unsent edits; ADR-006 currently documents conditional convergence only.
 
 ## Slice 6 notes
+- 6.8b closes R68-4. A fresh activated PC uses the authenticated staff subject to load setup records and the global prefix snapshot, then binds and stores the actor session. The existing D13 service registers the selected branch and main-till setting. Recent bills binds selection to receipt and void actions, and D9 helper approval also covers manual drawer opening. Configured WPF shutdown now releases the dispatcher before waiting on background cleanup. Independent end-of-slice review is next.
 - 6.8 checkpoint daec64d covers the platform-neutral shell route, checkout keyboard commands and direct-void role policy. Checkpoint a547a1f binds activation, login and checkout. The further licence refinement shares the shell route for the save gate and releases deferral after the final item is removed. Finish-setup bootstrap and the recent-bills and void WPF dialogs are 6.8b. Payment, sharing and peripheral interactions await owner verification on a configured PC.
 - 6.7 COMPLETE at service level. ReceiptActions handles single-use manager PINs, local audit, K9, pending insert dependencies and the newest 100 own-branch bills over 24 hours. Local salon migration 005 adds the server check after 000. Human review is pending. The mock-JWT harness proved cash and credit reversals, offline reconnect, restored dues, balanced trial, duplicate handling and both K9 refusals.
 - 6.5 and 6.6 COMPLETE at the service and adapter level. Receipt, print, drawer, share and barcode tests passed. Manual drawer audit stays in encrypted local storage. Windows checkout screen integration and physical verification remain in 6.8.
@@ -119,13 +124,13 @@ if ($LASTEXITCODE -eq 0) {
     }
 }
 ```
-Iteration 66 rebuild used the filtered source snapshot and produced 4363 nodes, 11806 edges and 215 communities. The existing mobile/linux/runner/my_application.h parser warning remains.
+Iteration 67 rebuild used the filtered source snapshot and produced 4526 nodes, 12122 edges and 211 communities. The existing mobile/linux/runner/my_application.h parser warning remains.
 
 ## NEXT ACTION
-slice 6 iteration 6.8b: finish-setup bootstrap and recent-bill WPF views. Start by adding `BIL20_SelectedBillIdReachesReceiptActions` in `desktop/Salon.Tests/CheckoutViewTests.cs`.
+slice 6 independent end-of-slice review (DeepSeek, own session)
 
 ## How to Resume (fresh session)
-Read the 6.8 record in docs/CRITIC_LOG.md. First test two distinct recent-bill IDs and prove that the selected ID reaches reprint, share and void. Bind those actions and a fresh manager-PIN prompt in the checkout view, using the tested role policy. Then add a fresh-install test starting with an empty local staff mirror. Exercise authenticated roster/branch bootstrap before wiring `FinishSetupViewModel` to the branch, prefix and main-till form. Keep the existing actor-to-auth-user binding. Cover D9 drawer elevation and complete the local WPF click-through. Once 6.8b is verified, set NEXT ACTION to “slice 6 independent end-of-slice review (DeepSeek, own session)”.
+Read the 6.8b record in docs/CRITIC_LOG.md and the evidence in docs/TEST_EVIDENCE.md. Inspect `git diff 08537f1..HEAD -- desktop` and review the full slice from `slice-5-done`. Begin with `BIL20_SelectedBillIdReachesReceiptActions` and `D13_FreshActivatedPcFinishesSetup`, then review D9 role and PIN gates, D13 setup recovery and prefix handling, and the open manual steps. Perform the independent review before any slice exit decision.
 
 PowerShell 5.1 only. PATH resolved SDK 8. Select the process-local 10.0.400 SDK with the existing use.ps1 below. Run one suite at a time with no other harness sessions.
 ```powershell

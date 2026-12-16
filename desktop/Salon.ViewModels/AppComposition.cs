@@ -107,6 +107,29 @@ public sealed class AppComposition : IAsyncDisposable
         return state;
     }
 
+    internal async Task<FinishSetupViewModel> PrepareSetupAsync(string email, string password, string name)
+    {
+        if (Activation is not { } activation || Device is not null || ActorSessions is not { } actors)
+            throw new FinishSetupException("Activate this PC before finishing setup.");
+        var uri = new Uri(activation.SalonUrl.TrimEnd('/') + "/");
+        var bootstrap = new FinishSetupBootstrap(_database, _options.CentralHttp, uri, activation.AnonKey);
+        FinishSetupSnapshot? snapshot = null;
+        await actors.SignInForSetupAsync(email, password, async (subject, access, ct) =>
+        {
+            snapshot = await bootstrap.LoadAsync(subject, access, ct);
+            return snapshot.ActorId;
+        }, default);
+        var ready = snapshot ?? throw new ActorSessionException();
+        return new(new FinishSetupService(_database, _activations, ready.ActorId, _clock, snapshot: ready))
+            { DeviceName = name };
+    }
+
+    internal void SetupCompleted()
+    {
+        Device = DeviceIdentityStore.GetRequired(_database);
+        Sync?.RequestPull();
+    }
+
     internal IReadOnlyList<StaffActor> ReadStaff()
     {
         using var db = new SalonDbContext(_database.CreateContextOptions<SalonDbContext>());
@@ -161,7 +184,7 @@ public sealed class AppComposition : IAsyncDisposable
         if (rest is null || pull is null || status is null)
         {
             var real = new SalonRestClient(new Uri(new Uri(activation.SalonUrl.TrimEnd('/') + "/"), "rest/v1/"),
-                _options.CentralHttp, _clock);
+                _options.CentralHttp, _clock, activation.AnonKey);
             rest ??= real;
             pull ??= real;
             status ??= real;
@@ -169,7 +192,7 @@ public sealed class AppComposition : IAsyncDisposable
         var actors = new SalonAuthSessionProvider(_options.CentralHttp,
             new DpapiRefreshTokenStore(Path.Combine(_options.DataDirectory, "refresh"), _protector),
             activation.AnonKey, new LocalStaffAuthBinding(_database), new Uri(activation.SalonUrl.TrimEnd('/') + "/"));
-        var syncDown = new SyncDownSessionProvider(actors, _options.SyncDownRoster ?? LoadRoster());
+        var syncDown = new SyncDownSessionProvider(actors, () => _options.SyncDownRoster ?? LoadRoster());
         var heartbeat = _options.HeartbeatClientFactory?.Invoke(activation)
             ?? new HeartbeatClient(_options.CentralHttp, _activations, _options.LicensePublicKeys,
                 _clock, _options.AppVersion);

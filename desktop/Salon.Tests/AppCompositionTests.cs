@@ -55,6 +55,82 @@ public sealed class AppCompositionTests : IDisposable
         Assert.Equal(0, heartbeat.Calls);
     }
 
+    [Fact(DisplayName = "D13: activated empty mirror signs in, binds its owner and registers the PC")]
+    public async Task D13_FreshActivatedPcFinishesSetup()
+    {
+        var actor = Guid.NewGuid();
+        var authUser = Guid.NewGuid();
+        var branch = Guid.NewGuid();
+        using var api = new SetupHandler(actor, authUser, branch);
+        using var http = new HttpClient(api);
+        await using var app = await ComposeAsync(new FakeHeartbeat(), new FakeTimer(), actor, centralHttp: http, licenses: new FakeLicenses());
+        var shell = new ShellViewModel(app, _ => throw new InvalidOperationException()) { Email = "fixture@example.test" };
+        using var db = new SalonDbContext(app.Database.CreateContextOptions<SalonDbContext>());
+        Assert.Empty(db.Staff);
+        Assert.Equal(ShellScreen.FinishSetup, shell.Route.Screen);
+
+        await shell.SignInForSetupAsync("fixture-password");
+        Assert.Null(shell.Setup);
+        Assert.Empty(db.Staff);
+        Assert.Null(await app.ActorSessions!.GetSessionAsync(actor, default));
+
+        api.SubjectMatches = true;
+        api.Role = "helper";
+        await shell.SignInForSetupAsync("fixture-password");
+        Assert.Null(shell.Setup);
+        Assert.Empty(db.Staff);
+        api.Role = "owner";
+        await shell.SignInForSetupAsync("fixture-password");
+        Assert.NotNull(shell.Setup);
+        Assert.Equal(branch, shell.Setup.BranchId);
+        Assert.Equal("D2", shell.Setup.SuggestedPrefix);
+        Assert.Equal(actor, (await app.ActorSessions!.GetSessionAsync(actor, default))!.ActorStaffId);
+        shell.Setup.DeviceName = "Fixture till";
+        shell.Setup.IsMainTill = true;
+        await shell.CompleteSetupAsync();
+        Assert.Equal(ShellScreen.Login, shell.Route.Screen);
+        Assert.Equal(DeviceId, DeviceIdentityStore.GetRequired(app.Database).DeviceId);
+        Assert.Equal("D2", db.Devices.Single(row => row.Id == DeviceId).BillPrefix);
+        Assert.True(db.Devices.Single(row => row.Id == DeviceId).IsMainTillPc);
+        Assert.Equal(actor, db.Outbox.Single().ActorStaffId);
+    }
+
+    private sealed class SetupHandler(Guid actor, Guid authUser, Guid branch) : HttpMessageHandler
+    {
+        public bool SubjectMatches { get; set; }
+        public string Role { get; set; } = "owner";
+        private readonly Guid _otherSubject = Guid.NewGuid();
+        private readonly JsonSerializerOptions _json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var access = TestJwt.ForSubject(SubjectMatches ? authUser : _otherSubject, "setup");
+            Assert.Equal("anon", request.Headers.GetValues("apikey").Single());
+            if (path != "/auth/v1/token")
+            {
+                Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
+                Assert.Equal(access, request.Headers.Authorization?.Parameter);
+            }
+            object rows = path switch
+            {
+                "/auth/v1/token" => new { access_token = access, refresh_token = "fake-setup-refresh" },
+                "/rest/v1/staff" => new[] { new Staff(actor, authUser, "Fixture owner", Role, null, null,
+                    DateOnly.FromDateTime(Now.UtcDateTime), null, true, Now, Now) },
+                "/rest/v1/branches" => new[] { new Branch(branch, "Fixture branch", null, null, true, Now, Now) },
+                "/rest/v1/staff_branches" => new[] { new StaffBranch(actor, branch) },
+                "/rest/v1/devices" => new[] { new Device(Guid.NewGuid(), Guid.NewGuid(), "Other branch till", "D1",
+                    "windows", true, false, Now, Now) },
+                _ => throw new InvalidOperationException("Unexpected setup request"),
+            };
+            if (!SubjectMatches && path == "/rest/v1/staff")
+                Assert.NotNull(request.Headers.Authorization?.Parameter);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(rows, _json), Encoding.UTF8, "application/json"),
+            });
+        }
+    }
+
     [Fact(DisplayName = "SEC-03 R5-1: production DPAPI composition opens a fresh install without throwing")]
     public async Task SEC03_R5_1_RealDpapiComposition_FreshInstall()
     {

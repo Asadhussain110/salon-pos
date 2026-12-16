@@ -3,6 +3,14 @@
         xmlns:local="clr-namespace:Salon.App" Title="{Binding Title, FallbackValue=Salon POS}" Width="1100" Height="760" MinWidth="750">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="Visible"/>
+        <Style x:Key="SetupScreen" TargetType="ScrollViewer">
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Route.Screen}" Value="{x:Static vm:ShellScreen.FinishSetup}">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <Style TargetType="StackPanel" x:Key="Screen">
             <Setter Property="Visibility" Value="Collapsed"/>
             <Style.Triggers>
@@ -36,6 +44,30 @@
                 <PasswordBox x:Name="Code" MaxLength="64"/>
                 <Button Content="_Activate" Click="Activate"/>
             </StackPanel>
+            <ScrollViewer Style="{StaticResource SetupScreen}" VerticalScrollBarVisibility="Auto" HorizontalAlignment="Left" Width="390">
+                <StackPanel>
+                    <TextBlock Text="Finish setup" FontSize="20"/>
+                    <StackPanel Visibility="{Binding NeedsSetupSignIn, Converter={StaticResource Visible}}">
+                        <TextBlock Text="Sign in online as an owner or manager to choose a branch." TextWrapping="Wrap"/>
+                        <Label Content="_Email" Target="{Binding ElementName=SetupEmail}"/>
+                        <TextBox x:Name="SetupEmail" Text="{Binding Email}" MaxLength="320"/>
+                        <Label Content="_Password" Target="{Binding ElementName=SetupPassword}"/>
+                        <PasswordBox x:Name="SetupPassword" MaxLength="4096"/>
+                        <Button Content="Sign in for setup" Click="SetupLogin"/>
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding HasSetup, Converter={StaticResource Visible}}">
+                        <Label Content="_Branch" Target="{Binding ElementName=SetupBranch}"/>
+                        <ComboBox x:Name="SetupBranch" ItemsSource="{Binding Setup.Branches}" DisplayMemberPath="Name"
+                                  SelectedValuePath="Id" SelectedValue="{Binding Setup.BranchId, Mode=OneWay}" SelectionChanged="SelectSetupBranch"/>
+                        <TextBlock Text="{Binding Setup.SuggestedPrefix, StringFormat=Bill prefix {0}}"/>
+                        <Label Content="_PC name" Target="{Binding ElementName=SetupPcName}"/>
+                        <TextBox x:Name="SetupPcName" Text="{Binding Setup.DeviceName}" MaxLength="100"/>
+                        <CheckBox Content="Main till PC" IsChecked="{Binding Setup.IsMainTill}" MinHeight="44"/>
+                        <Button Content="Complete setup" Command="{Binding SubmitSetup}"/>
+                        <Button Content="Sign in again for setup" Command="{Binding RestartSetup}"/>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
             <ScrollViewer Style="{StaticResource Credentials}" VerticalScrollBarVisibility="Auto" HorizontalAlignment="Left" Width="390">
                 <StackPanel>
                     <TextBlock Text="Staff sign-in" FontSize="20"/>

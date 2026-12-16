@@ -61,7 +61,9 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        if (_composition is not null) _composition.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        // The sync and heartbeat shutdown may await work. Keep their continuations off the closing dispatcher.
+        if (_composition is { } composition)
+            Task.Run(() => composition.DisposeAsync().AsTask()).GetAwaiter().GetResult();
         _instanceGuard?.Dispose();
         base.OnExit(e);
     }

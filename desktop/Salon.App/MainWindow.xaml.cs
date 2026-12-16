@@ -29,6 +29,13 @@ public partial class MainWindow : Window
     private async void Activate(object sender, RoutedEventArgs e) => await Model.ActivateAsync(Take(Code));
     private async void PinLogin(object sender, RoutedEventArgs e) => await Model.AuthenticateAsync(Take(Pin), false);
     private async void PasswordLogin(object sender, RoutedEventArgs e) => await Model.AuthenticateAsync(Take(Password), true);
+    private async void SetupLogin(object sender, RoutedEventArgs e) => await Model.SignInForSetupAsync(Take(SetupPassword));
+    private async void SelectSetupBranch(object sender, SelectionChangedEventArgs e)
+    {
+        if (SetupBranch.SelectedValue is Guid branch && DataContext is ShellViewModel model)
+            await model.SelectSetupBranchAsync(branch);
+    }
+
     internal static string Take(PasswordBox input)
     {
         var value = input.Password;

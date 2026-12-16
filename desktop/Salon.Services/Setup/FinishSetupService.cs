@@ -17,7 +17,7 @@ public interface IFinishSetupService
 /// activation id and queues it through the normal outbox before recording local identity.
 /// </summary>
 public sealed class FinishSetupService(LocalDatabase database, IActivationStore activations, Guid actorStaffId,
-    TimeProvider clock, IFinishSetupFaultHook? faultHook = null) : IFinishSetupService
+    TimeProvider clock, IFinishSetupFaultHook? faultHook = null, FinishSetupSnapshot? snapshot = null) : IFinishSetupService
 {
     public Task<IReadOnlyList<BranchOption>> LoadBranchesAsync(CancellationToken cancellationToken)
     {
@@ -28,7 +28,8 @@ public sealed class FinishSetupService(LocalDatabase database, IActivationStore 
         var branches = context.Branches.Where(branch => branch.IsActive &&
             (assigned == null || assigned.Contains(branch.Id)));
         return Task.FromResult<IReadOnlyList<BranchOption>>(branches.OrderBy(branch => branch.Name)
-            .ThenBy(branch => branch.Id).Select(branch => new BranchOption(branch.Id, branch.Name)).ToList());
+            .ThenBy(branch => branch.Id).Select(branch => new BranchOption(branch.Id, branch.Name)).AsEnumerable()
+            .Where(branch => snapshot is null || snapshot.Branches.Contains(branch.Id)).ToList());
     }
     public Task<string> SuggestPrefixAsync(Guid branchId, CancellationToken cancellationToken)
     {
@@ -88,15 +89,16 @@ public sealed class FinishSetupService(LocalDatabase database, IActivationStore 
             throw new FinishSetupException("Only an active owner or manager can finish setup.");
         return actor;
     }
-    private static void EnsureBranchAccess(SalonDbContext context, Staff actor, Guid branchId)
+    private void EnsureBranchAccess(SalonDbContext context, Staff actor, Guid branchId)
     {
         var allowed = context.Branches.Any(branch => branch.Id == branchId && branch.IsActive) &&
             (actor.Role == "owner" || context.StaffBranches.Any(row => row.StaffId == actor.Id && row.BranchId == branchId));
-        if (!allowed) throw new FinishSetupException("This branch is not available for the signed-in account.");
+        if (!allowed || (snapshot is not null && !snapshot.Branches.Contains(branchId))) throw new FinishSetupException("This branch is not available for the signed-in account.");
     }
-    private static string NextPrefix(SalonDbContext context)
+    private string NextPrefix(SalonDbContext context)
     {
         var used = context.Devices.Select(device => device.BillPrefix).ToHashSet(StringComparer.Ordinal);
+        if (snapshot is not null) used.UnionWith(snapshot.Prefixes);
         for (var number = 1; number <= 99999; number++)
         {
             var prefix = "D" + number;

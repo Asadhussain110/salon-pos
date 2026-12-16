@@ -72,6 +72,49 @@ public sealed class CheckoutViewTests
         Assert.False(shortcuts.TryExecute("F1"));
     }
 
+    [Fact(DisplayName = "BIL-20: the selected bill ID reaches reprint, share and void")]
+    public async Task BIL20_SelectedBillIdReachesReceiptActions()
+    {
+        var helper = new Salon.Services.Auth.StaffActor(Guid.NewGuid(), "Helper", "helper");
+        var manager = new Salon.Services.Auth.StaffActor(Guid.NewGuid(), "Manager", "manager");
+        var at = new DateTimeOffset(2026, 12, 16, 20, 0, 0, TimeSpan.Zero);
+        var latest = new RecentBill(Guid.NewGuid(), "D1-2", at, 123456m, "completed");
+        var selected = new RecentBill(Guid.NewGuid(), "D1-1", at.AddMinutes(-1), 100m, "completed");
+        var calls = new List<(string Action, Guid Bill)>();
+        var writable = true;
+        var view = new RecentBillsViewModel(helper, () => writable, () => [latest, selected],
+            () => [manager], () => true, () => false,
+            (id, _) => calls.Add(("print", id)), (id, _) => calls.Add(("share", id)),
+            (id, reason, credential) =>
+            {
+                calls.Add((reason, id));
+                Assert.Equal((manager.StaffId, "4351"), credential?.Invoke());
+                return Task.CompletedTask;
+            });
+
+        view.Load.Execute(null);
+        Assert.Equal("17/12/2026 01:00 AM", view.Bills[0].DateDisplay);
+        view.Selected = view.Bills[1];
+        view.Print.Execute(null);
+        view.WhatsApp.Execute(null);
+        Assert.False(view.ShowDirectVoid);
+        Assert.True(view.ShowManagerVoid);
+        view.RequestVoid.Execute(null);
+        view.Selected = view.Bills[0];
+        view.ConfirmReason = "void";
+        view.Approver = manager;
+        await view.ConfirmAsync("4351");
+        await view.ConfirmAsync("4351");
+        Assert.Equal(new[] { ("print", selected.BillId), ("share", selected.BillId), ("void", selected.BillId) }, calls);
+        Assert.Null(view.Approver);
+        Assert.False(view.IsConfirming);
+        writable = false;
+        view.Print.Execute(null);
+        view.RequestVoid.Execute(null);
+        Assert.False(view.IsConfirming);
+        Assert.Equal(3, calls.Count);
+    }
+
     [Theory]
     [InlineData("helper", false)]
     [InlineData("manager", true)]
