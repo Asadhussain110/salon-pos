@@ -10470,3 +10470,16 @@ community(ies) by their hub). Run `graphify label` to refresh names with the LLM
 Code graph updated. For doc/paper/image changes run /graphify --update in your AI assistant.
 Tip: set GEMINI_API_KEY or GOOGLE_API_KEY to use Gemini for semantic extraction.
 ```
+
+## Slice 6 iteration 6.8 baseline (2026-12-16)
+
+```text
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+Salon SQL build twice unchanged: E209EC41E44C66813CB86E8B2880583E53A0A510379B5B2F41AEB15E6DDCFA9A
+ok | 43 passed | 0 failed (30s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+10.0.400
+Passed!  - Failed:     0, Passed:   562, Skipped:     0, Total:   562, Duration: 2 m 31 s - Salon.Tests.dll (net10.0)
+```

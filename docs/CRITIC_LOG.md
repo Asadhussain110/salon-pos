@@ -3981,3 +3981,18 @@ Section 3.2 checks
 ### STEP 6 RECORD
 
 65 of 250 used. No new open findings. Slice 6 remains in progress. Next is slice 6 iteration 6.8 WPF views. No tag or push.
+
+## Slice 6 iteration 6.8 (66/250) 2026-12-16
+
+### STEP 1 PLAN
+
+1. Reproduce the serial local harness, Deno and .NET baseline.
+2. Test LIC-03 path precedence from activation through checkout, including read-only, locked and rollback.
+3. Test UXX-03 command dispatch for F2/F3/F4/F5/F9/Escape and write gating.
+4. Checkpoint the shell and commands by explicit paths.
+5. Bind checkout to existing BIL-01, D5, D8 and K1/K2 services and resolve an active branch actor.
+6. Bind licence banners, branding, setup and PIN at the window boundary.
+7. Use the BIL-20 recent-bills service and D9 one-use elevation if the view budget permits.
+8. Confirm the read-only and helper-void tests fail under each isolated mutation. Restore both.
+9. Run the final serial gates and document owner verification.
+10. Self-critique, record actual line counts, rebuild graphify with environment exclusions, and commit.
