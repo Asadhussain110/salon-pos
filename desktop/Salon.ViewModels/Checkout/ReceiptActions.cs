@@ -6,7 +6,8 @@ using Salon.Services.Checkout;
 
 namespace Salon.ViewModels;
 
-public sealed partial class ReceiptActions(LocalDatabase database, Func<bool> thermalEnabled, TimeProvider? clock = null)
+public sealed partial class ReceiptActions(LocalDatabase database, Func<bool> thermalEnabled,
+    TimeProvider? clock = null, Func<bool>? canRecord = null)
 {
     public void Print(Guid billId, Guid actor, IReceiptPrinter printer, bool thermal)
     {
@@ -22,6 +23,7 @@ public sealed partial class ReceiptActions(LocalDatabase database, Func<bool> th
     private T Record<T>(Guid billId, Guid actor, string channel,
         Func<SalonDbContext, Bill, IReadOnlyList<BillItem>, SalonSettings?, string, T> prepare)
     {
+        if (canRecord?.Invoke() == false) throw new CheckoutSaveException("Bill activity is unavailable in this licence state.");
         try
         {
             using var session = LocalWriteSession.Begin(database, actor);

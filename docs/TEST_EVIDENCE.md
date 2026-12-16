@@ -1,4 +1,4 @@
-﻿# TEST_EVIDENCE.md
+# TEST_EVIDENCE.md
 # Command outputs for each verification step
 
 ## Slice 6 iteration 6.4c (2026-12-16) | real outbox, ledger and writer gate
@@ -8602,6 +8602,12 @@ SECRET SCAN: clean (551 files scanned, 15 rules)
 #### 6.5 SQL and master hashes
 
 ~~~text
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
 ~~~
 
 #### 6.5 requirement trace
@@ -8812,6 +8818,947 @@ Re-extracting code files in . (no LLM needed)...
 [graphify watch] community set changed since labeling (207 saved labels, 205 communities now; renamed 84 community(ies) by their hub). Run `graphify label` to refresh names with the LLM.
 [graphify] backed up curated graph (5 files) -> 2026-12-16/
 [graphify watch] Rebuilt: 4009 nodes, 11097 edges, 205 communities
+[graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+Code graph updated. For doc/paper/image changes run /graphify --update in your AI assistant.
+Tip: set GEMINI_API_KEY or GOOGLE_API_KEY to use Gemini for semantic extraction.
+~~~
+
+### Sharing and barcode tests first (6.6)
+
+```text
+PS> dotnet test desktop/Salon.slnx --no-restore --filter 'FullyQualifiedName~BIL12_Share|FullyQualifiedName~BIL15_Barcode'
+Salon.Tests\CheckoutActionTests.cs(66,44): error CS0246: The type or namespace name 'BarcodeResult' could not be found
+Salon.Tests\CheckoutActionTests.cs(87,42): error CS0246: The type or namespace name 'IBillLinkLauncher' could not be found
+```
+
+```text
+PS> dotnet build desktop/Salon.slnx --no-restore
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+PS> dotnet test desktop/Salon.slnx --no-build --no-restore --filter 'FullyQualifiedName~BIL12_Share|FullyQualifiedName~BIL15_Barcode'
+Passed!  - Failed:     0, Passed:     5, Skipped:     0, Total:     5, Duration: 2 s - Salon.Tests.dll (net10.0)
+```
+
+#### Mutation BIL12_ShareSavedBill
+
+~~~text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:02.18]     BIL-12/BIL-07/SEC-05: share encodes template and audits without recipient data [FAIL]
+  Failed BIL-12/BIL-07/SEC-05: share encodes template and audits without recipient data [1 s]
+  Error Message:
+   Assert.Equal() Failure: Strings differ
+                                  ↓ (pos 37)
+Expected: ···"[redacted fixture recipient]?text=Salon%20%26%20D1-000001%20"···
+Actual:   ···"[redacted fixture recipient]?text=Salon & D1-000001 # Haircu"···
+                                  ↑ (pos 37)
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.BIL12_ShareSavedBill() in C:\Users\Asad\Salon POS\desktop\Salon.Tests\CheckoutActionTests.cs:line 24
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 1 s - Salon.Tests.dll (net10.0)
+~~~
+Restored byte-for-byte (SHA256 30C6C83A5CE8C87588AD6F5AC75FED3195D73B72904EBF26FD47237685FA12FD).
+
+#### 6.6 restored build
+
+~~~text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+  Salon.App -> C:\Users\Asad\Salon POS\desktop\Salon.App\bin\Debug\net10.0-windows\Salon.App.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:01.91
+~~~
+
+#### 6.6 full .NET suite
+
+~~~text
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.4+50e68bbb8b (64-bit .NET 10.0.11)
+[xUnit.net 00:00:00.19]   Discovering: Salon.Tests
+[xUnit.net 00:00:00.27]   Discovered:  Salon.Tests
+[xUnit.net 00:00:00.33]   Starting:    Salon.Tests
+  Passed STF-05: owner sets any PIN, manager helpers only, helpers none, inactive actor refused(actorRole: "owner", targetRole: "manager", active: True, allowed: True) [12 ms]
+  Passed STF-05: owner sets any PIN, manager helpers only, helpers none, inactive actor refused(actorRole: "helper", targetRole: "manager", active: True, allowed: False) [< 1 ms]
+  Passed STF-05: owner sets any PIN, manager helpers only, helpers none, inactive actor refused(actorRole: "helper", targetRole: "owner", active: True, allowed: False) [< 1 ms]
+  Passed STF-05: owner sets any PIN, manager helpers only, helpers none, inactive actor refused(actorRole: "owner", targetRole: "owner", active: True, allowed: True) [< 1 ms]
+  Passed STF-05: owner sets any PIN, manager helpers only, helpers none, inactive actor refused(actorRole: "manager", targetRole: "manager", active: True, allowed: False) [< 1 ms]
+  Passed STF-05: owner sets any PIN, manager helpers only, helpers none, inactive actor refused(actorRole: "owner", targetRole: "helper", active: True, allowed: True) [< 1 ms]
+  Passed STF-05: owner sets any PIN, manager helpers only, helpers none, inactive actor refused(actorRole: "manager", targetRole: "helper", active: False, allowed: False) [< 1 ms]
+  Passed STF-05: owner sets any PIN, manager helpers only, helpers none, inactive actor refused(actorRole: "manager", targetRole: "helper", active: True, allowed: True) [< 1 ms]
+  Passed STF-05: owner sets any PIN, manager helpers only, helpers none, inactive actor refused(actorRole: "helper", targetRole: "helper", active: True, allowed: False) [< 1 ms]
+  Passed STF-05: owner sets any PIN, manager helpers only, helpers none, inactive actor refused(actorRole: "manager", targetRole: "owner", active: True, allowed: False) [< 1 ms]
+  Passed BIL-03/D5: an item with quantity 2 expands into TWO proportional lines [21 ms]
+  Passed BIL-03/D5: empty package or negative price is rejected [1 ms]
+  Passed BIL-03/D5: zero-price package yields zero-price lines [< 1 ms]
+  Passed BIL-03/D5: package expands to quantity-1 lines with package name in description [2 ms]
+  Passed BIL-03/D5: allocation sums EXACTLY to the package price (largest remainder) [< 1 ms]
+  Passed BIL-03/D5: fractional or zero package item quantity is rejected [< 1 ms]
+  Passed BIL-03/D5: allocated lines are unit_price with NO discount (discounts may be added later per line) [3 ms]
+  Passed BIL-03/D5: equal list prices split evenly, residual distributed by tie-break [< 1 ms]
+  Passed BIL-13/UXX-01/UXX-02/SEC-05: 58 and 80 mm golden ESC/POS bytes(width: 80, header: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789?\n") [45 ms]
+  Passed BIL-13/UXX-01/UXX-02/SEC-05: 58 and 80 mm golden ESC/POS bytes(width: 58, header: "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345\n6789?\n") [< 1 ms]
+  Passed SYN-02: REST contract is POST on_conflict=id with ignore-duplicates and return=minimal [98 ms]
+  Passed LIC-01 SEC-01: malformed and hostile transport responses fail closed(kind: "malformed") [100 ms]
+  Passed LIC-01 SEC-01: malformed and hostile transport responses fail closed(kind: "array") [3 ms]
+  Passed SYN-01/SEC-06: session, outbox and REST errors never render tokens, PINs, CNIC or phones [6 ms]
+  Passed LIC-01 SEC-01: malformed and hostile transport responses fail closed(kind: "wrong-type") [6 ms]
+  Passed LIC-01 SEC-01: malformed and hostile transport responses fail closed(kind: "missing") [1 ms]
+  Passed LIC-01 SEC-01: malformed and hostile transport responses fail closed(kind: "null") [< 1 ms]
+  Passed LIC-01 SEC-01: malformed and hostile transport responses fail closed(kind: "oversized") [4 ms]
+  Passed LIC-01 SEC-01: malformed and hostile transport responses fail closed(kind: "transport") [3 ms]
+  Passed LIC-01 SEC-01: malformed and hostile transport responses fail closed(kind: "http-400") [1 ms]
+  Passed LIC-01 SEC-01: malformed and hostile transport responses fail closed(kind: "http-500") [2 ms]
+  Passed LIC-02 LIC-06 SEC-01: invalid heartbeat never replaces a good token(kind: "transport") [102 ms]
+  Passed LIC-02 LIC-06 SEC-01: invalid heartbeat never replaces a good token(kind: "branding") [4 ms]
+  Passed LIC-02 LIC-06 SEC-01: invalid heartbeat never replaces a good token(kind: "state") [1 ms]
+  Passed LIC-02 LIC-06 SEC-01: invalid heartbeat never replaces a good token(kind: "http-401") [1 ms]
+  Passed LIC-02 LIC-06 SEC-01: invalid heartbeat never replaces a good token(kind: "wrong-device") [14 ms]
+  Passed LIC-02 LIC-06 SEC-01: invalid heartbeat never replaces a good token(kind: "features") [2 ms]
+  Passed LIC-02 LIC-06 SEC-01: invalid heartbeat never replaces a good token(kind: "malformed") [6 ms]
+  Passed LIC-02 LIC-06 SEC-01: invalid heartbeat never replaces a good token(kind: "forged") [3 ms]
+  Passed LIC-02 LIC-06 SEC-01: invalid heartbeat never replaces a good token(kind: "oversized") [2 ms]
+  Passed LIC-02 R5R-1: heartbeat rejects issued_at beyond server-time skew and accepts the boundary(minutes: 5, accepted: True) [3 ms]
+  Passed LIC-02 R5R-1: heartbeat rejects issued_at beyond server-time skew and accepts the boundary(minutes: 6, accepted: False) [1 ms]
+  Passed LIC-02 R5R-1: heartbeat rejects a token future relative to the PC clock even when server time is fast [2 ms]
+  Passed SEC-03: cancelled and failed atomic replacement preserves the previous activation [85 ms]
+  Passed LIC-02 SEC-01: forged activation tokens fail closed without storage or secret errors(kind: "noncanonical-payload") [2 ms]
+  Passed LIC-02 SEC-01: forged activation tokens fail closed without storage or secret errors(kind: "wrong-device") [2 ms]
+  Passed LIC-02 SEC-01: forged activation tokens fail closed without storage or secret errors(kind: "noncanonical-signature") [1 ms]
+  Passed BIL-18: tax uses BillMath on the discounted subtotal, including half-paisa rounding(rateTimesTen: 125, subtotalCents: 20000, taxCents: 2500) [17 ms]
+  Passed BIL-18: tax uses BillMath on the discounted subtotal, including half-paisa rounding(rateTimesTen: 50, subtotalCents: 10, taxCents: 1) [< 1 ms]
+  Passed BIL-18: tax uses BillMath on the discounted subtotal, including half-paisa rounding(rateTimesTen: 0, subtotalCents: 100000, taxCents: 0) [< 1 ms]
+  Passed LIC-02 SEC-01: forged activation tokens fail closed without storage or secret errors(kind: "tamper") [1 ms]
+  Passed BIL-18: 100% discount and zero-total bills have no tax and no payment rows [1 ms]
+  Passed LIC-02 SEC-01: forged activation tokens fail closed without storage or secret errors(kind: "expired") [1 ms]
+  Passed LIC-02 SEC-01: forged activation tokens fail closed without storage or secret errors(kind: "wrong-kid") [1 ms]
+  Passed LIC-02 SEC-01: forged activation tokens fail closed without storage or secret errors(kind: "wrong-algorithm") [6 ms]
+  Passed SEC-03: real Windows DPAPI protects activation token and anon key at rest [676 ms]
+  Passed LIC-01 LIC-02 SEC-01: activation sends only hash and persists verified Deno response [36 ms]
+  Passed SEC-03/F41: PRAGMA foreign_keys=ON rejects an orphan child insert [1 s]
+  Passed SEC-03: Windows DPAPI protects and unprotects the key for the current user [1 ms]
+  Passed SEC-03: encrypted file cannot be read without the key [192 ms]
+  Passed SYN-07 LIC-09 UXX-04: heartbeat drift, real counts and notices feed banners and device_sync_status [1 s]
+  Passed SYN-01/STF-05: v9 outbox upgrade preserves rows, seq and indexes and allows rpc [1 s]
+  Passed SYN-09: FK-derived remap updates a composite-key dependent [1 s]
+  Passed BIL-07: search trims, bounds, normalizes phone, treats wildcards literally and orders deterministically [1 s]
+  Passed BIL-07: walk-in is allowed only without credit and sharing(credit: False, sharing: True, expected: False) [< 1 ms]
+  Passed BIL-07: walk-in is allowed only without credit and sharing(credit: False, sharing: False, expected: True) [< 1 ms]
+  Passed BIL-07: walk-in is allowed only without credit and sharing(credit: True, sharing: True, expected: False) [< 1 ms]
+  Passed BIL-07: walk-in is allowed only without credit and sharing(credit: True, sharing: False, expected: False) [< 1 ms]
+  Passed STF-05 R5-10: inactive or departed staff cannot receive a PIN [1 s]
+  Passed BIL-09/FIN-14: credit limit check uses the local dues mirror [1 s]
+  Passed BIL-11/F39: abandoned checkout burns its committed number and never reuses it [1 s]
+  Passed SYN-01/D1: push strips server-set fields but keeps purchase_items.unit_cost [1 s]
+  Passed SEC-03 F36: simultaneous first key creation reads the atomic winner [1 s]
+  Passed LIC-03 R5-2: activation initializes the max_seen baseline and marks the activation record [1 ms]
+  Passed LIC-01: a second app instance cannot race activation or local key creation [< 1 ms]
+  Passed LIC-02 R5R-1: activation rejects issued_at beyond skew and accepts the boundary(minutes: 6, accepted: False) [1 ms]
+  Passed LIC-02 R5R-1: activation rejects issued_at beyond skew and accepts the boundary(minutes: 5, accepted: True) [6 ms]
+  Passed LIC-02 R5-4: activation rejects a signed token issued for a different salon [1 ms]
+  Passed Salon.Tests.UnitTest1.Test1 [< 1 ms]
+  Passed SYN-05: retryable 408, serialization and schema-drift responses are network failures(status: 409, code: "40001") [< 1 ms]
+  Passed SYN-05: retryable 408, serialization and schema-drift responses are network failures(status: 408, code: null) [< 1 ms]
+  Passed SYN-05: retryable 408, serialization and schema-drift responses are network failures(status: 400, code: "PGRST204") [< 1 ms]
+  Passed D9 SEC-04 SEC-06 SEC-07: manager elevation is named, attributed, single-use and lockout-counted(role: "manager") [2 s]
+  Passed LIC-06 R5-12: a heartbeat with no signed-in actor is a successful beat [517 ms]
+  Passed SEC-03/R8-1: the wrong-key/corruption boundary is pinned in both directions (ADR-005) [812 ms]
+  Passed BIL-11: the counter fails closed before activation and leaves no counter row [592 ms]
+  Passed BIL-18: negative, over-100 or over-scale settings fail closed to a blocker(scaledRate: 100010) [690 ms]
+  Passed SYN-09/SYN-03: thrown faults before commit roll back; after commit retry is a no-op(point: "server-row", committed: False) [825 ms]
+  Passed STF-05 SEC-07 SEC-04: local set/reset bcrypts the PIN, resets lockout and audits actor and target only [773 ms]
+  Passed SYN-10: append-only money rows reject update and delete before any HTTP send [668 ms]
+  Passed STF-05: missing actor/target fails closed and PIN is exactly 4 to 8 ASCII digits [< 1 ms]
+  Passed ATT-04 ATT-01: PIN punch follows the salon method while PIN login always works(mode: "pin", vendorEnabled: False, pinPunch: True, addVisible: False) [< 1 ms]
+  Passed ATT-04 ATT-01: PIN punch follows the salon method while PIN login always works(mode: "fingerprint", vendorEnabled: True, pinPunch: False, addVisible: True) [< 1 ms]
+  Passed ATT-04 ATT-01: PIN punch follows the salon method while PIN login always works(mode: "pin", vendorEnabled: True, pinPunch: True, addVisible: False) [< 1 ms]
+  Passed ATT-04 ATT-01: PIN punch follows the salon method while PIN login always works(mode: "fingerprint", vendorEnabled: False, pinPunch: False, addVisible: False) [< 1 ms]
+  Passed ATT-04 ATT-01: an unknown local attendance method fails closed without blocking PIN login [< 1 ms]
+  Passed BIL-07/SYN-01/SYN-02: create commits customer and outbox with actor/device provenance [810 ms]
+  Passed LIC-09 UXX-04: min_required release sets the must-update-at-next-idle flag; unverified sha/signature pass through(channel: "beta", minRequired: True, version: "2.1.0-beta.1", sha: null, sig: null, expected: True) [5 ms]
+  Passed LIC-09 UXX-04: min_required release sets the must-update-at-next-idle flag; unverified sha/signature pass through(channel: "stable", minRequired: False, version: "2.0.0", sha: "stored-sha", sig: "stored-sig", expected: False) [< 1 ms]
+  Passed LIC-09 UXX-04: min_required release sets the must-update-at-next-idle flag; unverified sha/signature pass through(channel: "stable", minRequired: True, version: "2.0.0", sha: "stored-sha", sig: "stored-sig", expected: True) [4 ms]
+  Passed LIC-09 R5-11: an omitted target_salon_id is a global announcement [< 1 ms]
+  Passed LIC-09 UXX-04: announcements are bounded in count and length [7 ms]
+  Passed LIC-09 UXX-04: malformed containers are dropped, not fatal, when Parse is called directly [< 1 ms]
+  Passed LIC-09 UXX-04: this salon's and global announcements parse sanitized; other salon, expired, future and malformed entries are dropped [2 ms]
+  Passed LIC-09 UXX-04: malformed or over-length release fields are dropped, never truncated into other values [1 ms]
+  Passed SYN-05: batch auth isolation refreshes once per actor, not once per row [717 ms]
+  Passed SYN-07 B52-2: partial push success survives later cancellation [647 ms]
+  Passed LIC-06 B52-6: four-hour cadence starts at heartbeat start [27 ms]
+  Passed LIC-05: license restriction waits for open bill to finish and queue [4 ms]
+  Passed SYN-07 B52-4: activity snapshots are synchronized across workers [4 ms]
+  Passed LIC-06: heartbeat failure backs off exponentially without overlapping runs [3 ms]
+  Passed SEC-03: a thrown fault at every rotation save step preserves the previous token(step: Flush) [129 ms]
+  Passed D9 SEC-04 SEC-06 SEC-07: manager elevation is named, attributed, single-use and lockout-counted(role: "owner") [810 ms]
+  Passed SEC-03: SQLCipher encrypts the local file and EF Core persists data across reopen [602 ms]
+  Passed SEC-03: key-protection failure leaves no database or plaintext key file [4 ms]
+  Passed SEC-03: a thrown fault at every rotation save step preserves the previous token(step: Rename) [97 ms]
+  Passed SYN-05 R5-3: a real v8 to v9 upgrade keeps dead-letter resolutions on the real outbox [1 s]
+  Passed SEC-03: a thrown fault at every rotation save step preserves the previous token(step: Protect) [47 ms]
+  Passed SEC-03: a thrown fault at every rotation save step preserves the previous token(step: Write) [57 ms]
+  Passed SEC-03 R5-6: an access token issued to a different auth user cannot be paired with the staff id [1 ms]
+  Passed SYN-05 SEC-04: invalid refresh requires password once while another actor and highest-role sync-down continue [254 ms]
+  Passed SEC-03 R5-6: a refreshed token for another auth user is refused and the old refresh token survives [53 ms]
+  Passed SEC-01 SEC-04: sign-in errors never render credentials or tokens [1 ms]
+  Passed BIL-18: negative, over-100 or over-scale settings fail closed to a blocker(scaledRate: -1000) [746 ms]
+  Passed SEC-03: real Windows DPAPI protects a staff refresh token [50 ms]
+  Passed LIC-06 SEC-03 A52R-1: persistent lock failure is bounded and fails closed [3 s]
+  Passed SYN-05 SEC-03: concurrent refresh is single-flight and durably rotates the actor token [75 ms]
+  Passed BIL-07/SYN-01: a failure inside the customer transaction leaves neither row [830 ms]
+  Passed LIC-03: stored token drives every offline license state(paid: 20, readOnly: 30, locked: 40, suspended: False, expected: Active) [119 ms]
+  Passed SYN-07 B52-5: old-day acknowledgement cannot clear a newer presentation [803 ms]
+  Passed LIC-03: stored token drives every offline license state(paid: 1, readOnly: 10, locked: 20, suspended: False, expected: DueSoon) [88 ms]
+  Passed LIC-05 R5-14: idle refresh is bounded under continuous activity [< 1 ms]
+  Passed SEC-03/F40: existing DB with a missing key fails without creating a replacement key [740 ms]
+  Passed BIL-11/SYN-06: local-only tables carry their CHECK constraints and are never replicated [717 ms]
+  Passed SYN-09/SYN-03: thrown faults before commit roll back; after commit retry is a no-op(point: "references", committed: False) [1 s]
+  Passed SYN-04: batches are at most 50 consecutive same-table same-actor inserts [1 s]
+  Passed LIC-03: stored token drives every offline license state(paid: 20, readOnly: 30, locked: 40, suspended: True, expected: Locked) [93 ms]
+  Passed BIL-11/SYN-08: concurrent callers get distinct numbers and never reuse one [1 s]
+  Passed ATT-06 D9: add-fingerprint and PIN reset use manager/owner PASSWORD re-authentication, never PIN(operation: AddFingerprint, role: "manager") [942 ms]
+  Passed LIC-03: stored token drives every offline license state(paid: -20, readOnly: -10, locked: -1, suspended: False, expected: Locked) [115 ms]
+  Passed LIC-03: stored token drives every offline license state(paid: -10, readOnly: -1, locked: 20, suspended: False, expected: ReadOnly) [67 ms]
+  Passed SYN-05: auth refreshes once then pauses only that actor with a banner [1 s]
+  Passed SYN-05: backoff is deterministic from 2 seconds through the 5 minute cap [< 1 ms]
+  Passed LIC-03: stored token drives every offline license state(paid: -1, readOnly: 1, locked: 20, suspended: False, expected: Grace) [68 ms]
+  Passed LIC-06 D14 SEC-01: heartbeat sends counts only and persists verified Deno token [5 ms]
+  Passed LIC-03 A52-2: older or equal-time active token cannot replay over suspension(issuedDays: -2) [5 ms]
+  Passed LIC-03 A52-2: older or equal-time active token cannot replay over suspension(issuedDays: -1) [1 ms]
+  Passed LIC-06 D14: invalid health counts fail before transport(pending: -1, errors: 0, size: 1, backupPair: True) [1 ms]
+  Passed LIC-06 D14: invalid health counts fail before transport(pending: 0, errors: 0, size: -1, backupPair: True) [< 1 ms]
+  Passed LIC-06 D14: invalid health counts fail before transport(pending: 0, errors: -1, size: 1, backupPair: True) [< 1 ms]
+  Passed LIC-06 D14: invalid health counts fail before transport(pending: 0, errors: 0, size: 1, backupPair: False) [< 1 ms]
+  Passed LIC-06 SEC-03: tampered or deleted max_seen fails closed(kind: "tamper") [108 ms]
+  Passed LIC-06 SEC-03: tampered or deleted max_seen fails closed(kind: "delete") [66 ms]
+  Passed BIL-18: negative, over-100 or over-scale settings fail closed to a blocker(scaledRate: 12345) [826 ms]
+  Passed BIL-09: credit needs a customer, valid phone and credit_allowed; walk-in rule [< 1 ms]
+  Passed BIL-09/K2: credit at the limit passes, one paisa over blocks, balance is shown(cents: 40000, expected: True) [< 1 ms]
+  Passed BIL-09/K2: credit at the limit passes, one paisa over blocks, balance is shown(cents: 40001, expected: False) [< 1 ms]
+  Passed BIL-08/D5: a zero-total bill has no payment rows [< 1 ms]
+  Passed BIL-10: tender exact/over gives change, only cash is stored; under/no-cash/zero is rejected [1 ms]
+  Passed BIL-06/BIL-08/BIL-09: ReadyToSave lists every blocker with fixed escaped messages [3 ms]
+  Passed BIL-08: all six methods mix; non-cash references are optional, bounded information [1 ms]
+  Passed C63-1: every line/discount/package/customer/tax change clears payments and tendered [10 ms]
+  Passed BIL-08/K1: payment sum one paisa over or under blocks checkout(cents: 9999) [< 1 ms]
+  Passed BIL-08/K1: payment sum one paisa over or under blocks checkout(cents: 10001) [< 1 ms]
+  Passed LIC-06 SEC-03: DPAPI max_seen rollback blocks checkout and never decreases [183 ms]
+  Passed LIC-06 D14 A52-4: backup clock may not exceed server allowance(minutes: 6, accepted: False) [1 ms]
+  Passed LIC-06 D14 A52-4: backup clock may not exceed server allowance(minutes: 5, accepted: True) [< 1 ms]
+  Passed LIC-06 D14 A52-4: backup clock may not exceed server allowance(minutes: -1440, accepted: True) [< 1 ms]
+  Passed SEC-03 R5-6: the production binding requires an active linked staff row [925 ms]
+  Passed SEC-03 SEC-04: first online password sign-in stores only a per-staff protected refresh token [57 ms]
+  Passed BIL-07/D8: all Pakistani forms and non-PK phone deduplicate; invalid forms are PII-free [950 ms]
+  Passed SEC-03 R5-6: an opaque non-JWT access token is refused [1 ms]
+  Passed FIN-06: golden top-up 2,000 in 10x50, 20x50, 50x10 is not revenue [8 ms]
+  Passed FIN-06: golden closing 7,800 in 1000x7, 500x1, 100x2, 50x2 matches counted [< 1 ms]
+  Passed FIN-06: wrong denomination list length or unknown denomination is rejected [< 1 ms]
+  Passed FIN-06: total equals sum of count times denomination [< 1 ms]
+  Passed FIN-06: golden opening 5,000 in 1000x3, 500x2, 100x10 matches opening cash [< 1 ms]
+  Passed FIN-06: negative counts are rejected [< 1 ms]
+  Passed FIN-06: duplicate denomination pairs are rejected [< 1 ms]
+  Passed FIN-06: mismatch between denomination total and amount is rejected [< 1 ms]
+  Passed SYN-07 B52-3: device status refreshes one expired session [957 ms]
+  Passed LIC-06: scheduler starts immediately then waits four hours after success [1 ms]
+  Passed SEC-03/F40: first run with no DB may create a protected key [949 ms]
+  Passed LIC-06 SEC-03 A52-3: concurrent observations cannot decrease max_seen [275 ms]
+  Passed BIL-11: device identity rejects a prefix outside the SQL format [870 ms]
+  Passed LIC-06 D2: stored token enforces stale-token deadlines offline(days: 30, expected: Locked) [107 ms]
+  Passed ATT-06 D9: add-fingerprint and PIN reset use manager/owner PASSWORD re-authentication, never PIN(operation: PinReset, role: "owner") [950 ms]
+  Passed SYN-09/SYN-03: thrown faults before commit roll back; after commit retry is a no-op(point: "outbox", committed: False) [1 s]
+  Passed SYN-03/SYN-04: unavailable actors and undone dependencies do not block unrelated rows [1 s]
+  Passed LIC-06 D2: stored token enforces stale-token deadlines offline(days: 14, expected: ReadOnly) [133 ms]
+  Passed LIC-02 A52-1: a signed token for another salon cannot replace activation [1 ms]
+  Passed SYN-05: dependency death is attempt three even after batch isolation [1 s]
+  Passed SEC-03/R8-1: wrong key fails closed with the dedicated typed error [740 ms]
+  Passed SEC-03: malformed unprotected key fails before the database is opened [4 ms]
+  Passed BIL-11: device identity loads the replicated row and fails closed when it is missing, revoked or changed [824 ms]
+  Passed SYN-07 B52-1: error_count_24h records old-row and retryable failure occurrences [965 ms]
+  Passed STF-05: crash after send keeps the PIN only for the retry, which scrubs on done [1 s]
+  Passed ATT-06 D9: add-fingerprint and PIN reset use manager/owner PASSWORD re-authentication, never PIN(operation: AddFingerprint, role: "owner") [890 ms]
+  Passed SYN-09/SYN-03: thrown faults before commit roll back; after commit retry is a no-op(point: "committed", committed: True) [875 ms]
+  Passed BIL-01/UXX-03: active local-mirror services group by category, products separate, inactive hidden, states [951 ms]
+  Passed BIL-01/UXX-01: cart add/remove/quantity/clear uses BillMath, MoneyFormatter, immutable snapshots [3 ms]
+  Passed BIL-03/D5: quantity-2 package item and rounding edges allocate exactly [12 ms]
+  Passed BIL-03/D5: package below list sum expands to qty-1 service lines with package_id [1 ms]
+  Passed BIL-02: custom line strips control chars, bounds description/price, item_type custom [3 ms]
+  Passed SEC-03: every core entity round-trips through the encrypted local DB [993 ms]
+  Passed BIL-18: tax rate is read from the local salon_settings mirror, absent = 0 [1 s]
+  Passed BIL-04: line discount amount above gross is rejected [< 1 ms]
+  Passed BIL-18: tax rate over 100 is rejected [< 1 ms]
+  Passed BIL-08: zero-total bill requires no payment rows [< 1 ms]
+  Passed BIL-04: whole-bill discount cannot exceed subtotal [< 1 ms]
+  Passed BIL-18: tax is on subtotal minus bill discount [< 1 ms]
+  Passed BIL-04: line discount percent rounds away from zero [< 1 ms]
+  Passed BIL-05: discount record carries type, value and computed amount [< 1 ms]
+  Passed BIL-04: line discount amount is plain rupees [< 1 ms]
+  Passed D5 golden E1 bill 1: 3000 gross, 100 line discount, 100 bill discount, 2800 total [< 1 ms]
+  Passed BIL-04: line discount percent over 100 is rejected [< 1 ms]
+  Passed BIL-08: unknown method is rejected [< 1 ms]
+  Passed BIL-08: payment lines may mix methods and must sum exactly [< 1 ms]
+  Passed BIL-04/D5: sub-cent operands are rejected before checkout (SQL numeric(10,2) parity) [< 1 ms]
+  Passed BIL-04: 100% discount on a half-cent-gross line is clamped, not rejected [< 1 ms]
+  Passed D5 golden E1 bill 3: custom 500 with 10% bill discount [< 1 ms]
+  Passed BIL-08: non-positive payment amount is rejected [< 1 ms]
+  Passed BIL-04: line discount none means zero [< 1 ms]
+  Passed BIL-04: whole-bill percent discount uses subtotal after line discounts [< 1 ms]
+  Passed BIL-04: whole-bill amount discount and line discounts coexist [< 1 ms]
+  Passed BIL-18: tax rounds half away from zero [< 1 ms]
+  Passed D5: gross is round of qty times price [< 1 ms]
+  Passed D5 golden E1 bill 2: retail 2x800 no discounts [< 1 ms]
+  Passed BIL-08: payment mismatch by one paisa is rejected [< 1 ms]
+  Passed Salon.Tests.DenoLicenseTokenTests.LIC02_DenoSignedVector_VerifiesAndTamperWrongKidFail [4 ms]
+  Passed SYN-05: non-remap conflicts die and bounded dependencies die on attempt three [1 s]
+  Passed BIL-07/SEC-02: another salon database is never searched [1 s]
+  Passed SEC-03: startup enforces WAL and synchronous=FULL [913 ms]
+  Passed SYN-05/SEC-06: listed server messages never contain tokens, PIN hashes, CNIC or phone numbers [1 s]
+  Passed BIL-11: bill numbers are prefix plus zero-padded counter and continue across reopen [1 s]
+  Passed STF-05: hostile echo is redacted, dead scrubs, and retry never sends a missing PIN [1 s]
+  Passed STF-05: rpc outbox is only a matching set_staff_pin envelope for staff_private [1 ms]
+  Passed BIL-16: product lines use sale_price; cart has no stock-movement or outbox concept [1 s]
+  Passed ATT-11/ATT-12: offline math exposes no payroll or salary fields [2 ms]
+  Passed SYN-06: entity table and column names exactly match /sql/02 [1 s]
+  Passed SYN-09/SYN-03: thrown faults before commit roll back; after commit retry is a no-op(point: "commit", committed: False) [1 s]
+  Passed ATT-12: missing schedule/departure preserves SQL nulls without losing hours [13 ms]
+  Passed ATT-09: missing checkout is flagged; manual punch requires a note [< 1 ms]
+  Passed ATT-08/ATT-12: golden E5 equals hand-calculated report [5 ms]
+  Passed ATT-08: exact grace, tiny early arrival and future workday are not late or absent [< 1 ms]
+  Passed ATT-03/ATT-12: multiple pairs follow SQL first pair and work-date pairing [< 1 ms]
+  Passed LIC-07: only bounded absolute https logo URLs are exposed(logo: "/relative.png") [< 1 ms]
+  Passed LIC-07: only bounded absolute https logo URLs are exposed(logo: "javascript:alert(1)") [< 1 ms]
+  Passed LIC-07: only bounded absolute https logo URLs are exposed(logo: "") [< 1 ms]
+  Passed LIC-07: only bounded absolute https logo URLs are exposed(logo: "http://cdn.example/logo.png") [< 1 ms]
+  Passed LIC-07: only bounded absolute https logo URLs are exposed(logo: "https://") [< 1 ms]
+  Passed LIC-07: only bounded absolute https logo URLs are exposed(logo: "//cdn.example/logo.png") [< 1 ms]
+  Passed LIC-07: an over-length logo URL is rejected [< 1 ms]
+  Passed UXX-03: 5.5 banner and finish-setup ViewModels retain all states [3 ms]
+  Passed LIC-07 SEC-01: branding never exposes activation secrets [< 1 ms]
+  Passed LIC-08: feature gate allows only known enabled flags [< 1 ms]
+  Passed LIC-07 UXX-03: branding is bounded, escaped and stateful [< 1 ms]
+  Passed ATT-06 D9: add-fingerprint and PIN reset use manager/owner PASSWORD re-authentication, never PIN(operation: PinReset, role: "manager") [1 s]
+  Passed D13: helpers cannot finish setup and a branch has at most one main till PC [1 s]
+  Passed BIL-07/SEC-05/SEC-06: escaped display and safe renderings keep personal data out [1 s]
+  Passed SEC-03: startup quick_check fails closed on index corruption [1 s]
+  Passed SYN-05: a bad row is isolated, dies with redacted validation, and only its dependants wait [1 s]
+  Passed STF-05: local set writes the outbox rpc in the same transaction [999 ms]
+  Passed SYN-06/F41: local model and SQLite schema declare exactly the /sql/02 foreign keys [933 ms]
+  Passed SYN-09/SYN-04: merge updates every modelled customer reference and all unsent outbox ids [1 s]
+  Passed D13 R5-5: a thrown fault at every finish-setup step is recoverable(step: BeforeDeviceCommit) [921 ms]
+  Passed SYN-05: retry resets a dead row for the worker, only for manager/owner, while dependants keep waiting [1 s]
+  Passed BIL-11/SYN-08: two device prefixes keep independent counters with no collision [1 s]
+  Passed SEC-06: staff_private never exposes CNIC or pin_hash and display uses Slice 1 masking [6 ms]
+  Passed SYN-04: updates are PATCHed by id in seq order after their dependencies [1 s]
+  Passed BIL-07: concurrent ViewModels creating one normalized phone produce one customer [956 ms]
+  Passed BIL-04/D5: every role may discount up to 100 percent; zero total needs no payment rows(role: "owner") [1 ms]
+  Passed BIL-04/D5: every role may discount up to 100 percent; zero total needs no payment rows(role: "helper") [< 1 ms]
+  Passed BIL-04/D5: every role may discount up to 100 percent; zero total needs no payment rows(role: "manager") [< 1 ms]
+  Passed BIL-04: bill discount above subtotal/percent over 100 rejected, prior state unchanged [9 ms]
+  Passed SYN-10: update payloads keep only allowed keys and strip server-set columns [15 ms]
+  Passed BIL-06: package-expanded service lines each need a helper [1 ms]
+  Passed SYN-10: only D4-updatable tables may push updates and money updates are void/close/approve shaped [< 1 ms]
+  Passed BIL-04/05: invalid line discount rejected with clear message, never clamped [1 ms]
+  Passed BIL-04/05: line percent 0/1/33.33/100 and fractional rupees store BillMath values [< 1 ms]
+  Passed BIL-04/D5: half-cent full-discount edge stores exactly BillMath's clamped amount [< 1 ms]
+  Passed BIL-06: directory refresh clears a helper who is no longer active in branch [< 1 ms]
+  Passed BIL-06: service lines need active branch helper, product optional, readiness reports missing [1 ms]
+  Passed BIL-04/05: bill discount applies after line discounts, both coexist, stored for report [< 1 ms]
+  Passed SEC-04 SEC-06: pgcrypto bcrypt PIN unlock has durable 4th/5th/6th and exact-five-minute boundaries [1 s]
+  Passed SYN-07: drift is server minus local corrected by half the round trip; bad headers are ignored [10 ms]
+  Passed SYN-05: no production code path can delete an outbox or money row [292 ms]
+  Passed SYN-06/F41/F42: legacy no-FK database upgrades to v7 without data loss and idempotently [4 s]
+  Passed SEC-03/R8-1: wrong key gives the typed error, never key bytes, and the original key still opens [1 s]
+  Passed D1: outbox payload omits server-set synced_at, unit_cost and commission columns [3 ms]
+  Passed D1/F32: purchase_items payload RETAINS client-supplied unit_cost (NOT NULL, no default) [1 ms]
+  Passed SYN-05: network, 429 and 5xx retry forever without dead-lettering [961 ms]
+  Passed D13 R5-5: a thrown fault at every finish-setup step is recoverable(step: BeforeIdentityActivate) [656 ms]
+  Passed SYN-09/SYN-02: phone, barcode and category-name 23505 fetch and remap atomically(table: "customers", key: "phone", value: "03211234567") [666 ms]
+  Passed SYN-02: client-generated Guid ids round-trip unchanged (UUIDv7 generator is slice 3) [780 ms]
+  Passed SYN-06/STF-05: pending/inflight/dead rpc rows protect staff_private, done may pull [1 s]
+  Passed SEC-04: inactive staff never unlock or mutate their local lock counter [781 ms]
+  Passed SEC-03: every remaining D4 entity round-trips through the encrypted local DB [1 s]
+  Passed FIN-05: golden E1 expected cash is exactly 8,300 (F-D correction) [1 ms]
+  Passed D7: a top-up is counted separately, never folded into opening cash [< 1 ms]
+  Passed FIN-05: golden E1 variance is counted minus expected = -500 and is never hidden [< 1 ms]
+  Passed FIN-05: negative flows or negative opening are rejected [< 1 ms]
+  Passed FIN-05: every flow term has the right sign [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC06_NoHeartbeat_UsesIssuedAt [16 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC02_UnknownKid_Fails [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC02_ValidUntilNotExactlyIssuedPlus14_Fails [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC06_DriftBannerThresholds(minutes: 30, banner: True, acknowledgement: False) [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC06_DriftBannerThresholds(minutes: 2, banner: False, acknowledgement: False) [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC06_DriftBannerThresholds(minutes: 3, banner: True, acknowledgement: False) [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC02_MalformedToken_FailsConsistently(token: [redacted dummy test input]) [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC02_MalformedToken_FailsConsistently(token: "") [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC02_MalformedToken_FailsConsistently(token: "a.b.c") [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC06_Offline_Deadlines_Use_SignedValidUntil_Not_Heartbeat_Extensions [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC05_RecoveryAppliesImmediately_EvenMidCheckout [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC02_ValidToken_VerifiesAndPayloadParsed [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC03_StateFromAbsoluteDates(paidDays: -40, readOnlyDays: -30, lockDays: -20, expected: Locked) [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC03_StateFromAbsoluteDates(paidDays: 0, readOnlyDays: 10, lockDays: 20, expected: DueSoon) [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC03_StateFromAbsoluteDates(paidDays: -20, readOnlyDays: -10, lockDays: -5, expected: Locked) [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC03_StateFromAbsoluteDates(paidDays: -1, readOnlyDays: 9, lockDays: 19, expected: Grace) [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC03_StateFromAbsoluteDates(paidDays: 20, readOnlyDays: 30, lockDays: 40, expected: Active) [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC03_StateFromAbsoluteDates(paidDays: -5, readOnlyDays: 0, lockDays: 10, expected: Grace) [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC03_StateFromAbsoluteDates(paidDays: 7, readOnlyDays: 17, lockDays: 27, expected: Active) [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC03_StateFromAbsoluteDates(paidDays: -10, readOnlyDays: 0, lockDays: 20, expected: Grace) [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC06_WithinValidUntil_NoBanner [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC05_ReadOnly_Deferral_Allows_Finish_But_Blocks_New_Business_Writes_Until_Idle [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC02_MissingPublicKey_Fails [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC02_Omitted_Required_Fields_Fail(omitted: "issued_at") [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC02_Omitted_Required_Fields_Fail(omitted: "paid_until") [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC02_Omitted_Required_Fields_Fail(omitted: "features") [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC02_ChronologyViolations_Fail [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC02_SignatureTamper_Fails [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC06_DriftOver30_AckOncePerKarachiDay [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC02_Seven_Fractional_Digits_Are_Rejected [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC06_Exact_Offline_Ladder_Boundaries_Are_Unchanged_Until_One_Microsecond_After [1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC06_Rollback_Blocks_New_Writes_Even_When_Open_Bill_Has_Checkout_Deferral [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC03_DueSoon_BeginsJustInsideSevenDayBoundary [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC06_BeyondValidUntilPlus30_Locked [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC03_StateBoundaries_MatchSqlView [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC05_SuspendedOpenBill_KeepsPreviousActiveUntilIdle [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC03_Suspended_IsLockedNow [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC06_RollbackExactlyFiveMinutes_IsAllowed [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC02_PayloadTamper_Fails [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC06_BeyondValidUntil_BannerOnly_DoesNotOverrideDates [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC03_PolicyCombination_IsMostRestrictive [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC02_Known_Kid_With_Wrong_Signing_Key_Fails [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC06_BeyondValidUntilPlus14_ReadOnly [< 1 ms]
+  Passed Salon.Tests.LicenseStateMachineTests.LIC06_RollbackBeyondFiveMinutes_BlocksCheckout [< 1 ms]
+  Passed SYN-05: dead-letter list shows table/op/class/message/attempts/created/actor, filters, and includes money rows [841 ms]
+  Passed SYN-06: malformed successful pull responses are network-classified protocol errors [22 ms]
+  Passed LIC-03 R5-1: a fresh install composes without throwing and routes to activation [1 s]
+  Passed SYN-07: device_sync_status payload reports counts only in the real /sql/02 columns [1 s]
+  Passed D4: local outbox schema matches the prescribed columns [875 ms]
+  Passed SYN-07: drift is measured from a real HTTP Date header with an injectable clock [4 ms]
+  Passed SYN-01: outbox payload uses snake_case columns and string money [3 ms]
+  Passed SYN-06: forbidden tables have no entity [1 s]
+  Passed D13 R5-5: a thrown fault at every finish-setup step is recoverable(step: AfterDeviceCommit) [1 s]
+  Passed SYN-09/SYN-02: phone, barcode and category-name 23505 fetch and remap atomically(table: "products", key: "barcode", value: "BC-12345") [1 s]
+  Passed ATT-06 D9: add-fingerprint needs fingerprint mode plus vendor enablement before any password call [1 s]
+  Passed SYN-05: SaveChanges itself refuses staged deletes of outbox and money rows [1 s]
+  Passed SYN-01: outbox depends_on is persisted for ordered pushes [952 ms]
+  Passed STF-05: rpc sends one at a time with the actor session and done scrubs the PIN [1 s]
+  Passed SYN-10: pulled append-only money conflicts insert-or-ignore and never UPDATE local values [1 s]
+  Passed SYN-02: a void that finds the bill already void is success only with the same reason [1 s]
+  Passed SYN-03 R5R-4: repeated Start and requests still have exactly one pull loop [1 s]
+  Passed BIL-06: active branch staff directory follows owner-all/manager-helper membership [761 ms]
+  Passed D13 R5-5: a thrown fault at every finish-setup step is recoverable(step: AfterIdentityActivate) [748 ms]
+  Passed D13/UXX-03: finish-setup ViewModel exposes loading, content, empty, error, offline and completed states [2 ms]
+  Passed SYN-09/SYN-02: phone, barcode and category-name 23505 fetch and remap atomically(table: "service_categories", key: "name", value: "Hair") [775 ms]
+  Passed SEC-06: a malformed cached hash fails closed without PIN or hash rendering [683 ms]
+  Passed SYN-01: update path modifies the local row and records op update [611 ms]
+  Passed SYN-06/STF-05: one pending rpc protects only its own staff_private row [735 ms]
+  Passed SYN-05: resolve requires a note, is attributed to the named actor, is audited, and never deletes the row [824 ms]
+  Passed SYN-06: pending/dead local edits are protected and master conflicts are LWW with safe logs [746 ms]
+  Passed LIC-05 R5R-4: a successful heartbeat resumes licence-paused workers [743 ms]
+  Passed D13 R5-13: prefix suggestions require the same role and branch access as finish setup [772 ms]
+  Passed SYN-09: bill_no, bill_prefix and CNIC 23505 remain dead(table: "staff_private") [747 ms]
+  Passed SYN-03: startup resets inflight outbox rows to pending [1 s]
+  Passed SYN-09: bill_no, bill_prefix and CNIC 23505 remain dead(table: "devices") [789 ms]
+  Passed D13 R5-5: retrying a completed setup is idempotent and never duplicates the device [832 ms]
+  Passed SYN-09/SYN-05: update-row 23505 never remaps or merges pulled local rows(table: "customers", key: "phone") [3 s]
+  Passed UXX-04/UXX-03: banners are deterministic, escaped, deduplicated, role-aware and stateful [3 ms]
+  Passed SYN-06/F41: a legacy orphan row aborts the upgrade fail-closed without data loss [3 s]
+  Passed SYN-03 R5R-4: dispose cancels both loops and no push runs afterwards [1 s]
+  Passed SYN-09: bill_no, bill_prefix and CNIC 23505 remain dead(table: "bills") [338 ms]
+  Passed D13: finish setup suggests the next free global prefix, queues the central device and activates identity [432 ms]
+  Passed SYN-01 R5R-4: composition pulls at startup and pushes after a local write commits [398 ms]
+  Passed SYN-09: an already-pushed old id violates the conflict assumption without partial remap [351 ms]
+  Passed D13 R5-5: a crash after the device commit but before identity activation is recoverable [341 ms]
+  Passed SYN-01 R5R-4: a writer interrupts an in-flight sync and never overlaps it [319 ms]
+  Passed SYN-09/SYN-05: update-row 23505 never remaps or merges pulled local rows(table: "products", key: "barcode") [928 ms]
+  Passed BIL-07/SYN-09: a locally created customer phone conflict remaps and the cart follows the server id [353 ms]
+  Passed SYN-01: BEGIN IMMEDIATE blocks a concurrent writer until rollback [2 s]
+  Passed SEC-06/F44: staff_private queue payload is exact but never rendered in logs or ToString [2 ms]
+  Passed SYN-05 R5R-4: failed push and pull cycles back off before retrying [1 s]
+  Passed SYN-01: outbox rejects forbidden and unknown tables [313 ms]
+  Passed SYN-01 R5R-4: a writer invoked from inside sync fails fast instead of deadlocking [327 ms]
+  Passed SYN-01: a failed outbox insert rolls back the business row [317 ms]
+  Passed SYN-09/SYN-05: update-row 23505 never remaps or merges pulled local rows(table: "service_categories", key: "name") [1 s]
+  Passed SYN-03 R5R-4: dispose and a waiting writer cannot race the inflight reset [368 ms]
+  Passed SYN-01: business row and outbox row commit in one transaction [239 ms]
+  Passed SYN-02: outbox ids are unique UUIDv7 values with the RFC variant [4 ms]
+  Passed SEC-03 R5-1: production DPAPI composition opens a fresh install without throwing [290 ms]
+  Passed SYN-09/SYN-05: locally-created update conflict is terminal conflict, never a retry loop [593 ms]
+  Passed SYN-01 R5R-4: a local write transaction blocks sync until it closes [392 ms]
+  Passed SYN-03 R5R-4: dispose during an in-flight push resets inflight rows [262 ms]
+  Passed SYN-05/SYN-10: invalid update dies before HTTP and valid rows behind it send(table: "bills", payload: "{\"status\":\"void\"}") [487 ms]
+  Passed LIC-06 R5-1: composition starts exactly one heartbeat, ignores a second Start and shuts down cleanly [999 ms]
+  Passed SYN-05/SYN-10: invalid update dies before HTTP and valid rows behind it send(table: "app_state", payload: "{\"is_locked\":true}") [1 s]
+  Passed LIC-06 R5R-4: activation after Start starts sync without a restart [407 ms]
+  Passed SYN-09/SYN-05: insert remap guard failure is dead conflict with manual-reconciliation message [266 ms]
+  Passed SYN-03 R5R-4: repeated Start and requests still have exactly one push loop [432 ms]
+  Passed LIC-05 R5R-4: sync pauses while the licence forbids writes and resumes after refresh [229 ms]
+  Passed SYN-01/SYN-02/SYN-03/SYN-04/SYN-06/SYN-09: restart and drain after eight sync kill points(point: "business-outbox", seed: 3605) [2 s]
+  Passed SYN-01/SYN-02/SYN-03/SYN-04/SYN-06/SYN-09: restart and drain after eight sync kill points(point: "before-send", seed: 3601) [1 s]
+  Passed SYN-01/SYN-02/SYN-03/SYN-04/SYN-06/SYN-09: restart and drain after eight sync kill points(point: "pull-before-cursor", seed: 3608) [1 s]
+  Passed SYN-01/SYN-02/SYN-03/SYN-04/SYN-06/SYN-09: restart and drain after eight sync kill points(point: "pull-mid-page", seed: 3606) [1 s]
+  Passed SYN-01/SYN-02/SYN-03/SYN-04/SYN-06/SYN-09: restart and drain after eight sync kill points(point: "pull-between-pages", seed: 3607) [1 s]
+  Passed SYN-01/SYN-02/SYN-03/SYN-04/SYN-06/SYN-09: restart and drain after eight sync kill points(point: "mid-batch", seed: 3603) [1 s]
+  Passed SYN-01/SYN-02/SYN-03/SYN-04/SYN-06/SYN-09: restart and drain after eight sync kill points(point: "between-remap-steps", seed: 3604) [1 s]
+  Passed SYN-01/SYN-02/SYN-03/SYN-04/SYN-06/SYN-09: restart and drain after eight sync kill points(point: "after-send", seed: 3602) [1 s]
+  Passed SYN-01/SYN-02/SYN-03/SYN-06: real external process kills restart and drain exactly once(point: "mid-send", seed: 3622) [2 s]
+  Passed SYN-01/SYN-02/SYN-03/SYN-06: real external process kills restart and drain exactly once(point: "after-send", seed: 3623) [2 s]
+  Passed SYN-01/SYN-02/SYN-03/SYN-06: real external process kills restart and drain exactly once(point: "before-send", seed: 3621) [2 s]
+  Passed SYN-01/SYN-02/SYN-03/SYN-06: real external process kills restart and drain exactly once(point: "pull-mid-page", seed: 3624) [2 s]
+  Passed SYN-01/SYN-02/SYN-03/SYN-06: real external process kills restart and drain exactly once(point: "business-outbox", seed: 3625) [2 s]
+  Passed SYN-06: a locked local database is retryable network-classified I/O [30 s]
+  Passed SYN-06: an active checkout on the shared connection retries instead of becoming schema drift [179 ms]
+  Passed SYN-05/SYN-06: worker restart resets scheduling only and makes an immediate recovery pull [195 ms]
+  Passed SYN-04/SYN-06: pull order is an acyclic parent-first ordering of the complete EF D4 graph [161 ms]
+  Passed SYN-06/SYN-08: pull pages persist overlap cursors and rebuild idempotently after reopen [252 ms]
+  Passed SYN-05/SYN-06: pull reuses network retry, license pause and auth failure classes [150 ms]
+  Passed SYN-06: schema drift and malformed rows become a classified pull failure [171 ms]
+  Passed SYN-06: composite pending rows protect only their full key and never lose siblings [180 ms]
+  Passed SYN-06: non-FK constraint drift is protocol failure, not dependency retry [154 ms]
+  Passed SYN-06: exact D4 table guard includes bill voids and uses sync-down session [154 ms]
+  Passed SYN-01/SYN-06: checkout commits between HTTP pages and all page cursors persist [203 ms]
+  Passed SYN-06: a failed second page preserves the first page and its cursor [200 ms]
+  Passed SYN-06: deferred FK commit rolls back an orphan page and its cursor [175 ms]
+  Passed SYN-06: composite first-key outbox rows protect their unsent package items [131 ms]
+  Passed SYN-02/SYN-04/SYN-08/SYN-09/E2: two offline PCs reconcile in either sync order(reverse: True, seed: 3642) [2 s]
+  Passed SYN-02/SYN-04/SYN-08/SYN-09/E2: two offline PCs reconcile in either sync order(reverse: False, seed: 3641) [2 s]
+  Passed SYN-02/SYN-03: duplicate bill, items and payment sends have one effect after restart [1 s]
+  Passed SYN-02/SYN-03/SYN-05: seeded network loss drains after reboot and two-hour reconnect(seed: 3633) [1 s]
+  Passed SYN-02/SYN-03/SYN-05: seeded network loss drains after reboot and two-hour reconnect(seed: 3631) [1 s]
+  Passed SYN-02/SYN-03/SYN-05: seeded network loss drains after reboot and two-hour reconnect(seed: 3632) [1 s]
+  Passed SYN-02/SYN-07/LIC-06: plus/minus two-hour clocks report drift and rollback blocks checkout(offset: -2, seed: 3651) [1 s]
+  Passed SYN-02/SYN-07/LIC-06: plus/minus two-hour clocks report drift and rollback blocks checkout(offset: 2, seed: 3652) [1 s]
+  Passed SYN-02/SYN-05: salon DB unreachable then resumed recovers sync [3 s]
+  Passed SYN-02: shared invariant per-bill ledger check rejects a deliberately unbalanced fixture [562 ms]
+  Passed SYN-02/SYN-05: license denial pauses mid-queue and unlock resumes without loss [1 s]
+  Passed SYN-06/SYN-08: real PostgREST rebuilds an empty PC and mirrors match server dues/till [2 s]
+  Passed SYN-02: repeat void after a crash is idempotent; a conflicting reason dies with the server message [731 ms]
+  Passed SYN-07: device_sync_status is upserted with counts only and updated on repeat [354 ms]
+  Passed SYN-04/D6: an offline void queued with depends_on the bill insert drains end to end after reconnect [453 ms]
+  Passed SYN-02: a repeated till close with identical values succeeds; a changed close dies [886 ms]
+  Passed SYN-04: a master-data update is PATCHed by id after its insert and lands [293 ms]
+  Passed STF-05/SYN-06/SEC-06: local set, queued send, scrub and real pull converge on the server hash [720 ms]
+  Passed SYN-03 R5R-4: an interrupted push resets inflight rows for the next attempt [345 ms]
+  Passed SYN-09/SYN-02/SYN-04: two offline PCs reconcile one customer, bills, ledger and dues [852 ms]
+  Passed STF-05/SEC-04: real PostgREST manager sets helper PIN, refuses manager/owner/helper, repeat is harmless [648 ms]
+  Passed SYN-04/SYN-02: real RLS push is parent-first and duplicate sends never repeat ledger triggers [658 ms]
+  Passed SYN-05: real PostgREST produces validation, dependency, conflict and license failures [783 ms]
+  Passed SYN-02/SYN-03: kill after send before done restarts with attempts/backoff and no duplicate [322 ms]
+  Passed BIL-07: D8 Pakistani phone forms have one canonical identity(input: "0321 1234567") [< 1 ms]
+  Passed BIL-07: D8 Pakistani phone forms have one canonical identity(input: "923211234567") [< 1 ms]
+  Passed BIL-07: D8 Pakistani phone forms have one canonical identity(input: "00923211234567") [< 1 ms]
+  Passed BIL-07: D8 Pakistani phone forms have one canonical identity(input: "+92 321-1234567") [< 1 ms]
+  Passed BIL-07: D8 Pakistani phone forms have one canonical identity(input: "3211234567") [< 1 ms]
+  Passed BIL-07: D8 rejects malformed, too short, long and alphabetic phone input(input: "0312abc4567") [< 1 ms]
+  Passed BIL-07: D8 rejects malformed, too short, long and alphabetic phone input(input: "+92-300-123456789012") [< 1 ms]
+  Passed BIL-07: D8 rejects malformed, too short, long and alphabetic phone input(input: "009203211234567") [< 1 ms]
+  Passed BIL-07: D8 rejects malformed, too short, long and alphabetic phone input(input: "03-21--1234567x") [< 1 ms]
+  Passed BIL-07: D8 rejects malformed, too short, long and alphabetic phone input(input: "+9203211234567") [< 1 ms]
+  Passed BIL-07: D8 rejects malformed, too short, long and alphabetic phone input(input: "00012025550123") [< 1 ms]
+  Passed BIL-07: D8 rejects malformed, too short, long and alphabetic phone input(input: "12345") [< 1 ms]
+  Passed BIL-07: D8 rejects malformed, too short, long and alphabetic phone input(input: "") [< 1 ms]
+  Passed BIL-07: D8 rejects malformed, too short, long and alphabetic phone input(input: null) [< 1 ms]
+  Passed BIL-07: every D8 Pakistani form is the same customer in the real SQL phone constraint [52 ms]
+  Passed BIL-07: non-Pakistani numbers stay digits only and SQL-compatible(input: "0044 20 7946 0958", valid: True) [< 1 ms]
+  Passed BIL-07: non-Pakistani numbers stay digits only and SQL-compatible(input: "+1 202-555-0123", valid: True) [1 ms]
+  Passed BIL-07: non-Pakistani numbers stay digits only and SQL-compatible(input: "+1 (not here)", valid: False) [< 1 ms]
+  Passed BIL-07/BIL-12: wa.me uses country code without zero and URL-encoded text [< 1 ms]
+  Passed STF-01/SEC-05: CNIC stores 13 digits and displays only its last four [< 1 ms]
+  Passed FIN-14/FIN-15: local dues and open bills match customer_dues_list and customer_open_bills [275 ms]
+  Passed FIN-14/F31: mid-pull orphan receipt does not crash the mirror and self-heals when the parent arrives [131 ms]
+  Passed FIN-14/FIN-15: wildcard search is a documented local/SQL divergence (F28) [203 ms]
+  Passed FIN-14/F31: an unresolved mid-pull orphan cannot commit and is rejected outright outside a pull [148 ms]
+  Passed FIN-05/F34: cash rows in a second branch do not change the session's expected cash [128 ms]
+  Passed FIN-05: local expected till cash matches till_expected with voids, non-cash and out-of-window rows [329 ms]
+  Passed ATT-12: local attendance mirror matches rpt_attendance from local tables [225 ms]
+  Passed FIN-05/F37: cash pay from another PC is a pinned offline estimate divergence [198 ms]
+  Passed ATT-12/F33: not_in_yet today-boundary row matches rpt_attendance on the SQL run date [224 ms]
+  Passed BIL-11/SEC-03/K3: invalid actor or foreign retry burns no number(scenario: "missing") [198 ms]
+  Passed BIL-11/SEC-03/K3: invalid actor or foreign retry burns no number(scenario: "retry") [173 ms]
+  Passed BIL-11/SEC-03/K3: invalid actor or foreign retry burns no number(scenario: "inactive") [185 ms]
+  Passed BIL-11/SEC-03/K3: invalid actor or foreign retry burns no number(scenario: "unassigned") [237 ms]
+  Passed BIL-08/BIL-09/K1/K2/SEC-06: payment mismatch and zero-total saves are revalidated inside the service [342 ms]
+  Passed BIL-11/SYN-01/D4: offline sale waits for its customer, dead insert blocks checkout(dead: True) [537 ms]
+  Passed BIL-11/SYN-01/D4: offline sale waits for its customer, dead insert blocks checkout(dead: False) [721 ms]
+  Passed SYN-01/BIL-11: another connection commits between preflight lookup and transaction [156 ms]
+  Passed BIL-14: manual drawer checks the stored role and audits allowed opens(role: "owner", allowed: True) [170 ms]
+  Passed BIL-14: manual drawer checks the stored role and audits allowed opens(role: "helper", allowed: False) [161 ms]
+  Passed BIL-14: manual drawer checks the stored role and audits allowed opens(role: "manager", allowed: True) [132 ms]
+  Passed BIL-08/BIL-09/BIL-10/BIL-11/BIL-12/BIL-13/BIL-19/SYN-01/SYN-04: offline sale, ledger, dues and literal replay [2 s]
+  Passed BIL-12/BIL-07/SEC-05: share encodes template and audits without recipient data [168 ms]
+  Passed BIL-15/LIC-08/SEC-05: keyboard barcode is bounded, literal and role-gated(role: "owner", missing: OfferCreate) [122 ms]
+  Passed BIL-15/LIC-08/SEC-05: keyboard barcode is bounded, literal and role-gated(role: "manager", missing: OfferCreate) [99 ms]
+  Passed BIL-15/LIC-08/SEC-05: keyboard barcode is bounded, literal and role-gated(role: "helper", missing: Unknown) [100 ms]
+  Passed BIL-11/SYN-01: a fault at each save stage rolls back everything; retry uses a fresh number and one bill(stage: "before-commit") [122 ms]
+  Passed BIL-11/SYN-01: a fault at each save stage rolls back everything; retry uses a fresh number and one bill(stage: "items") [121 ms]
+  Passed BIL-11/SYN-01: a fault at each save stage rolls back everything; retry uses a fresh number and one bill(stage: "outbox") [130 ms]
+  Passed BIL-11/SYN-01: a fault at each save stage rolls back everything; retry uses a fresh number and one bill(stage: "payments") [134 ms]
+  Passed BIL-11/SYN-01: a fault at each save stage rolls back everything; retry uses a fresh number and one bill(stage: "bill") [164 ms]
+  Passed BIL-12/SYN-01: share is unavailable when the atomic audit insert rolls back [157 ms]
+  Passed BIL-14/LIC-08: cash save opens once and only when configured [141 ms]
+  Passed SYN-01/SYN-04: checkout interrupts a slow pull or an HTTP push mid-send(slowPull: True) [166 ms]
+  Passed SYN-01/SYN-04: checkout interrupts a slow pull or an HTTP push mid-send(slowPull: False) [178 ms]
+  Passed BIL-06/SYN-01: helper and directory edits create a new checkout, preserving the sale(directory: False) [152 ms]
+  Passed BIL-06/SYN-01: helper and directory edits create a new checkout, preserving the sale(directory: True) [161 ms]
+  Passed BIL-11/SYN-01: changing a committed note requires a new cart [131 ms]
+  Passed BIL-16/BIL-18/SYN-10: discounted retail with tax queues only sale inserts [174 ms]
+  Passed BIL-08/BIL-11/BIL-19/SYN-01/SYN-02/SYN-04/D1: save writes bill, items, payment and outbox atomically [166 ms]
+  Passed BIL-08/D1: invariant money strings round trip through Postgres numeric without a fixed scale [242 ms]
+  Passed SYN-01/SYN-02: the cart checkout id is the idempotency key; two payment ViewModels make one bill [127 ms]
+  Passed BIL-13/LIC-08/SYN-01: reprints log each attempt and thermal flag blocks output [158 ms]
+  Passed BIL-11/K3: deactivation during preflight cannot burn a number [125 ms]
+  Passed SYN-01/SYN-04: non-cooperative pull returns a retryable busy error without writing [3 s]
+  Passed BIL-09/SYN-01: credit retry at limit returns the original sale [177 ms]
+  Passed BIL-04/D5: inputs with more than 2 decimal places are rejected client-side [88 ms]
+  Passed BIL-18/D5: SQL accepts every computed bill total (total = round(subtotal - discount + tax, 2)) [2 s]
+  Passed BIL-04/D5: SQL accepts every valid computed line_total [2 s]
+  Passed BIL-08: SQL rejects non-positive payment amounts [2 s]
+  Passed BIL-04: SQL rejects item percent discounts over 100 [2 s]
+  Passed BIL-04/D5: SQL rejects a wrong line_total (rounding mismatch) [2 s]
+  Passed BIL-08/K1: SQL ACCEPTS payment sets that do not sum to the total (gap must stay proven) [2 s]
+  Passed BIL-04: SQL rejects a bill discount above subtotal [1 s]
+  Passed ATT-12: sparse schedules preserve SQL null fields and hours exactly [62 ms]
+  Passed ATT-03/ATT-09/ATT-12: consecutive open punches and first-pair semantics match SQL [59 ms]
+  Passed ATT-12: absent departure schedule preserves SQL overtime null and hours [62 ms]
+  Passed ATT-08/ATT-12/REP-08: E5 local math exactly matches real SQL rpt_attendance [69 ms]
+  Passed LIC-06: clock moved back blocks checkout [17 ms]
+  Passed LIC-02 SEC-03: tampered or truncated stored token fails closed offline(kind: "truncate") [9 ms]
+  Passed LIC-02 SEC-03: tampered or truncated stored token fails closed offline(kind: "tamper") [8 ms]
+  Passed LIC-06 SEC-03: deleted max_seen fails closed through the stored license provider [8 ms]
+  Passed D10: restore onto a new PC registers a new device/prefix and keeps restored outbox device_id [149 ms]
+[xUnit.net 00:01:40.39]   Finished:    Salon.Tests
+  Passed SEC-01 SEC-03: no token, key, PIN, password or fingerprint in captured logs or stored errors [15 ms]
+  Passed SEC-03 SEC-04: two PCs keep two actors' sessions isolated [20 ms]
+  Passed SEC-03: consumed refresh token plus kill before save asks password once without a loop [20 ms]
+  Passed LIC-10: revoked device heartbeat is refused and the offline app reaches locked [14 ms]
+  Passed LIC-03 R5-2: a freshly activated PC evaluates licence without throwing [8 ms]
+  Passed LIC-06 R5-2: deleting max_seen after the first evaluation still fails closed [9 ms]
+
+Test Run Successful.
+Total tests: 551
+     Passed: 551
+ Total time: 1.6817 Minutes
+~~~
+
+#### 6.6 Deno Edge Functions
+
+~~~text
+Built: sql\build\02_salon_template.full.sql
+Migrations included: ['000_schema_migrations.sql']
+Built: sql\build\02_salon_template.full.sql
+Migrations included: ['000_schema_migrations.sql']
+Salon SQL build twice unchanged: B9FBB1C51A6F07552EEFA6E4148A3155BAE5E56244370F703EECF2FD6B0C140C
+running 7 tests from ./supabase/functions/create-staff-login/mod_test.ts
+STF-01 SEC-05 CNIC TypeScript parity with Salon.Core Normalization.Cnic vectors ... ok (814µs)
+STF-06 SEC-01 SEC-06 SEC-07 owner creates manager once and repeat conflicts without credential leakage ... ok (20ms)
+STF-06 SEC-07 R4S-2 final audit outage cannot strand a linked account ... ok (1ms)
+STF-06 SEC-02 R4S-8 duplicate Auth email is a conflict not an internal error ... ok (1ms)
+STF-06 SEC-02 SEC-07 manager creates helpers only and forged cross salon or helper callers refuse ... ok (10ms)
+STF-06 SEC-05 SEC-06 bounded input and injection strings fail before Auth creation ... ok (1ms)
+STF-06 SEC-01 SEC-02 SEC-06 SEC-07 real harness owner manager helper conflict forged and cross salon ... ok (1s)
+running 4 tests from ./supabase/functions/support-grant/mod_test.ts
+ADM-13 SEC-07 owner creates exactly 24h reads status and revokes with named count-only audit ... ok (21ms)
+ADM-13 SEC-02 manager helper cross salon forged and malformed callers refuse before grants ... ok (6ms)
+ADM-13 SEC-01 SEC-02 SEC-07 real grant heartbeat revoke expiry and audit safety ... ok (1s)
+K12 ADM-15 SEC-02 migration 000 twice is unchanged and salon clients cannot read or write it ... ok (582ms)
+running 6 tests from ./supabase/functions/heartbeat/mod_test.ts
+LIC-02 LIC-06 heartbeat refreshes valid and 59-day tokens and fails every 61-day or forged token identically ... ok (23ms)
+LIC-10 revoked or unknown device is refused before health writes and suspended salon locks now ... ok (3ms)
+SEC-06 heartbeat validates counts and stores numeric drift and backup status only ... ok (2ms)
+LIC-09 rollout buckets filter newest releases and stored signature fields pass through ... ok (2ms)
+LIC-09 R4S-14 announcements adapter returns at most newest fifty ... ok (481µs)
+LIC-02 LIC-06 LIC-09 LIC-10 ADM-13 SEC-06 real PostgREST heartbeat health rollout suspension and expiry ... ok (1s)
+running 4 tests from ./supabase/functions/templates/mod_test.ts
+ADM-11 D15 SEC-01 owner and manager receive the vendor master with the admin import contract ... ok (18ms)
+ADM-11 SEC-02 SEC-07 denied callers refuse identically and the vendor list is never read ... ok (11ms)
+ADM-11 SEC-01 bounded input rejects wrong method malformed values and extra fields ... ok (936µs)
+ADM-11 D15 SEC-02 real harness returns only active vendor rows and no salon business data ... ok (358ms)
+running 12 tests from ./supabase/functions/activate/mod_test.ts
+LIC-01 LIC-02 activate returns config and a handler-signed token without secrets ... ok (18ms)
+LIC-01 LIC-10 failures are generic except device limit and never log activation inputs ... ok (2ms)
+SEC-09 eleventh failed activation is 429 before the code table is touched ... ok (3ms)
+SEC-01 activation transport and configuration failures return fixed safe errors ... ok (1ms)
+SEC-09 R4S-10 limiter infrastructure failure is 500 with a count-only error ... ok (722µs)
+SEC-09 R4S-3 twenty parallel failures reserve exactly ten hourly attempts ... ok (1s)
+SEC-09 R4S-4 IPv4 and IPv4-mapped IPv6 share one real hourly bucket ... ok (518ms)
+LIC-01 LIC-02 SEC-09 real PostgREST redeems once verifies token and limits failures ... ok (737ms)
+LIC-01 LIC-02 R4S-1 signing failure leaves code retryable and lost response recovers one device ... ok (535ms)
+LIC-10 ADM-08 R4S-6 fresh code cannot clear portal revocation ... ok (437ms)
+LIC-10 R4C-3 uppercase and case-variant revoked fingerprints cannot be bypassed ... ok (882ms)
+LIC-10 R4S-5 ten parallel activations leave one active device on a one-device plan ... ok (807ms)
+running 4 tests from ./supabase/functions/shared/mod_test.ts
+LIC-02 Deno Ed25519 round trip preserves the signed UTC payload ... ok (2ms)
+LIC-02 tamper wrong kid expired and wrong algorithm fail closed ... ok (11ms)
+SEC-01 ADM-16 salon secret AES-GCM rejects tamper and wrong key without plaintext leakage ... ok (8ms)
+SEC-09 activation failures are IP-hashed and the eleventh hourly attempt is blocked ... ok (1ms)
+running 6 tests from ./supabase/functions/e2e/mod_test.ts
+LIC-01 LIC-02 LIC-06 STF-06 ADM-11 ADM-13 SEC-01 all five functions share one real activation chain ... ok (1s)
+LIC-03 LIC-06 ADM-05 ADM-06 E3 real heartbeat lifecycle block unblock and payment restoration ... ok (1s)
+ADM-13 SEC-07 E8 no grant grant logged expiry and revoke control real diagnostics gate ... ok (1s)
+LIC-02 LIC-10 SEC-01 SEC-02 every authenticated function has a generic adversarial-token matrix ... ok (1s)
+SEC-09 ten failed activations per IP hash hold across the chain and the eleventh is 429 ... ok (1s)
+ADM-13 A45-8 ten parallel creates produce exactly one active support grant ... ok (1s)
+
+ok | 43 passed | 0 failed (19s)
+
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+~~~
+
+#### 6.6 secret scan with environment-file exclusions
+
+~~~text
+SECRET SCAN: 1 finding(s)
+
+Rule                         File                    Line Match
+----                         ----                    ---- -----
+Assigned credential (quoted) .\docs\TEST_EVIDENCE.md 9203 token: [redacted dummy test input]
+
+
+
+~~~
+
+The first final scan flagged a dummy test input in the verbose xUnit display name. Its fixture text and the fixture recipient fragment in the mutation diff are redacted above. No test status or exit code was changed.
+
+#### 6.6 secret scan with environment-file exclusions
+
+~~~text
+SECRET SCAN: clean (556 files scanned, 15 rules)
+~~~
+
+#### 6.6 SQL and master hashes
+
+~~~text
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+~~~
+
+#### 6.6 requirement trace
+
+~~~text
+Found 131 requirement IDs
+  ADM-01: UNCOVERED
+  ADM-02: UNCOVERED
+  ADM-03: UNCOVERED
+  ADM-04: UNCOVERED
+  ADM-05: AUTO test in supabase\functions\e2e\mod_test.ts
+  ADM-06: AUTO test in supabase\functions\e2e\mod_test.ts
+  ADM-07: UNCOVERED
+  ADM-08: AUTO test in supabase\functions\activate\mod_test.ts
+  ADM-09: UNCOVERED
+  ADM-10: UNCOVERED
+  ADM-11: AUTO test in supabase\functions\e2e\mod_test.ts
+  ADM-12: UNCOVERED
+  ADM-13: AUTO test in supabase\functions\e2e\mod_test.ts
+  ADM-14: UNCOVERED
+  ADM-15: AUTO test in supabase\functions\support-grant\mod_test.ts
+  ADM-16: AUTO test in supabase\functions\shared\mod_test.ts
+  ADM-17: UNCOVERED
+  ADM-18: UNCOVERED
+  ATT-01: AUTO test in desktop\Salon.Tests\AttendanceAccessTests.cs
+  ATT-02: UNCOVERED
+  ATT-03: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  ATT-04: AUTO test in desktop\Salon.Tests\AttendanceAccessTests.cs
+  ATT-05: UNCOVERED
+  ATT-06: AUTO test in desktop\Salon.Tests\OfflinePinTests.cs
+  ATT-07: UNCOVERED
+  ATT-08: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  ATT-09: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  ATT-10: UNCOVERED
+  ATT-11: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  ATT-12: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  BAK-01: UNCOVERED
+  BAK-02: UNCOVERED
+  BAK-03: UNCOVERED
+  BIL-01: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+  BIL-02: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+  BIL-03: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+  BIL-04: AUTO test in desktop\Salon.Tests\BillMathPropertyTests.cs
+  BIL-05: AUTO test in desktop\Salon.Tests\BillMathTests.cs
+  BIL-06: AUTO test in desktop\Salon.Tests\CheckoutDiscountTests.cs
+  BIL-07: AUTO test in desktop\Salon.Tests\CheckoutActionTests.cs
+  BIL-08: AUTO test in desktop\Salon.Tests\BillMathPropertyTests.cs
+  BIL-09: AUTO test in desktop\Salon.Tests\CheckoutPaymentTests.cs
+  BIL-10: AUTO test in desktop\Salon.Tests\CheckoutPaymentTests.cs
+  BIL-11: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  BIL-12: AUTO test in desktop\Salon.Tests\CheckoutActionTests.cs
+  BIL-13: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  BIL-14: AUTO test in desktop\Salon.Tests\ReceiptTests.cs
+  BIL-15: AUTO test in desktop\Salon.Tests\CheckoutActionTests.cs
+  BIL-16: AUTO test in desktop\Salon.Tests\CheckoutSaveTests.cs
+  BIL-17: UNCOVERED
+  BIL-18: AUTO test in desktop\Salon.Tests\BillMathPropertyTests.cs
+  BIL-19: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  BIL-20: UNCOVERED
+  FIN-01: UNCOVERED
+  FIN-02: UNCOVERED
+  FIN-03: UNCOVERED
+  FIN-04: UNCOVERED
+  FIN-05: AUTO test in desktop\Salon.Tests\LocalMirrorParityTests.cs
+  FIN-06: AUTO test in desktop\Salon.Tests\DenominationTests.cs
+  FIN-07: UNCOVERED
+  FIN-08: UNCOVERED
+  FIN-09: UNCOVERED
+  FIN-10: UNCOVERED
+  FIN-11: UNCOVERED
+  FIN-12: UNCOVERED
+  FIN-13: UNCOVERED
+  FIN-14: AUTO test in desktop\Salon.Tests\CheckoutPaymentTests.cs
+  FIN-15: AUTO test in desktop\Salon.Tests\LocalMirrorParityTests.cs
+  FIN-16: UNCOVERED
+  FIN-17: UNCOVERED
+  FIN-18: UNCOVERED
+  FIN-19: UNCOVERED
+  FIN-20: UNCOVERED
+  LIC-01: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  LIC-02: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  LIC-03: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  LIC-04: UNCOVERED
+  LIC-05: AUTO test in desktop\Salon.Tests\AppCompositionTests.cs
+  LIC-06: AUTO test in desktop\Salon.Tests\AppCompositionTests.cs
+  LIC-07: AUTO test in desktop\Salon.Tests\BrandingFeatureTests.cs
+  LIC-08: AUTO test in desktop\Salon.Tests\BrandingFeatureTests.cs
+  LIC-09: AUTO test in desktop\Salon.Tests\HeartbeatNoticesTests.cs
+  LIC-10: AUTO test in desktop\Salon.Tests\Slice5FaultTests.cs
+  MOB-01: UNCOVERED
+  MOB-02: UNCOVERED
+  MOB-03: UNCOVERED
+  MOB-04: UNCOVERED
+  MOB-05: UNCOVERED
+  MOB-06: UNCOVERED
+  REP-01: UNCOVERED
+  REP-02: UNCOVERED
+  REP-03: UNCOVERED
+  REP-04: UNCOVERED
+  REP-05: UNCOVERED
+  REP-06: UNCOVERED
+  REP-07: UNCOVERED
+  REP-08: AUTO test in desktop\Salon.Tests\AttendanceSqlParityTests.cs
+  REP-09: UNCOVERED
+  REP-10: UNCOVERED
+  REP-11: UNCOVERED
+  SEC-01: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  SEC-02: AUTO test in desktop\Salon.Tests\CustomerDirectoryTests.cs
+  SEC-03: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  SEC-04: AUTO test in desktop\Salon.Tests\ActorSessionTests.cs
+  SEC-05: AUTO test in desktop\Salon.Tests\CheckoutActionTests.cs
+  SEC-06: AUTO test in desktop\Salon.Tests\CheckoutSaveTests.cs
+  SEC-07: AUTO test in desktop\Salon.Tests\OfflinePinTests.cs
+  SEC-08: UNCOVERED
+  SEC-09: AUTO test in supabase\functions\activate\mod_test.ts
+  SEC-10: UNCOVERED
+  STF-01: AUTO test in desktop\Salon.Tests\NormalizationTests.cs
+  STF-02: UNCOVERED
+  STF-03: UNCOVERED
+  STF-04: UNCOVERED
+  STF-05: AUTO test in desktop\Salon.Tests\LocalDataSchemaTests.cs
+  STF-06: AUTO test in supabase\functions\create-staff-login\mod_test.ts
+  STF-07: UNCOVERED
+  SYN-01: AUTO test in desktop\Salon.Tests\AppCompositionTests.cs
+  SYN-02: AUTO test in desktop\Salon.Tests\CheckoutSaveTests.cs
+  SYN-03: AUTO test in desktop\Salon.Tests\AppCompositionTests.cs
+  SYN-04: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  SYN-05: AUTO test in desktop\Salon.Tests\ActorSessionTests.cs
+  SYN-06: AUTO test in desktop\Salon.Tests\EntityRoundTripTests.cs
+  SYN-07: AUTO test in desktop\Salon.Tests\HeartbeatSchedulerTests.cs
+  SYN-08: AUTO test in desktop\Salon.Tests\DeviceAndBillNumberTests.cs
+  SYN-09: AUTO test in desktop\Salon.Tests\IdRemapTests.cs
+  SYN-10: AUTO test in desktop\Salon.Tests\CheckoutSaveTests.cs
+  UXX-01: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+  UXX-02: AUTO test in desktop\Salon.Tests\ReceiptTests.cs
+  UXX-03: AUTO test in desktop\Salon.Tests\BrandingFeatureTests.cs
+  UXX-04: AUTO test in desktop\Salon.Tests\HeartbeatNoticesTests.cs
+
+FAIL: 59 requirement(s) not covered by any test:
+  ADM-01
+  ADM-02
+  ADM-03
+  ADM-04
+  ADM-07
+  ADM-09
+  ADM-10
+  ADM-12
+  ADM-14
+  ADM-17
+  ADM-18
+  ATT-02
+  ATT-05
+  ATT-07
+  ATT-10
+  BAK-01
+  BAK-02
+  BAK-03
+  BIL-17
+  BIL-20
+  FIN-01
+  FIN-02
+  FIN-03
+  FIN-04
+  FIN-07
+  FIN-08
+  FIN-09
+  FIN-10
+  FIN-11
+  FIN-12
+  FIN-13
+  FIN-16
+  FIN-17
+  FIN-18
+  FIN-19
+  FIN-20
+  LIC-04
+  MOB-01
+  MOB-02
+  MOB-03
+  MOB-04
+  MOB-05
+  MOB-06
+  REP-01
+  REP-02
+  REP-03
+  REP-04
+  REP-05
+  REP-06
+  REP-07
+  REP-09
+  REP-10
+  REP-11
+  SEC-08
+  SEC-10
+  STF-02
+  STF-03
+  STF-04
+  STF-07
+~~~
+
+#### 6.6 graphify rebuild
+
+~~~text
+Re-extracting code files in . (no LLM needed)...
+  AST extraction: 39/39 uncached files (100%) [12 workers]
+  warning: 1 file(s) had syntax errors and may be partially extracted: mobile/linux/runner/my_application.h (first error at line 18, no symbols extracted)
+[graphify watch] community set changed since labeling (205 saved labels, 219 communities now; renamed 80 community(ies) by their hub). Run `graphify label` to refresh names with the LLM.
+[graphify] backed up curated graph (5 files) -> 2026-12-16/
+[graphify watch] Rebuilt: 4061 nodes, 11225 edges, 219 communities
 [graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
 Code graph updated. For doc/paper/image changes run /graphify --update in your AI assistant.
 Tip: set GEMINI_API_KEY or GOOGLE_API_KEY to use Gemini for semantic extraction.

@@ -3922,3 +3922,19 @@ Section 3.2: SQL matches bill_shares columns/channels and grants. The push-only 
 ### 6.5 STEP 6 RECORD
 
 Checkpoint for A and B. The next action is 6.6 sharing, barcode and production flag wiring. Independent review remains outside this session.
+
+### 6.6 STEPS 2-5 GENERATE, VERIFY, CRITIQUE, REFINE
+
+The sharing and barcode tests preceded their production types. Switched to self-critique after verification. Independent review remains outside this session.
+
+- R66-1 HIGH (BIL-12/SEC-05): removing URL escaping changed the fixture draft after the query delimiter. The share test failed with the mutation and passed in the restored suite.
+- R66-2 HIGH (BIL-12/BIL-07): a walk-in has no customer recipient. The saved-bill test asserts both no launch for the attempted WhatsApp share and no additional audit row.
+- R66-3 HIGH (BIL-12/SYN-01): a failed audit outbox insert could leave an unaudited external action. The trigger fault test forces rollback and observes zero launcher opens and no orphan row. The local PostgREST test additionally replays print and share through the real worker.
+- R66-4 HIGH (BIL-15/LIC-08): a helper, stale feature state or literal SQL-looking input could trigger an unauthorized create action. Barcode cases cover disabled, invalid, literal unknown, helper refusal and known product. The WPF create button rechecks the current actor and feature.
+- R66-5 MEDIUM (BIL-14/15): the WPF shell does not host the full checkout screen yet. The local hardware settings, Windows adapters, barcode control and service entry points compile. Screen wiring and exact hardware checks are recorded for 6.8. The manual drawer audit is local because server audit_log accepts trigger writes only.
+
+Section 3.2: verified SQL contract, serial tests, local atomicity and outbox replay, SQL/master hashes, secret scan with environment-file exclusions, and trace. New code creates only application audit events. It adds no money mutations or ledger calculations. The real-harness sale still balances. Permission checks use the current local actor and device branch. Device setup, tampering, expiry, encrypted local storage and unrelated roles retain their existing regression coverage. Hardware and shell launch were not run. Section 3.3 scenarios covered role bypass, repeat/replay, and offline catalogue input with a literal unknown barcode. Full two-PC competing product creation stays with the existing D4 remap path.
+
+### 6.6 STEP 6 RECORD
+
+Iteration 64 of 250. A/B checkpoint and C/D/E checkpoint committed by explicit paths. Slice 6 remains in progress. Next is 6.7 void, elevation and recent bills.

@@ -1,4 +1,4 @@
-﻿# OPEN_QUESTIONS.md
+# OPEN_QUESTIONS.md
 # Questions, assumptions, impact-if-wrong
 
 ## Toolchain Verification (A1-A3)
@@ -193,3 +193,9 @@ These decisions supersede the corresponding 6.4 review assumptions.
 | R64-5-RECHECK | Can the second lookup see a new bill? | Yes. Another SQLCipher connection can commit while preflight reads tax. Keep both lookups. | Removing the second check rejects a successful concurrent sale as a failed save. |
 | R64-6-STAMP | When is a sale synced? | The local model uses non-nullable DateTimeOffset. Use default (minimum UTC value) for unset on new bills, items and payments until pull supplies synced_at. Omit from D1 payloads. | Consumers must treat default as unknown. Existing rows are unchanged. A nullable column would require a local schema upgrade. |
 | R64-7-SCALE | Must D1 strings have exactly two fractional digits? | Accepted variable scale. Serialize invariant decimal strings, e.g. "1000" or "333.3". Compare parsed amounts, with money rounded by BillMath. BIL08_R647_DecimalRoundTrip verifies Postgres numeric(12,2). | Text comparisons or fixed-width imports could reject equal values. Apply two-digit formatting only for display. |
+
+### Slice 6 checkout peripherals
+
+- The server audit_log is trigger-written and owner-readable. Manual drawer requests are kept in the encrypted local drawer_opens audit with device, actor and UTC time. Other PCs will not see those events. If they must be visible centrally, the server needs an owner-reviewed audit endpoint.
+- bill_shares is push-only. Each authorized print or share request commits before invoking the external device or app. Rows count requests and leave the optional to_address empty. External delivery is confirmed by the device or operator.
+- The 58 mm profile uses 32 columns and the 80 mm profile uses 48. Thermal output uses printable ASCII supported across printer code pages. Non-ASCII characters become question marks. Printer models with different printable widths or resident fonts need a verified profile.

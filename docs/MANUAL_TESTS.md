@@ -1,4 +1,4 @@
-﻿# MANUAL_TESTS.md
+# MANUAL_TESTS.md
 # Hardware-dependent tests that cannot be automated
 
 ## Windows WPF Smoke Test
@@ -10,20 +10,15 @@
 - [ ] Fresh install shows the activation state and does not crash (activation screens / fresh-install activation routing not covered; unrun until slice 6.8)
 - [ ] Exactly one heartbeat starts after activation (heartbeat visibility not covered; unrun until slice 6.8)
 
-## Thermal Printer (ESC/POS)
-- [ ] 80mm printer: prints receipt with header, lines, discounts, totals, payment lines, footer
-- [ ] 58mm printer: same content fits narrower paper
-- [ ] Cash drawer pulse: opens after cash payment
-- [ ] Manual drawer open: manager/owner only, logged in audit_log
+## Checkout hardware (BIL-13, BIL-14, BIL-15 and LIC-08)
 
-## Cash Drawer
-- [ ] ESC/POS pulse triggers drawer open
-- [ ] Manual open button (manager/owner) logs in audit_log
+**Not verified on hardware.** Use a Windows test PC with local test data and the checkout controls wired in 6.8. Launch the app again after changing hardware choices. The PC reads its choices from %LOCALAPPDATA%\SalonPOS\checkout-hardware.json. Set WindowsQueue to the normal Windows queue name, ThermalQueue to the raw ESC/POS queue name, ThermalWidth to 58 or 80, and DrawerQueue to the ESC/POS queue that drives the drawer. Leave each unused queue unset. Use the exact Windows queue names.
 
-## Barcode Scanner
-- [ ] Keyboard-wedge scanner: scans barcode into text box, Enter submits
-- [ ] Unknown barcode: offers "create product" to manager/owner
-- [ ] Manual entry: typing barcode works identically
+1. Turn on thermal_printer and select the 80 mm printer. Save a test bill with a long item description, a line discount, a bill discount, tax and split cash/credit payments. Print it. Check the settings header and footer, wrapping, the 12-hour Karachi date/time, PKR grouping and credit balance. Confirm characters outside printable ASCII become question marks and the printer cuts after the footer. Reprint the same bill and confirm two print rows for its ID in bill_shares.
+2. Select the 58 mm queue and width, relaunch, and reprint that bill. Confirm the narrower wrapping and cut. Turn off thermal_printer and verify the thermal action is disabled. Print the same sale via WindowsQueue and verify a complete Windows document, including any accented customer name, and a new print row.
+3. Connect the drawer to the raw printer configured in DrawerQueue. Turn on cash_drawer. Save a cash sale and confirm one pulse after commit. Retry the same save and then save a card-only sale and confirm neither opens the drawer. Turn the flag off, then repeat with DrawerQueue unset. Each case should leave the drawer closed.
+4. With the drawer configured and enabled, try the manual action under a helper, a manager and an owner. The helper should be denied. Each manager or owner request adds one drawer_opens row on this PC with the actor, device and UTC time. The row records the request even if the physical device fails. After 6.7 adds elevation, verify a helper-initiated elevation attributes the action to the manager who approved it.
+5. Configure a USB scanner as a keyboard wedge with Enter as its suffix. Turn on barcode, focus the barcode field, scan a known active-product barcode and check the item, price and leading zeroes. Type the same code and press Enter. Both entries should add the same product line. Under a helper, an unknown code only shows “Product not found.” Switch to a manager or owner and confirm it offers “Create product” with the trimmed code. Turn off barcode and confirm scanning and keyboard submission cannot add an item.
 
 ## Fingerprint Reader (ZKTeco or compatible)
 - [ ] Enrolment: manager/owner password required, stores reader_serial + reader_user_id
@@ -31,10 +26,9 @@
 - [ ] Duplicate log pull: idempotent (same UUIDv5 from serial+user+timestamp)
 - [ ] PIN punch disabled in fingerprint mode (attendance only, not login)
 
-## WhatsApp Sharing
-- [ ] wa.me link format correct: https://wa.me/92XXXXXXXXXX?text=URL_ENCODED
-- [ ] Helper presses Send, message delivered
-- [ ] Bill_shares row logged with channel=whatsapp
+## Bill sharing (BIL-12)
+
+**Desktop launchers and external delivery are unverified.** Use a recording launcher and local mock-JWT test data. Save a bill with a customer, copy the generated WhatsApp URL from the test launcher and verify the Pakistani number is in 92 format and the decoded draft expands all four configured placeholders. The production launcher opens the draft for the helper to press Send. Test email with a local mail handler and a plus-address and verify subject and body encoding. Check exactly one bill_shares row per request, with the correct channel and no destination address. Switch to a walk-in sale and verify both share actions are refused. Print remains available for walk-ins.
 
 ## Google Drive Backup
 - [ ] OAuth flow: owner authorizes with own Gmail, scope drive.file

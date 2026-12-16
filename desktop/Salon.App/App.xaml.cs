@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
@@ -12,6 +12,7 @@ public partial class App : Application
 {
     private SingleInstanceGuard? _instanceGuard;
     private AppComposition? _composition;
+    public WindowsCheckout? Checkout { get; private set; }
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -29,10 +30,10 @@ public partial class App : Application
         try
         {
             var central = Environment.GetEnvironmentVariable("SALON_CENTRAL_URL");
+            var dataDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SalonPOS");
             _composition = new AppComposition(new AppCompositionOptions
             {
-                DataDirectory = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SalonPOS"),
+                DataDirectory = dataDirectory,
                 CentralHttp = new HttpClient
                 {
                     BaseAddress = new Uri(string.IsNullOrWhiteSpace(central) ? "http://127.0.0.1:3001/" : central)
@@ -42,6 +43,7 @@ public partial class App : Application
                 AppVersion = typeof(App).Assembly.GetName().Version?.ToString() ?? "0.0.0",
             });
             await _composition.InitializeAsync();
+            Checkout = new WindowsCheckout(_composition, dataDirectory);
             _composition.Start();
         }
         catch

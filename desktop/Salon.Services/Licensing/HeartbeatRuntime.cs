@@ -136,6 +136,8 @@ public sealed class HeartbeatCycle(IHeartbeatClient heartbeat, IIdleLicenseState
 {
     private readonly object _sync = new();
     private HeartbeatPresentation? _current;
+    private IReadOnlyDictionary<string, bool>? _features;
+    public IReadOnlyDictionary<string, bool>? Features { get { lock (_sync) return _features; } }
     private string KarachiDay => clock.GetUtcNow().AddHours(5).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     public HeartbeatPresentation? Current { get { lock (_sync) return _current; } }
     /// <summary>LIC-09/UXX-04: banner data says "update at the next idle moment" (LIC-05 pattern) — applied by 5.5/11.</summary>
@@ -145,7 +147,11 @@ public sealed class HeartbeatCycle(IHeartbeatClient heartbeat, IIdleLicenseState
         var counts = DeviceSyncStatus.ReadCounts(database, clock.GetUtcNow());
         var result = await heartbeat.SendAsync(health(counts.UnsentCount, counts.ErrorCount24h), cancellationToken);
         var drift = LicenseStateMachine.EvaluateClockDrift(result.ServerMinusLocal, KarachiDay, acknowledgements.Read());
-        lock (_sync) _current = new HeartbeatPresentation(drift, counts.PendingCount, counts.DeadCount, result.Notices);
+        lock (_sync)
+        {
+            _current = new HeartbeatPresentation(drift, counts.PendingCount, counts.DeadCount, result.Notices);
+            _features = result.Activation.Features;
+        }
         await licenses.RefreshAsync(cancellationToken);
         var session = await sessions.GetSyncDownSessionAsync(cancellationToken);
         if (session is null)

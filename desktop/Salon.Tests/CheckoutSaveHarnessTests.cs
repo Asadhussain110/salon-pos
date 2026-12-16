@@ -209,7 +209,7 @@ public sealed partial class CheckoutSaveTests
         public Task<LicenseStateResult> BillFinishedAndQueuedAsync(CancellationToken token) => Task.FromResult(Current!);
     }
 
-    [Fact(DisplayName = "BIL-08/BIL-09/BIL-10/BIL-11/BIL-19/SYN-01/SYN-04: offline sale, ledger, dues and literal replay")]
+    [Fact(DisplayName = "BIL-08/BIL-09/BIL-10/BIL-11/BIL-12/BIL-13/BIL-19/SYN-01/SYN-04: offline sale, ledger, dues and literal replay")]
     public async Task BIL08_BIL09_SYN04_RealHarness_SaveAndPush()
     {
         var owner = await HarnessOwnerAsync();
@@ -259,6 +259,22 @@ public sealed partial class CheckoutSaveTests
             await AssertBalance(expectedCash);
             await CheckOtherSales(db, owner, customer, package, packageName, worker, expectedCash);
             await Replay(db, worker, device);
+            var actions = new ReceiptActions(db, () => false);
+            using (var local = Context(db))
+            {
+                var customerBill = local.Bills.First(row => row.CustomerId == customer).Id;
+                actions.Share(customerBill, owner.Staff, BillShareChannel.WhatsApp, new RecordingLink());
+                actions.Print(cash.BillId, owner.Staff, new RecordingPrinter(), thermal: false);
+            }
+            Assert.Equal(2, await worker.PushPendingAsync());
+            using (var replayShares = db.Connection.CreateCommand())
+            {
+                replayShares.CommandText = "update outbox set status='pending' where \"table\"='bill_shares'";
+                Assert.Equal(2, replayShares.ExecuteNonQuery());
+            }
+            Assert.Equal(2, await worker.PushPendingAsync());
+            Assert.Equal(2L, await ScalarAsync<long>("select count(*) from public.bill_shares where device_id=@device and created_by=@actor and to_address is null and channel in ('print','whatsapp')",
+                ("device", device), ("actor", owner.Staff)));
             await AssertBalance(expectedCash + 1600m);
             Assert.Equal(default, LocalStamp()); // a push acknowledgement has no server timestamp
             var sessions = new FakeActorSessions().Add(owner.Staff, owner.Token).UseSyncDown(owner.Staff);
@@ -272,6 +288,7 @@ public sealed partial class CheckoutSaveTests
         finally
         {
             await ExecuteAsync("""
+                delete from public.bill_shares where device_id=@device;
                 delete from public.journal_entries where bill_id in (select id from public.bills where device_id=@device);
                 delete from public.bill_payments where device_id=@device;
                 delete from public.bill_items where device_id=@device;
