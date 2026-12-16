@@ -36,7 +36,10 @@ but the second transaction finds the committed bill and writes nothing.
 - Preflight failures burn nothing. Authoritative credit, tax, device and money checks run in the sale transaction. A fault after allocation burns the
   number while the bill/items/payments/outbox transaction rolls back; retry uses the next number.
 - Server schema is unchanged. The server sees a normal client-generated UUIDv7 `bills.id`.
-- Reusing a `CartSnapshot` object is the supported idempotency boundary. Constructing a fresh
+- The same checkout ID and saved session identify a retry. Constructing a fresh
   cart is a new sale and intentionally gets a new key.
 
 - D4 orders an offline customer insert before its bill and the bill before items and payments. Preflight rejects a dead customer insert before allocation. The sale transaction checks again and records the pending or inflight parent outbox ID. Only a completed parent releases the sale.
+
+- Checkout requires an active actor with an explicit branch assignment. Validate at preflight, under the counter write lock and in the sale transaction. A retry must match the saved actor, device and branch. A later failure cannot reclaim a committed number (ADR-003).
+- The writer waits at most one second per gate acquisition. The sync_busy blocker permits retry with the same cart. The timeout never releases another operation's lock.

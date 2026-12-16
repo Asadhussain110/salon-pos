@@ -3843,3 +3843,50 @@ Adversarial 3.3 scenarios touched here: #2 (internet drops during checkout / reb
 ### Exit-condition verdict (4.1)
 1. Build/tests/evidence — YES. 2. Checklist fully answered with proof — YES, but **1 open HIGH (R64-2) and 3 open MEDIUM (R64-1/R64-3/R64-4)**, so `0 open HIGH` is NOT met. 3. Every MEDIUM fixed or backlogged — NO (they are logged here; none fixed, by review-only mandate). 4. Every claimed REQ has a test that fails when removed — YES except the R64-5 branch and the R64-1 post-save contract (no test fails for the missing guard). 5. Docs updated — this commit; no tag.
 **Slice 6 is NOT exit-ready at `439ef89`. R64-2 must be fixed before `slice-6-done`; R64-1/R64-3/R64-4 need fixes or owner-approved backlog rows.**
+
+
+## Slice 6 iteration 6.4r (62) - 2026-12-16
+
+### STEP 1 PLAN
+1. Reproduce b421a48 in isolation with setup, Deno and .NET 10.0.400. Record counts.
+2. Promote R64_10 in CheckoutSaveHarnessTests with blocked, released and dead customer inserts (SYN-01/05, D4).
+3. In CheckoutSaveService link customers -> bills -> items/payments atomically. Verify cash and trial balance.
+4. In CheckoutSaveTests reproduce R64_1/2, replace old key expectation and amend CartViewModel and ADR-014 (BIL-06/K8).
+5. Reject invalid actors against staff and staff_branches before BIL-11 allocation and at write (D3/K3, ADR-003).
+6. Exercise a non-cooperative pull, bound LocalDatabase writer admission and surface a retryable checkout error (SYN-04).
+7. Force the second lookup under a competing save and prove M5 red (SYN-01, ADR-014).
+8. Verify local bill sync time before pull and pin D1 decimal string round trips in the real harness.
+9. Mutate dependency, helper and timeout separately, restore, run serial full suites, scanner, hashes, trace and graph.
+10. Switch to self-critique for section 3 per owner. Record evidence, coverage, budget and handoff. Independent review follows later.
+
+### STEPS 2-3 GENERATE and VERIFY
+
+Test-first commits and RED command output are in TEST_EVIDENCE.md under 6.4r (start at line 7336). M5 and D1 were correct at baseline and needed mutations to produce RED. No mutation entered Git. 526 baseline and 539 final .NET tests passed. The final build reported zero warnings and errors. Deno passed 43/43 with 18/18 central fixtures unchanged at both ends. No new SQL, dependency or migration.
+
+### STEP 4 CRITIQUE and STEP 5 REFINE
+
+Switched to self-critique after verification per owner direction. No in-session reviewer. Independent review is pending. The table rechecks the seven findings above against b421a48..3406de1. File lines refer to the repaired version.
+
+| Finding | File and failure | Reproduction and evidence | Disposition |
+|---|---|---|---|
+| R64-2 HIGH, SYN-01/04 D4 | CheckoutSaveService.cs:78,91 omitted the offline parent. | SYN01_R642_OfflineCustomer, red2 and mutation2. Five push cycles with the customer backed off left a dead bill. A dead customer could also be sold to. | CLOSED. Preflight refuses dead inserts. The transaction links the parent ID. green2 verifies zero bill attempts, four successful sends, customer ID, cash and trial balance. No retroactive edits to old dead letters. |
+| R64-1 MEDIUM, BIL-06 K8 | CartViewModel.cs:165,179 and CheckoutSaveService.cs:140 allowed false success after changing staff or a note. | BIL06_R641_NewCartAfterStaffEdit and SYN01_R641_NoteRetry. red1, mutation1 and mutationNote reproduce both unchanged keys and the ignored note. | CLOSED. ADR-014 rotates on effective changes and clears stale payment state. A changed retry note is rejected, identical retry returns the saved bill. green1. |
+| R64-3 MEDIUM, BIL-11 D3 K3 | CheckoutSaveService.cs:34,43,46 and BillNumberCounter.cs:47. Missing, inactive and unassigned actors reached persistence. Another actor could retrieve the original result. | BIL11_R643_ActorBeforeNumber, red3. Additional BIL11_R643_DeactivatedBeforeAllocation used a second connection during the tax callback. red3race showed LastNumber=1 after rejection. | CLOSED. Validate in preflight, inside the allocation transaction before increment, and again on write. Require same actor, branch and device for retry. green3race passed all five. ADR-003 still burns numbers on failures after allocation. |
+| R64-4 MEDIUM, SYN-01/04 | LocalDatabase.cs:99 could wait indefinitely for sync. | SYN01_R644_StubbornRunner ignores cancellation for three seconds. red4 and mutation4 allowed the sale instead of returning busy. | CLOSED. One second per gate wait, asynchronous cancellation, fixed retryable error and reset on sync exit. green4 proves the failed attempt leaves no rows and retry gets number one. |
+| R64-5 LOW, SYN-01 | CheckoutSaveService.cs:47 had no deterministic test for a concurrent commit. | SYN01_R645_TransactionRecheck commits via a second connection after the first lookup. Deleting the second lookup caused a save exception (red5). | CLOSED. green5 finds the winner, one sale, three messages and the permitted counter gap. |
+| R64-6 LOW, D4 | CheckoutSaveService.cs:62 assigned creation time as server time. | BIL08_BIL09_SYN04_RealHarness_SaveAndPush, red6 observed the fixed creation time on reopen. | CLOSED. Use default on non-nullable local sale timestamps until pull. green6 compares the pulled stamp to Postgres. |
+| R64-7 LOW, D1 | OutboxPayload.cs: decimal scale varies. Consumers assuming fixed width can reject valid values. | BIL08_R647_DecimalRoundTrip, red7 rejected the temporary JSON number. | ACCEPTED. green7 verifies invariant decimal strings and exact numeric(12,2) round trip. OPEN_QUESTIONS records the decision. |
+
+### Section 3.2 checklist for this change
+
+- Spec fidelity YES. Trace AUTO for touched requirements. SQL grep in TEST_EVIDENCE confirms the existing names and 04 order. No new feature, SQL or K-gap bypass. D1/D3/D4/D5, K1/K2/K3/K8 and ADR-003/014 apply.
+- Money YES for checkout. BillMath and property tests cover fractional amounts, percent, rounding and zero. Payment and credit guards include retries at the limit. New sales remain insert-only. Harness checks cash, balanced ledger and literal replay. Till reconciliation, voids, advances, salary and all-E-scenario totals N/A here.
+- Sync YES for atomic write, five rollback points, replay, failure classes, dependency gating, protected pulls and interruption. SyncFaultInjectionTests cover external kill in existing worker paths. Full E2 with two physical PCs, random checkout process kills and Drive restore NO. Drift, license pause and encryption unchanged, covered by regression suites.
+- Security YES for scanner with environment exclusions, local actor/branch checks, payload omissions, amount validation and fixed error text. Full role matrix, vendor access, activation, lock presentation and new screen inputs N/A to this change. Local mock JWT only.
+- Licensing, attendance, admin and maintenance N/A. No change in these areas.
+- Quality YES for build, serial tests, diff check and targeted mutations. No duplicate bill math or new screen. Gate contention bounded in tests. Broader checkout performance and WPF NO. Project trace still exits 1 for 63 uncovered requirements outside this work.
+- Section 3.3 covered #2 in part through offline save/reopen/push, #3 through replay and the counter tests, #13 through existing customer remap coverage, and #14 through free sales, package allocation and decimal tests. No real outage or hardware claim.
+
+### STEP 6 RECORD
+
+Iteration 62/250. All seven review dispositions recorded. No open HIGH or CRITICAL. Slice 6 remains in progress with independent review and remaining checkout work pending. No slice exit, tag or push.
