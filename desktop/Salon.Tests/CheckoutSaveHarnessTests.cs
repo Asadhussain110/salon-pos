@@ -68,6 +68,77 @@ public sealed partial class CheckoutSaveTests
         }
     }
 
+    [Theory(DisplayName = "BIL-11/SYN-01/D4: offline sale waits for its customer, dead insert blocks checkout")]
+    [InlineData(false)] [InlineData(true)]
+    public async Task SYN01_R642_OfflineCustomer(bool dead)
+    {
+        var owner = await HarnessOwnerAsync();
+        var device = UuidV7.NewGuid(); var customer = UuidV7.NewGuid();
+        var prefix = "R" + device.ToString("N")[^5..].ToUpperInvariant();
+        await ExecuteAsync("insert into public.devices (id,branch_id,name,bill_prefix) values (@d,@b,'Probe',@p)",
+            ("d", device), ("b", owner.Branch), ("p", prefix));
+        try
+        {
+            var before = await TrialAsync();
+            using var db = Open("offline");
+            SeedHarnessLocal(db, owner, device, prefix, Guid.NewGuid(), "03001234567", Guid.NewGuid(), "Package");
+            Guid parent;
+            using (var session = LocalWriteSession.Begin(db, owner.Staff))
+            {
+                var phone = "038" + Random.Shared.Next(10_000_000, 99_999_999);
+                parent = session.Add(new Customer(customer, phone, "Offline", null, null, null,
+                    true, null, true, device, owner.Staff, Now, Now), "customers", "insert", customer).Id;
+                session.Commit();
+            }
+            using var command = db.Connection.CreateCommand();
+            command.CommandText = dead ? "update outbox set status='dead'" :
+                "update outbox set next_attempt_at='9999-12-31T00:00:00+00:00'";
+            Assert.Equal(1, command.ExecuteNonQuery());
+            var cart = Make(owner); cart.SetCustomer(customer);
+            var vm = Pay(db, cart, new PaymentLine("cash", owner.ServicePrice));
+            CheckoutSaveResult Save() => new CheckoutSaveService(db).Save(vm, owner.Staff);
+            using var context = Context(db);
+            if (dead)
+            {
+                Assert.Throws<CheckoutSaveException>(() => Save());
+                Assert.Empty(context.Bills); Assert.Empty(context.BillCounters); Assert.Single(context.Outbox);
+                return;
+            }
+            var saved = Save();
+            using var http = new HttpClient();
+            var worker = new OutboxPushWorker(db, new FakeActorSessions().Add(owner.Staff, owner.Token),
+                new SalonRestClient(Rest, http));
+            for (var i = 0; i < 5; i++)
+            {
+                await worker.PushPendingAsync();
+                command.CommandText = "update outbox set next_attempt_at=null where \"table\"<>'customers'";
+                command.ExecuteNonQuery();
+            }
+            var bill = context.Outbox.Single(row => row.Table == "bills");
+            Assert.Equal("pending", bill.Status);
+            Assert.Equal(parent, bill.DependsOn); Assert.Equal(0, bill.Attempts);
+            Assert.Equal(0, await CountAsync("bills", saved.BillId));
+            command.CommandText = "update outbox set next_attempt_at=null where \"table\"='customers'";
+            Assert.Equal(1, command.ExecuteNonQuery());
+            Assert.Equal(4, await worker.PushPendingAsync());
+            Assert.Equal(customer, await ScalarAsync<Guid>("select customer_id from public.bills where id=@id", ("id", saved.BillId)));
+            Assert.Equal(owner.ServicePrice, await Payment(saved, "cash"));
+            await AssertBalance(before.Cash + owner.ServicePrice);
+        }
+        finally
+        {
+            await ExecuteAsync("""
+                delete from public.journal_entries where bill_id in (select id from public.bills where device_id=@d);
+                delete from public.bill_payments where device_id=@d;
+                delete from public.bill_items where device_id=@d;
+                delete from public.bills where device_id=@d;
+                delete from public.customers where id=@c;
+                delete from public.devices where id=@d;
+                delete from public.audit_log where record_id in (@d::text,@c::text);
+                """, ("d", device), ("c", customer));
+        }
+    }
+
     private sealed class ActiveLicense : IIdleLicenseStateProvider
     {
         public LicenseStateResult? Current { get; } = new(
