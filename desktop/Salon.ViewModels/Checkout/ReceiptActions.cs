@@ -7,7 +7,7 @@ using Salon.Services.Checkout;
 namespace Salon.ViewModels;
 
 public sealed partial class ReceiptActions(LocalDatabase database, Func<bool> thermalEnabled,
-    TimeProvider? clock = null, Func<bool>? canRecord = null)
+    TimeProvider? clock = null, Func<bool>? canRecord = null, Func<Salon.Services.Auth.PinElevationService?>? elevation = null)
 {
     public void Print(Guid billId, Guid actor, IReceiptPrinter printer, bool thermal)
     {

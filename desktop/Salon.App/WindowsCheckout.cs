@@ -21,7 +21,7 @@ public sealed class WindowsCheckout
                 () => Allowed(FeatureFlags.CashDrawer), () => true);
         Save = new CheckoutSaveService(app.Database, drawer: Drawer);
         Actions = new ReceiptActions(app.Database, () => Allowed(FeatureFlags.ThermalPrinter),
-            canRecord: () => app.Licenses.Current?.IsNewBusinessWriteAllowed == true);
+            canRecord: () => app.Licenses.Current?.IsNewBusinessWriteAllowed == true, elevation: () => app.Elevation);
         Barcode = new CheckoutBarcode(app.Database, () => Allowed(FeatureFlags.Barcode));
     }
 

@@ -3938,3 +3938,22 @@ Section 3.2: verified SQL contract, serial tests, local atomicity and outbox rep
 ### 6.6 STEP 6 RECORD
 
 Iteration 64 of 250. A/B checkpoint and C/D/E checkpoint committed by explicit paths. Slice 6 remains in progress. Next is 6.7 void, elevation and recent bills.
+
+## Slice 6 iteration 6.7 (65/250) 2026-12-16
+
+### STEP 1 PLAN
+
+1. Baseline setup_harness.ps1, test_functions.ps1 and Salon.slnx serially.
+2. Start CheckoutVoidTests with BIL-17 refusal for both linked K9 tables.
+3. Test reason bounds, replay, conflict, atomic rollback and FIN-05 across tills.
+4. Drive D9 PIN prompts, lockout and one-shot attribution through PinElevationService.
+5. Use ReceiptActions and LocalWriteSession for the G8 bills PATCH and SEC-07 audit.
+6. Gate sync on the sale inserts and checkpoint void and elevation by explicit paths.
+7. Test BIL-20 branch and time limits with saved bill IDs for ReceiptActions.
+8. Exercise cash, credit, offline replay and K9 via CheckoutSaveHarnessTests and an additive server check.
+9. Mutate helper bypass, K9 and elevation lifetime, restore and run serial verification.
+10. Self-critique, refine, record trace and counts, rebuild graphify and commit without a tag.
+
+### STEP 2 GENERATE and checkpoint
+
+CheckoutVoidTests compiled red before the API existed. Void, D9, rollback, delayed payment, schema and existing PATCH tests passed 17/17. The staff IDs in the v11 local audit reference the named staff records. The sale PATCH carries only status, reason, authorizing ID and time. The original insert and all sale children stay intact.

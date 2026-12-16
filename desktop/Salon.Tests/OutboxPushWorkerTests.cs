@@ -237,7 +237,7 @@ internal sealed class SyncTestHost : IDisposable
         if (Directory.Exists(_directory)) Directory.Delete(_directory, true);
     }
 
-    private sealed class FakeKeyProtector : ILocalKeyProtector
+    internal sealed class FakeKeyProtector : ILocalKeyProtector
     {
         public byte[] Protect(byte[] plaintext) => plaintext.Select(value => (byte)(value ^ 0xa5)).ToArray();
         public byte[] Unprotect(byte[] protectedBytes) => protectedBytes.Select(value => (byte)(value ^ 0xa5)).ToArray();

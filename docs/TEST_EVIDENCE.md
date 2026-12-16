@@ -9763,3 +9763,53 @@ Re-extracting code files in . (no LLM needed)...
 Code graph updated. For doc/paper/image changes run /graphify --update in your AI assistant.
 Tip: set GEMINI_API_KEY or GOOGLE_API_KEY to use Gemini for semantic extraction.
 ~~~
+
+## Slice 6 iteration 6.7 (2026-12-16) baseline, local mock JWTs
+
+```text
+PS> .\tools\harness\setup_harness.ps1
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+PS> .\tools\test_functions.ps1
+ok | 43 passed | 0 failed (20s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+PS> dotnet test desktop/Salon.slnx --no-restore
+Passed!  - Failed:     0, Passed:   551, Skipped:     0, Total:   551, Duration: 1 m 39 s - Salon.Tests.dll (net10.0)
+```
+
+PS> dotnet test desktop/Salon.slnx --no-restore --filter FullyQualifiedName~BIL17 (tests first)
+
+```text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\CheckoutVoidTests.cs(24,49): error CS1061: 'ReceiptActions' does not contain a definition for 'VoidAsync' and no accessible extension method 'VoidAsync' accepting a first argument of type 'ReceiptActions' could be found (are you missing a using directive or an assembly reference?) [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\CheckoutVoidTests.cs(46,44): error CS1061: 'ReceiptActions' does not contain a definition for 'VoidAsync' and no accessible extension method 'VoidAsync' accepting a first argument of type 'ReceiptActions' could be found (are you missing a using directive or an assembly reference?) [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\CheckoutVoidTests.cs(50,28): error CS0117: 'ReceiptActions' does not contain a definition for 'VoidConfirmation' [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\CheckoutVoidTests.cs(80,59): error CS1739: The best overload for 'ReceiptActions' does not have a parameter named 'elevation' [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\CheckoutVoidTests.cs(83,35): error CS1061: 'ReceiptActions' does not contain a definition for 'VoidAsync' and no accessible extension method 'VoidAsync' accepting a first argument of type 'ReceiptActions' could be found (are you missing a using directive or an assembly reference?) [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\CheckoutVoidTests.cs(85,71): error CS1061: 'ReceiptActions' does not contain a definition for 'VoidAsync' and no accessible extension method 'VoidAsync' accepting a first argument of type 'ReceiptActions' could be found (are you missing a using directive or an assembly reference?) [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\CheckoutVoidTests.cs(86,23): error CS1061: 'ReceiptActions' does not contain a definition for 'VoidAsync' and no accessible extension method 'VoidAsync' accepting a first argument of type 'ReceiptActions' could be found (are you missing a using directive or an assembly reference?) [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\CheckoutVoidTests.cs(97,75): error CS1061: 'ReceiptActions' does not contain a definition for 'VoidAsync' and no accessible extension method 'VoidAsync' accepting a first argument of type 'ReceiptActions' could be found (are you missing a using directive or an assembly reference?) [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\CheckoutVoidTests.cs(110,49): error CS1061: 'ReceiptActions' does not contain a definition for 'VoidAsync' and no accessible extension method 'VoidAsync' accepting a first argument of type 'ReceiptActions' could be found (are you missing a using directive or an assembly reference?) [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+```
+
+PS> dotnet test desktop/Salon.slnx --no-restore --filter "FullyQualifiedName~BIL17|FullyQualifiedName~LocalDataSchemaTests|FullyQualifiedName~PatchUpdateHarnessTests"
+
+```text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    17, Skipped:     0, Total:    17, Duration: 17 s - Salon.Tests.dll (net10.0)
+```

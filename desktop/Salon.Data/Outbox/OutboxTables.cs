@@ -8,7 +8,7 @@ public static class OutboxTables
     {
         "outbox", "local_device", "bill_counter", "local_cash_payments", "schema_version",
         "dead_letter_resolutions", "pull_cursors", "sync_error_events", "pin_unlock_states",
-        "staff_pin_audit", "drawer_opens",
+        "staff_pin_audit", "drawer_opens", "bill_void_audit",
     };
 
     /// <summary>Exact /sql/02 tables whose authenticated UPDATE grant is revoked (SYN-10).</summary>

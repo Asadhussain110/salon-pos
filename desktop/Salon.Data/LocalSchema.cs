@@ -6,7 +6,7 @@ namespace Salon.Data;
 /// <summary>Versioned local SQLite schema. EnsureCreated bootstraps version 1 only; every later change is an ordered step.</summary>
 public static class LocalSchema
 {
-    public const int CurrentVersion = 10;
+    public const int CurrentVersion = 11;
     private static readonly IReadOnlyList<Action<SqliteConnection, SqliteTransaction>> UpgradeSteps =
     [
         AddLocalCashPayments,
@@ -18,6 +18,12 @@ public static class LocalSchema
         AddStaffPinAuditV8,
         AddOutboxRpcV9,
         AddReceiptActivityV10,
+        (connection, transaction) => Execute(connection, transaction, """
+            create table if not exists bill_void_audit (
+              bill_id text not null primary key references bills (id),
+              initiated_by text not null references staff (id),
+              actor_staff_id text not null references staff (id), created_at text not null);
+            """),
     ];
 
     /// <summary>
