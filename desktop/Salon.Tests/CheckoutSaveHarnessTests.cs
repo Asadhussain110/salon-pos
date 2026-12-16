@@ -217,6 +217,12 @@ public sealed partial class CheckoutSaveTests
             }
             Assert.Equal(0, await CountAsync("bills", cash.BillId));
             using var db = _host.Reopen("harness");
+            DateTimeOffset LocalStamp()
+            {
+                using var check = Context(db);
+                return check.Bills.Single(b => b.Id == cash.BillId).SyncedAt;
+            }
+            Assert.Equal(default, LocalStamp());
             using var http = new HttpClient();
             var worker = new OutboxPushWorker(db, new FakeActorSessions().Add(owner.Staff, owner.Token),
                 new SalonRestClient(Rest, http));
@@ -233,6 +239,14 @@ public sealed partial class CheckoutSaveTests
             await CheckOtherSales(db, owner, customer, package, packageName, worker, expectedCash);
             await Replay(db, worker, device);
             await AssertBalance(expectedCash + 1600m);
+            Assert.Equal(default, LocalStamp()); // a push acknowledgement has no server timestamp
+            var sessions = new FakeActorSessions().Add(owner.Staff, owner.Token).UseSyncDown(owner.Staff);
+            var pull = new PullWorker(db, sessions, new SalonRestClient(Rest, http));
+            await pull.PullAsync();
+            Assert.Null(pull.FailureKind);
+            var server = await ScalarAsync<DateTime>("select synced_at from public.bills where id=@id", ("id", cash.BillId));
+            Assert.NotEqual(default, server);
+            Assert.Equal(server, LocalStamp().UtcDateTime);
         }
         finally
         {
