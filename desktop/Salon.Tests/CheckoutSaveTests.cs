@@ -246,6 +246,31 @@ public sealed partial class CheckoutSaveTests : IDisposable
         Assert.Equal(1, context.BillCounters.Single().LastNumber);
     }
 
+    [Theory(DisplayName = "BIL-11/SEC-03/K3: invalid actor or foreign retry burns no number")]
+    [InlineData("inactive")] [InlineData("missing")] [InlineData("unassigned")] [InlineData("retry")]
+    public void BIL11_R643_ActorBeforeNumber(string scenario)
+    {
+        using var db = Open("actor"); var f = Seed(db);
+        using var context = Context(db);
+        var actor = Guid.NewGuid();
+        if (scenario != "missing")
+        {
+            context.Staff.Add(context.Staff.AsNoTracking().Single() with { Id = actor, IsActive = scenario != "inactive" });
+            if (scenario != "unassigned") context.StaffBranches.Add(new StaffBranch(actor, f.Branch));
+            context.SaveChanges();
+        }
+        var vm = Vm(Cart(f)); var service = new CheckoutSaveService(db);
+        if (scenario == "retry") service.Save(vm, f.Actor);
+        var error = Assert.Throws<CheckoutSaveException>(() => service.Save(vm, actor));
+        Assert.DoesNotContain(actor.ToString(), error.ToString());
+        if (scenario == "retry") Assert.Equal(1, context.BillCounters.Single().LastNumber);
+        else
+        {
+            Assert.Empty(context.BillCounters); Assert.Empty(context.Bills); Assert.Empty(context.Outbox);
+            Assert.Equal("D1-000001", service.Save(vm, f.Actor).BillNo);
+        }
+    }
+
     private static CartViewModel Cart(Fixture f)
     {
         var cart = new CartViewModel();
@@ -269,6 +294,7 @@ public sealed partial class CheckoutSaveTests : IDisposable
         using (var context = Context(db))
         {
             context.Staff.Add(new Staff(actor, null, "Owner", "owner", null, null, new DateOnly(2026, 1, 1), null, true, Now, Now));
+            context.StaffBranches.Add(new StaffBranch(actor, branch));
             context.Branches.Add(new Branch(branch, "Main", null, null, true, Now, Now));
             context.Devices.Add(new Device(device, branch, "PC", "D1", "windows", true, false, Now, Now));
             context.Services.Add(new Service(service, null, "Haircut", 1000m, 30, true, "local", null, Now, Now));

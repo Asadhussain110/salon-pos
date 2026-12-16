@@ -316,6 +316,7 @@ public sealed partial class CheckoutSaveTests
     {
         using var context = Context(db);
         context.Staff.Add(new Staff(owner.Staff, null, "Owner", "owner", null, null, new DateOnly(2026, 1, 1), null, true, Now, Now));
+        context.StaffBranches.Add(new StaffBranch(owner.Staff, owner.Branch));
         context.Branches.Add(new Branch(owner.Branch, "Main", null, null, true, Now, Now));
         context.Devices.Add(new Device(device, owner.Branch, "Save test", prefix, "windows", false, false, Now, Now));
         context.Services.Add(new Service(owner.Service, null, owner.ServiceName, owner.ServicePrice, 30, true, "local", null, Now, Now));
