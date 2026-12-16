@@ -199,3 +199,10 @@ These decisions supersede the corresponding 6.4 review assumptions.
 - The server audit_log is trigger-written and owner-readable. Manual drawer requests are kept in the encrypted local drawer_opens audit with device, actor and UTC time. Other PCs will not see those events. If they must be visible centrally, the server needs an owner-reviewed audit endpoint.
 - bill_shares is push-only. Each authorized print or share request commits before invoking the external device or app. Rows count requests and leave the optional to_address empty. External delivery is confirmed by the device or operator.
 - The 58 mm profile uses 32 columns and the 80 mm profile uses 48. Thermal output uses printable ASCII supported across printer code pages. Non-ASCII characters become question marks. Printer models with different printable widths or resident fonts need a verified profile.
+
+### Slice 6 iteration 6.7
+
+- How much recent history should checkout return? Use the latest 100 bills on the active device branch in the inclusive UTC window from 24 hours ago through now. Omit customer details. Busier branches can have older same-day bills outside this list. Full history stays in reports.
+- How long can a reason be? Reject input over 256 UTF-16 code units before removing control characters and trimming. Blank text fails. Avoid silent truncation because a changed reason is a conflict.
+- Who appears in the audit? Store references to the initiating and authorizing staff rows, equal on direct actions. Names resolve from those rows and follow later renames. Storing a historical spelling would require an additional snapshot.
+- What if another PC posts dues while this PC is offline? A locally unknown receipt cannot prevent an offline request. Migration 005 rejects it at sync. The D4 failed update requires reconciliation. Never assume a rejected PATCH reversed the server ledger.

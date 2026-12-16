@@ -68,6 +68,9 @@ public sealed record BillShare(Guid Id, Guid BillId, Guid BranchId, Guid DeviceI
     public override string ToString() => $"BillShare {{ Id = {Id}, Channel = {Channel} }}";
 }
 
+[Table("bill_void_audit"), PrimaryKey(nameof(BillId))]
+public sealed record BillVoidAudit(Guid BillId, Guid InitiatedBy, Guid ActorStaffId, DateTimeOffset CreatedAt);
+
 [Table("drawer_opens")]
 public sealed record DrawerOpen(Guid Id, Guid DeviceId, Guid ActorStaffId, DateTimeOffset CreatedAt);
 

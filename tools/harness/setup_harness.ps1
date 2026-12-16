@@ -139,6 +139,9 @@ if (-not $salonLoaded) {
     Write-Output 'salon schema already loaded - skipping 02 and seed'
 }
 
+Invoke-Psql 5433 salon "$repoRoot\sql\migrations\000_schema_migrations.sql"
+Invoke-Psql 5433 salon "$repoRoot\sql\migrations\005_bill_void_guard.sql"
+
 # 3. PostgREST configs (never committed - generated here)
 foreach ($inst in @(
     @{ Conf = "$harness\central.conf"; Port = 5432; Db = 'central'; ApiPort = 3000 },

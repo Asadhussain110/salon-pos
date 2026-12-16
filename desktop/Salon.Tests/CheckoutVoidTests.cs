@@ -99,6 +99,38 @@ public sealed partial class CheckoutSaveTests
         Assert.Equal("completed", c.Bills.Single(b => b.Id == next).Status);
     }
 
+    [Theory(DisplayName = "BIL-20: newest 100, own branch only, inclusive 24 hours and no future bills")]
+    [InlineData("helper")] [InlineData("manager")] [InlineData("owner")]
+    public async Task BIL20_Recent(string role)
+    {
+        using var db = Open("recent"); var f = Seed(db);
+        using var c = Context(db);
+        c.Staff.Update(c.Staff.AsNoTracking().Single() with { Role = role });
+        var other = Guid.NewGuid();
+        c.Branches.Add(new(other, "Other", null, null, true, Now, Now)); c.SaveChanges();
+        var actions = new ReceiptActions(db, () => false, new FixedTimeProvider(Now));
+        Assert.Empty(actions.Recent(f.Actor));
+        var id = new CheckoutSaveService(db, new FixedTimeProvider(Now)).Save(Vm(Cart(f)), f.Actor).BillId;
+        var template = c.Bills.Single();
+        Guid Add(DateTimeOffset at, Guid branch)
+        {
+            var key = Guid.NewGuid();
+            c.Bills.Add(template with { Id = key, BillNo = key.ToString(), BranchId = branch, CreatedAt = at });
+            return key;
+        }
+        var edge = Add(Now.AddDays(-1), f.Branch);
+        Add(Now.AddDays(-1).AddSeconds(-1), f.Branch); Add(Now.AddSeconds(1), f.Branch);
+        var hidden = Add(Now, other); c.SaveChanges();
+        Assert.Equal(new[] { id, edge }, actions.Recent(f.Actor).Select(b => b.BillId));
+        if (role != "helper")
+            await Assert.ThrowsAsync<CheckoutSaveException>(() => actions.VoidAsync(hidden, f.Actor, "wrong branch"));
+        for (int i = 1; i <= 101; i++) Add(Now.AddMinutes(-i), f.Branch);
+        c.SaveChanges();
+        var list = actions.Recent(f.Actor);
+        Assert.Equal(100, list.Count); Assert.Equal(Now.AddMinutes(-99), list[^1].CreatedAt);
+        Assert.Throws<CheckoutSaveException>(() => actions.Recent(Guid.NewGuid()));
+    }
+
     [Fact(DisplayName = "BIL-17/D6: a delayed payment must post before its reversal")]
     public async Task BIL17_WaitForPayment()
     {

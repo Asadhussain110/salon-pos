@@ -9813,3 +9813,660 @@ A total of 1 test files matched the specified pattern.
 
 Passed!  - Failed:     0, Passed:    17, Skipped:     0, Total:    17, Duration: 17 s - Salon.Tests.dll (net10.0)
 ```
+
+PS> Select-String on SQL 02 and 04 (selected contract lines)
+
+```text
+02_salon_template.sql:686 create table public.receivable_payments (
+02_salon_template.sql:702 create table public.receivable_writeoffs (
+02_salon_template.sql:1197 create or replace function public.reverse_bill(p_bill uuid, p_at timestamptz)
+02_salon_template.sql:1538 create trigger trg_audit_bills after update on public.bills
+02_salon_template.sql:1594 create or replace function public.customer_dues_list(p_only_with_dues boolean default true, p_search text default null)
+02_salon_template.sql:1869 create or replace function public.rpt_trial_balance(p_as_of timestamptz default now(), p_branch uuid default null)
+02_salon_template.sql:2117 create policy bills_update on public.bills for update to authenticated
+04_salon_queries.sql:400 update bills set status = 'void', void_reason = 'Wrong service entered',
+```
+
+PS> dotnet test desktop/Salon.slnx --no-restore --filter FullyQualifiedName~BIL17_FIN05_Harness (base 02, before migration 005)
+
+```text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+dotnet : [xUnit.net 00:00:05.55]     BIL-17/FIN-05/D6/K9: real PATCH, cash and credit reversal, offline replay and
+refusal [FAIL]
+At line:14 char:36
++ ... 'Continue'; dotnet test desktop/Salon.slnx --no-restore --filter 'Ful ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([xUnit.net 00:0... refusal [FAIL]:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+  Failed BIL-17/FIN-05/D6/K9: real PATCH, cash and credit reversal, offline replay and refusal [5 s]
+  Error Message:
+   Assert.Throws() Failure: No exception was thrown
+Expected: typeof(Salon.Sync.SalonRestException)
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.BIL17_FIN05_Harness() in C:\Users\Asad\Salon POS\desktop\Salon.Tests\CheckoutSaveHarnessTests.cs:line 425
+   at Salon.Tests.CheckoutSaveTests.BIL17_FIN05_Harness() in C:\Users\Asad\Salon POS\desktop\Salon.Tests\CheckoutSaveHarnessTests.cs:line 445
+--- End of stack trace from previous location ---
+
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 5 s - Salon.Tests.dll (net10.0)
+```
+
+PS> dotnet test desktop/Salon.slnx --no-restore --filter FullyQualifiedName~BIL20 (tests first)
+
+```text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\CheckoutVoidTests.cs(112,30): error CS1061: 'ReceiptActions' does not contain a definition for 'Recent' and no accessible extension method 'Recent' accepting a first argument of type 'ReceiptActions' could be found (are you missing a using directive or an assembly reference?) [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\CheckoutVoidTests.cs(124,50): error CS1061: 'ReceiptActions' does not contain a definition for 'Recent' and no accessible extension method 'Recent' accepting a first argument of type 'ReceiptActions' could be found (are you missing a using directive or an assembly reference?) [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\CheckoutVoidTests.cs(129,28): error CS1061: 'ReceiptActions' does not contain a definition for 'Recent' and no accessible extension method 'Recent' accepting a first argument of type 'ReceiptActions' could be found (are you missing a using directive or an assembly reference?) [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\CheckoutVoidTests.cs(131,60): error CS1061: 'ReceiptActions' does not contain a definition for 'Recent' and no accessible extension method 'Recent' accepting a first argument of type 'ReceiptActions' could be found (are you missing a using directive or an assembly reference?) [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+```
+
+PS> .\tools\harness\setup_harness.ps1 (first local application of 005)
+
+```text
+CREATE SCHEMA
+CREATE SCHEMA
+DO
+CREATE TABLE
+ALTER TABLE
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+GRANT
+GRANT
+GRANT
+CREATE EXTENSION
+CREATE EXTENSION
+GRANT
+GRANT
+GRANT
+ALTER DEFAULT PRIVILEGES
+ALTER DEFAULT PRIVILEGES
+ALTER DEFAULT PRIVILEGES
+CREATE FUNCTION
+GRANT
+SET
+central schema already loaded - skipping 01
+CREATE SCHEMA
+CREATE SCHEMA
+DO
+CREATE TABLE
+ALTER TABLE
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+GRANT
+GRANT
+GRANT
+CREATE EXTENSION
+CREATE EXTENSION
+GRANT
+GRANT
+GRANT
+ALTER DEFAULT PRIVILEGES
+ALTER DEFAULT PRIVILEGES
+ALTER DEFAULT PRIVILEGES
+CREATE FUNCTION
+GRANT
+SET
+salon schema already loaded - skipping 02 and seed
+CREATE TABLE
+INSERT 0 0
+ALTER TABLE
+REVOKE
+REVOKE
+GRANT
+BEGIN
+CREATE FUNCTION
+REVOKE
+CREATE TRIGGER
+CREATE TRIGGER
+CREATE TRIGGER
+INSERT 0 1
+COMMIT
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+```
+
+PS> .\tools\harness\setup_harness.ps1 (idempotent repeat)
+
+```text
+CREATE SCHEMA
+CREATE SCHEMA
+DO
+CREATE TABLE
+ALTER TABLE
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+GRANT
+GRANT
+GRANT
+CREATE EXTENSION
+CREATE EXTENSION
+GRANT
+GRANT
+GRANT
+ALTER DEFAULT PRIVILEGES
+ALTER DEFAULT PRIVILEGES
+ALTER DEFAULT PRIVILEGES
+CREATE FUNCTION
+GRANT
+SET
+central schema already loaded - skipping 01
+CREATE SCHEMA
+CREATE SCHEMA
+DO
+CREATE TABLE
+ALTER TABLE
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+GRANT
+GRANT
+GRANT
+CREATE EXTENSION
+CREATE EXTENSION
+GRANT
+GRANT
+GRANT
+ALTER DEFAULT PRIVILEGES
+ALTER DEFAULT PRIVILEGES
+ALTER DEFAULT PRIVILEGES
+CREATE FUNCTION
+GRANT
+SET
+salon schema already loaded - skipping 02 and seed
+CREATE TABLE
+INSERT 0 0
+ALTER TABLE
+REVOKE
+REVOKE
+GRANT
+BEGIN
+CREATE FUNCTION
+REVOKE
+CREATE TRIGGER
+CREATE TRIGGER
+CREATE TRIGGER
+INSERT 0 0
+COMMIT
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+```
+
+PS> dotnet test desktop/Salon.slnx --no-restore --filter "FullyQualifiedName~BIL17|FullyQualifiedName~LocalDataSchemaTests|FullyQualifiedName~PatchUpdateHarnessTests|FullyQualifiedName~BIL20"
+
+```text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    21, Skipped:     0, Total:    21, Duration: 15 s - Salon.Tests.dll (net10.0)
+```
+
+PS> dotnet test desktop/Salon.slnx --no-restore --filter FullyQualifiedName~BIL17_FIN05_Harness (including late payment and write-off)
+
+```text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 5 s - Salon.Tests.dll (net10.0)
+```
+
+Mutation 1. Bypass the helper prompt and admit helpers in the transaction. Selected output from the named dotnet test filter.
+
+```text
+Mutation helper / BIL17_SEC07_D9_Once / exit 1 / restored SHA256 match True
+  Failed BIL-17/SEC-07/D9: prompt per action, manager attribution and PIN lockout(role: "owner") [7 s]
+   Assert.Throws() Failure: No exception was thrown
+Expected: typeof(Salon.Services.Auth.PinElevationException)
+  Failed BIL-17/SEC-07/D9: prompt per action, manager attribution and PIN lockout(role: "manager") [804 ms]
+   Assert.Throws() Failure: No exception was thrown
+Expected: typeof(Salon.Services.Auth.PinElevationException)
+Failed!  - Failed:     2, Passed:     0, Skipped:     0, Total:     2, Duration: 8 s - Salon.Tests.dll (net10.0)
+```
+
+Mutation 2. Remove the linked payment condition. Selected output from the named dotnet test filter.
+
+```text
+Mutation payment / BIL17_K9_Block / exit 1 / restored SHA256 match True
+  Failed BIL-17/D6/K9: a linked receipt or write-off blocks void(payment: True) [732 ms]
+   Assert.Throws() Failure: No exception was thrown
+Expected: typeof(Salon.ViewModels.CheckoutSaveException)
+Failed!  - Failed:     1, Passed:     1, Skipped:     0, Total:     2, Duration: 9 s - Salon.Tests.dll (net10.0)
+```
+
+Mutation 3. Reuse the last successful actor on the next void without prompting. Selected output from the named dotnet test filter.
+
+```text
+Mutation persisted / BIL17_SEC07_D9_Once / exit 1 / restored SHA256 match True
+  Failed BIL-17/SEC-07/D9: prompt per action, manager attribution and PIN lockout(role: "owner") [4 s]
+   Assert.Throws() Failure: No exception was thrown
+Expected: typeof(Salon.Services.Auth.PinElevationException)
+  Failed BIL-17/SEC-07/D9: prompt per action, manager attribution and PIN lockout(role: "manager") [550 ms]
+   Assert.Throws() Failure: No exception was thrown
+Expected: typeof(Salon.Services.Auth.PinElevationException)
+Failed!  - Failed:     2, Passed:     0, Skipped:     0, Total:     2, Duration: 5 s - Salon.Tests.dll (net10.0)
+```
+
+PS> dotnet test desktop/Salon.slnx --no-restore (first restored run, before switching to the tracked audit entity)
+
+```text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+dotnet : [xUnit.net 00:00:15.44]     SYN-05: no production code path can delete an outbox or money row [FAIL]
+At line:81 char:1
++ dotnet test desktop/Salon.slnx --no-restore *> "$work\final-net.txt"; ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([xUnit.net 00:0...oney row [FAIL]:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+  Failed SYN-05: no production code path can delete an outbox or money row [1 s]
+  Error Message:
+   C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\Checkout\BillVoid.cs issues a bulk EF delete.
+  Stack Trace:
+     at Salon.Tests.DeadLetterTests.SYN05_NoProductionCodePath_CanDeleteOutboxOrMoneyRows() in C:\Users\Asad\Salon POS\desktop\Salon.Tests\DeadLetterTests.cs:line 137
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+
+Failed!  - Failed:     1, Passed:   561, Skipped:     0, Total:   562, Duration: 3 m 37 s - Salon.Tests.dll (net10.0)
+```
+
+PS> dotnet build desktop/Salon.slnx --no-restore
+
+```text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+  Salon.App -> C:\Users\Asad\Salon POS\desktop\Salon.App\bin\Debug\net10.0-windows\Salon.App.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:01:15.00
+```
+
+PS> dotnet test desktop/Salon.slnx --no-restore (tracked audit entity, stalled host stopped manually after 547 results, incomplete run)
+
+```text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+dotnet : The active test run was aborted. Reason: Test host process crashed
+At line:104 char:1
++ dotnet test desktop/Salon.slnx --no-restore *> "$work\restored-net.tx ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (The active test...process crashed:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+
+Passed!  - Failed:     0, Passed:   547, Skipped:     0, Total:   547, Duration: 4 m 5 s - Salon.Tests.dll (net10.0)
+Test Run Aborted.
+```
+
+PS> dotnet test desktop/Salon.slnx --no-restore --no-build -m:1 --logger "console;verbosity=normal" --blame-hang-timeout 150s --blame-hang-dump-type none --results-directory "$work\results" (selected lines and total from full rerun)
+
+```text
+  Passed SYN-05: no production code path can delete an outbox or money row [2 s]
+  Passed BIL-17/SEC-07/D9: prompt per action, manager attribution and PIN lockout(role: "owner") [387 ms]
+  Passed BIL-17/SEC-07/D9: prompt per action, manager attribution and PIN lockout(role: "manager") [313 ms]
+  Passed BIL-17/D6/K9: a linked receipt or write-off blocks void(payment: False) [275 ms]
+  Passed BIL-17/D6/K9: a linked receipt or write-off blocks void(payment: True) [235 ms]
+  Passed BIL-17/FIN-05/D6: offline PATCH refunds current till only, repeat and conflict [275 ms]
+  Passed BIL-17/D6: a delayed payment must post before its reversal [318 ms]
+  Passed BIL-20: newest 100, own branch only, inclusive 24 hours and no future bills(role: "owner") [333 ms]
+  Passed BIL-20: newest 100, own branch only, inclusive 24 hours and no future bills(role: "manager") [306 ms]
+  Passed BIL-20: newest 100, own branch only, inclusive 24 hours and no future bills(role: "helper") [324 ms]
+  Passed BIL-17/FIN-05/D6/K9: real PATCH, cash and credit reversal, offline replay and refusal [5 s]
+  Passed BIL-17/SEC-07: failure to queue rolls back the void and audit [211 ms]
+Test Run Successful.
+Total tests: 562
+     Passed: 562
+ Total time: 2.8115 Minutes
+```
+
+PS> .\tools\test_functions.ps1
+
+```text
+Built: sql\build\02_salon_template.full.sql
+Migrations included: ['000_schema_migrations.sql', '005_bill_void_guard.sql']
+Built: sql\build\02_salon_template.full.sql
+Migrations included: ['000_schema_migrations.sql', '005_bill_void_guard.sql']
+Salon SQL build twice unchanged: E209EC41E44C66813CB86E8B2880583E53A0A510379B5B2F41AEB15E6DDCFA9A
+running 7 tests from ./supabase/functions/create-staff-login/mod_test.ts
+STF-01 SEC-05 CNIC TypeScript parity with Salon.Core Normalization.Cnic vectors ... ok (3ms)
+STF-06 SEC-01 SEC-06 SEC-07 owner creates manager once and repeat conflicts without credential leakage ... ok (61ms)
+STF-06 SEC-07 R4S-2 final audit outage cannot strand a linked account ... ok (2ms)
+STF-06 SEC-02 R4S-8 duplicate Auth email is a conflict not an internal error ... ok (2ms)
+STF-06 SEC-02 SEC-07 manager creates helpers only and forged cross salon or helper callers refuse ... ok (23ms)
+STF-06 SEC-05 SEC-06 bounded input and injection strings fail before Auth creation ... ok (1ms)
+STF-06 SEC-01 SEC-02 SEC-06 SEC-07 real harness owner manager helper conflict forged and cross salon ... ok (2s)
+running 4 tests from ./supabase/functions/support-grant/mod_test.ts
+ADM-13 SEC-07 owner creates exactly 24h reads status and revokes with named count-only audit ... ok (44ms)
+ADM-13 SEC-02 manager helper cross salon forged and malformed callers refuse before grants ... ok (12ms)
+ADM-13 SEC-01 SEC-02 SEC-07 real grant heartbeat revoke expiry and audit safety ... ok (2s)
+K12 ADM-15 SEC-02 migration 000 twice is unchanged and salon clients cannot read or write it ... ok (802ms)
+running 6 tests from ./supabase/functions/heartbeat/mod_test.ts
+LIC-02 LIC-06 heartbeat refreshes valid and 59-day tokens and fails every 61-day or forged token identically ... ok (46ms)
+LIC-10 revoked or unknown device is refused before health writes and suspended salon locks now ... ok (7ms)
+SEC-06 heartbeat validates counts and stores numeric drift and backup status only ... ok (4ms)
+LIC-09 rollout buckets filter newest releases and stored signature fields pass through ... ok (4ms)
+LIC-09 R4S-14 announcements adapter returns at most newest fifty ... ok (1ms)
+LIC-02 LIC-06 LIC-09 LIC-10 ADM-13 SEC-06 real PostgREST heartbeat health rollout suspension and expiry ... ok (2s)
+running 4 tests from ./supabase/functions/templates/mod_test.ts
+ADM-11 D15 SEC-01 owner and manager receive the vendor master with the admin import contract ... ok (42ms)
+ADM-11 SEC-02 SEC-07 denied callers refuse identically and the vendor list is never read ... ok (18ms)
+ADM-11 SEC-01 bounded input rejects wrong method malformed values and extra fields ... ok (1ms)
+ADM-11 D15 SEC-02 real harness returns only active vendor rows and no salon business data ... ok (518ms)
+running 12 tests from ./supabase/functions/activate/mod_test.ts
+LIC-01 LIC-02 activate returns config and a handler-signed token without secrets ... ok (42ms)
+LIC-01 LIC-10 failures are generic except device limit and never log activation inputs ... ok (5ms)
+SEC-09 eleventh failed activation is 429 before the code table is touched ... ok (6ms)
+SEC-01 activation transport and configuration failures return fixed safe errors ... ok (3ms)
+SEC-09 R4S-10 limiter infrastructure failure is 500 with a count-only error ... ok (1ms)
+SEC-09 R4S-3 twenty parallel failures reserve exactly ten hourly attempts ... ok (1s)
+SEC-09 R4S-4 IPv4 and IPv4-mapped IPv6 share one real hourly bucket ... ok (566ms)
+LIC-01 LIC-02 SEC-09 real PostgREST redeems once verifies token and limits failures ... ok (873ms)
+LIC-01 LIC-02 R4S-1 signing failure leaves code retryable and lost response recovers one device ... ok (963ms)
+LIC-10 ADM-08 R4S-6 fresh code cannot clear portal revocation ... ok (627ms)
+LIC-10 R4C-3 uppercase and case-variant revoked fingerprints cannot be bypassed ... ok (1s)
+LIC-10 R4S-5 ten parallel activations leave one active device on a one-device plan ... ok (1s)
+running 4 tests from ./supabase/functions/shared/mod_test.ts
+LIC-02 Deno Ed25519 round trip preserves the signed UTC payload ... ok (5ms)
+LIC-02 tamper wrong kid expired and wrong algorithm fail closed ... ok (27ms)
+SEC-01 ADM-16 salon secret AES-GCM rejects tamper and wrong key without plaintext leakage ... ok (12ms)
+SEC-09 activation failures are IP-hashed and the eleventh hourly attempt is blocked ... ok (3ms)
+running 6 tests from ./supabase/functions/e2e/mod_test.ts
+LIC-01 LIC-02 LIC-06 STF-06 ADM-11 ADM-13 SEC-01 all five functions share one real activation chain ... ok (2s)
+LIC-03 LIC-06 ADM-05 ADM-06 E3 real heartbeat lifecycle block unblock and payment restoration ... ok (1s)
+ADM-13 SEC-07 E8 no grant grant logged expiry and revoke control real diagnostics gate ... ok (1s)
+LIC-02 LIC-10 SEC-01 SEC-02 every authenticated function has a generic adversarial-token matrix ... ok (1s)
+SEC-09 ten failed activations per IP hash hold across the chain and the eleventh is 429 ... ok (1s)
+ADM-13 A45-8 ten parallel creates produce exactly one active support grant ... ok (1s)
+
+ok | 43 passed | 0 failed (27s)
+
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+```
+
+PS> .\tools\scan_secrets.ps1 with Get-ChildItem exclusions .env*, *.env and *.env.*
+
+```text
+SECRET SCAN: clean (560 files scanned, 15 rules)
+```
+
+PS> .\tools\check_sql_hashes.ps1
+
+```text
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+```
+
+PS> py -3.13 .\tools\trace.py (project-wide exit 1)
+
+```text
+Found 131 requirement IDs
+  ADM-01: UNCOVERED
+  ADM-02: UNCOVERED
+  ADM-03: UNCOVERED
+  ADM-04: UNCOVERED
+  ADM-05: AUTO test in supabase\functions\e2e\mod_test.ts
+  ADM-06: AUTO test in supabase\functions\e2e\mod_test.ts
+  ADM-07: UNCOVERED
+  ADM-08: AUTO test in supabase\functions\activate\mod_test.ts
+  ADM-09: UNCOVERED
+  ADM-10: UNCOVERED
+  ADM-11: AUTO test in supabase\functions\e2e\mod_test.ts
+  ADM-12: UNCOVERED
+  ADM-13: AUTO test in supabase\functions\e2e\mod_test.ts
+  ADM-14: UNCOVERED
+  ADM-15: AUTO test in supabase\functions\support-grant\mod_test.ts
+  ADM-16: AUTO test in supabase\functions\shared\mod_test.ts
+  ADM-17: UNCOVERED
+  ADM-18: UNCOVERED
+  ATT-01: AUTO test in desktop\Salon.Tests\AttendanceAccessTests.cs
+  ATT-02: UNCOVERED
+  ATT-03: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  ATT-04: AUTO test in desktop\Salon.Tests\AttendanceAccessTests.cs
+  ATT-05: UNCOVERED
+  ATT-06: AUTO test in desktop\Salon.Tests\OfflinePinTests.cs
+  ATT-07: UNCOVERED
+  ATT-08: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  ATT-09: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  ATT-10: UNCOVERED
+  ATT-11: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  ATT-12: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  BAK-01: UNCOVERED
+  BAK-02: UNCOVERED
+  BAK-03: UNCOVERED
+  BIL-01: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+  BIL-02: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+  BIL-03: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+  BIL-04: AUTO test in desktop\Salon.Tests\BillMathPropertyTests.cs
+  BIL-05: AUTO test in desktop\Salon.Tests\BillMathTests.cs
+  BIL-06: AUTO test in desktop\Salon.Tests\CheckoutDiscountTests.cs
+  BIL-07: AUTO test in desktop\Salon.Tests\CheckoutActionTests.cs
+  BIL-08: AUTO test in desktop\Salon.Tests\BillMathPropertyTests.cs
+  BIL-09: AUTO test in desktop\Salon.Tests\CheckoutPaymentTests.cs
+  BIL-10: AUTO test in desktop\Salon.Tests\CheckoutPaymentTests.cs
+  BIL-11: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  BIL-12: AUTO test in desktop\Salon.Tests\CheckoutActionTests.cs
+  BIL-13: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  BIL-14: AUTO test in desktop\Salon.Tests\ReceiptTests.cs
+  BIL-15: AUTO test in desktop\Salon.Tests\CheckoutActionTests.cs
+  BIL-16: AUTO test in desktop\Salon.Tests\CheckoutSaveTests.cs
+  BIL-17: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  BIL-18: AUTO test in desktop\Salon.Tests\BillMathPropertyTests.cs
+  BIL-19: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  BIL-20: AUTO test in desktop\Salon.Tests\CheckoutVoidTests.cs
+  FIN-01: UNCOVERED
+  FIN-02: UNCOVERED
+  FIN-03: UNCOVERED
+  FIN-04: UNCOVERED
+  FIN-05: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  FIN-06: AUTO test in desktop\Salon.Tests\DenominationTests.cs
+  FIN-07: UNCOVERED
+  FIN-08: UNCOVERED
+  FIN-09: UNCOVERED
+  FIN-10: UNCOVERED
+  FIN-11: UNCOVERED
+  FIN-12: UNCOVERED
+  FIN-13: UNCOVERED
+  FIN-14: AUTO test in desktop\Salon.Tests\CheckoutPaymentTests.cs
+  FIN-15: AUTO test in desktop\Salon.Tests\LocalMirrorParityTests.cs
+  FIN-16: UNCOVERED
+  FIN-17: UNCOVERED
+  FIN-18: UNCOVERED
+  FIN-19: UNCOVERED
+  FIN-20: UNCOVERED
+  LIC-01: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  LIC-02: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  LIC-03: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  LIC-04: UNCOVERED
+  LIC-05: AUTO test in desktop\Salon.Tests\AppCompositionTests.cs
+  LIC-06: AUTO test in desktop\Salon.Tests\AppCompositionTests.cs
+  LIC-07: AUTO test in desktop\Salon.Tests\BrandingFeatureTests.cs
+  LIC-08: AUTO test in desktop\Salon.Tests\BrandingFeatureTests.cs
+  LIC-09: AUTO test in desktop\Salon.Tests\HeartbeatNoticesTests.cs
+  LIC-10: AUTO test in desktop\Salon.Tests\Slice5FaultTests.cs
+  MOB-01: UNCOVERED
+  MOB-02: UNCOVERED
+  MOB-03: UNCOVERED
+  MOB-04: UNCOVERED
+  MOB-05: UNCOVERED
+  MOB-06: UNCOVERED
+  REP-01: UNCOVERED
+  REP-02: UNCOVERED
+  REP-03: UNCOVERED
+  REP-04: UNCOVERED
+  REP-05: UNCOVERED
+  REP-06: UNCOVERED
+  REP-07: UNCOVERED
+  REP-08: AUTO test in desktop\Salon.Tests\AttendanceSqlParityTests.cs
+  REP-09: UNCOVERED
+  REP-10: UNCOVERED
+  REP-11: UNCOVERED
+  SEC-01: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  SEC-02: AUTO test in desktop\Salon.Tests\CustomerDirectoryTests.cs
+  SEC-03: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  SEC-04: AUTO test in desktop\Salon.Tests\ActorSessionTests.cs
+  SEC-05: AUTO test in desktop\Salon.Tests\CheckoutActionTests.cs
+  SEC-06: AUTO test in desktop\Salon.Tests\CheckoutSaveTests.cs
+  SEC-07: AUTO test in desktop\Salon.Tests\CheckoutVoidTests.cs
+  SEC-08: UNCOVERED
+  SEC-09: AUTO test in supabase\functions\activate\mod_test.ts
+  SEC-10: UNCOVERED
+  STF-01: AUTO test in desktop\Salon.Tests\NormalizationTests.cs
+  STF-02: UNCOVERED
+  STF-03: UNCOVERED
+  STF-04: UNCOVERED
+  STF-05: AUTO test in desktop\Salon.Tests\LocalDataSchemaTests.cs
+  STF-06: AUTO test in supabase\functions\create-staff-login\mod_test.ts
+  STF-07: UNCOVERED
+  SYN-01: AUTO test in desktop\Salon.Tests\AppCompositionTests.cs
+  SYN-02: AUTO test in desktop\Salon.Tests\CheckoutSaveTests.cs
+  SYN-03: AUTO test in desktop\Salon.Tests\AppCompositionTests.cs
+  SYN-04: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  SYN-05: AUTO test in desktop\Salon.Tests\ActorSessionTests.cs
+  SYN-06: AUTO test in desktop\Salon.Tests\EntityRoundTripTests.cs
+  SYN-07: AUTO test in desktop\Salon.Tests\HeartbeatSchedulerTests.cs
+  SYN-08: AUTO test in desktop\Salon.Tests\DeviceAndBillNumberTests.cs
+  SYN-09: AUTO test in desktop\Salon.Tests\IdRemapTests.cs
+  SYN-10: AUTO test in desktop\Salon.Tests\CheckoutSaveTests.cs
+  UXX-01: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+  UXX-02: AUTO test in desktop\Salon.Tests\ReceiptTests.cs
+  UXX-03: AUTO test in desktop\Salon.Tests\BrandingFeatureTests.cs
+  UXX-04: AUTO test in desktop\Salon.Tests\HeartbeatNoticesTests.cs
+
+FAIL: 57 requirement(s) not covered by any test:
+  ADM-01
+  ADM-02
+  ADM-03
+  ADM-04
+  ADM-07
+  ADM-09
+  ADM-10
+  ADM-12
+  ADM-14
+  ADM-17
+  ADM-18
+  ATT-02
+  ATT-05
+  ATT-07
+  ATT-10
+  BAK-01
+  BAK-02
+  BAK-03
+  FIN-01
+  FIN-02
+  FIN-03
+  FIN-04
+  FIN-07
+  FIN-08
+  FIN-09
+  FIN-10
+  FIN-11
+  FIN-12
+  FIN-13
+  FIN-16
+  FIN-17
+  FIN-18
+  FIN-19
+  FIN-20
+  LIC-04
+  MOB-01
+  MOB-02
+  MOB-03
+  MOB-04
+  MOB-05
+  MOB-06
+  REP-01
+  REP-02
+  REP-03
+  REP-04
+  REP-05
+  REP-06
+  REP-07
+  REP-09
+  REP-10
+  REP-11
+  SEC-08
+  SEC-10
+  STF-02
+  STF-03
+  STF-04
+  STF-07
+```
+
+PS> py -3.13 -m graphify update . (navigation only, environment files excluded)
+
+```text
+Re-extracting code files in . (no LLM needed)...
+  AST extraction: 45/45 uncached files (100%) [12 workers]
+py :   warning: 1 file(s) had syntax errors and may be partially extracted: mobile/linux/runner/my_application.h
+(first error at line 18, no symbols extracted)
+At line:23 char:5
++     py -3.13 -m graphify update . *> "$work\graph.txt"
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (  warning: 1 fi...bols extracted):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+[graphify watch] community set changed since labeling (219 saved labels, 215 communities now; renamed 90
+community(ies) by their hub). Run `graphify label` to refresh names with the LLM.
+[graphify] backed up curated graph (5 files) -> 2026-12-16/
+[graphify watch] Rebuilt: 4098 nodes, 11366 edges, 215 communities
+[graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+Code graph updated. For doc/paper/image changes run /graphify --update in your AI assistant.
+Tip: set GEMINI_API_KEY or GOOGLE_API_KEY to use Gemini for semantic extraction.
+```

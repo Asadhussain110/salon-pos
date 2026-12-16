@@ -11,7 +11,7 @@
 | 3 | Salon.Sync (push, pull, cursors, failure classes, dead-letter, id remap, drift, status) | done (tag slice-3-done at 1d6ef29, created once 2026-11-25) | 11 | 2026-11-25 |
 | 4 | Edge Functions + central migrations 000/001/002/003/004 | done (tag slice-4-done at 44552bd, created once 2026-11-29) | 14 | 2026-11-29 |
 | 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | done (tag slice-5-done, created once 2026-12-12) | 16 | 2026-12-12 |
-| 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | in_progress (6.6 checkout peripherals checkpoint, independent review pending) | 12 (6.1, 6.2, 6.3, 6.3b, 6.4a, 6.4a2, 6.4b, 6.4c, 6.4-review, 6.4r, 6.5, 6.6) | 2026-12-16 |
+| 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | in_progress (6.7 void, PIN elevation and recent bills, independent review pending) | 13 (6.1, 6.2, 6.3, 6.3b, 6.4a, 6.4a2, 6.4b, 6.4c, 6.4-review, 6.4r, 6.5, 6.6, 6.7) | 2026-12-16 |
 | 7 | Desktop till (open/close/approve, top-up, withdrawal, multi-PC late records) | todo | 0 | - |
 | 8 | Desktop money screens (payouts, expenses, payables, suppliers/purchases, dues, write-off, advances, salary/commission, void) | todo | 0 | - |
 | 9 | Desktop staff, commission rules, schedules, leaves, PIN/fingerprint attendance, enrolment | todo | 0 | - |
@@ -22,18 +22,19 @@
 | 14 | Hardening (E1-E8, perf, a11y, installer, docs) | todo | 0 | - |
 
 ## Iteration Counter
-- Total iterations used: 64 of 250 (52 through slice 5 and 12 in slice 6, 186 remaining).
+- Total iterations used: 65 of 250 (52 through slice 5 and 13 in slice 6, 185 remaining).
 - Budget: 250 (hard cap; raised from 100 by owner amendment 2026-12-08 - see BUDGET_AMENDMENT.md)
 - Slice 4 actual: 14 (4.1, 4.2, 4.3, 4.4, 4.4b, 4.5, 4.6, 4.7 harness hardening, stabilisation 2, independent review, remediation 4.8a/b/c, close-out).
 - Slice 5 actual: 16 (5.1, 5.2, 5.2b, 5.2c, 5.3, 5.4, 5.4b, 5.4c, 5.4d, 5.5, 5.6, 5.6b, 5.7a, 5.7c, 5.7b, close-out 52). Line counts: 5.7a = 316 code+test (172 probe + 144); 5.7c = 413 plus a 63-line harness follow-up; 5.7b = 411 total (AppComposition 168, App shell 70, tests 162 including fixtures). 5.7a is inside ~350; the 5.7c/5.7b cap variances are recorded in CRITIC_LOG.md rather than hidden. Close-out 52 is docs only (evidence, WPF smoke test, owners, tag).
 - Slice 6 actual: 6.1 = 977 added / 42 removed code+test lines (over the firm ~300 cap; recorded variance: two independent high-risk fixes plus the independent reviewer's universal-gate, activation-path and resume remediation; no verification was skipped). 6.2 = **400 code+test lines exactly** (MoneyFormatter 26, local checkout catalogue 52, catalogue ViewModel 42, cart ViewModel 97, CheckoutViewModelTests 183), inside the firm ~400 cap. 6.3 = **355 added / 6 removed code+test lines** (CheckoutRules 7, local staff directory 24, cart ViewModel +103/-6, CheckoutDiscountTests 174, CheckoutStaffTests 47), inside the firm ~400 cap; the all-in-one ~491 draft was split per owner instruction, items 4-6 handed to 6.3b. 6.3b = **385 added / 8 removed = 393 touched code+test lines** (CustomerDirectory 84, CustomerLookupViewModel 36, CustomerDirectoryTests 200, existing-file edits 65/8), inside the firm ~400 cap. 6.4a = **298 code+test lines** (CheckoutPaymentViewModel 109, CreditLookup 19, CheckoutPaymentTests 170), inside the firm ~300 cap; items 3-5 (cash/change, tax, C63-1) split to 6.4a2. 6.4a2 = **250 added / 35 removed code+test lines** (BillMath 9, checkout lookups 13, CheckoutPaymentTests 139, CartViewModel 31, CheckoutPaymentViewModel 58), at the firm ~250 added-line cap. 6.4b = 420 added / 17 removed including 36 fixture lines (384 non-fixture additions). 6.4c = 310 added / 0 removed including 83 fixture lines (227 additions excluding lines 227â€“309). Combined 611 non-fixture additions, 17 deletions. 6.4r = +326/-19, 345 touched including fixtures (production +67/-18, tests +259/-1) by git diff --numstat b421a48..3406de1 -- desktop. Within ~450.
 - 6.5 desktop diff: +491/-42. 6.6 desktop diff: +348/-6. Combined: +838/-47, including 44 lines of golden data, fakes and test setup. 794 added lines excluding those fixtures.
-- Forward estimate (owner-directed, 2026-12-08 amendment): 64 used + ~141 remaining = ~205/250, ~45 headroom. Remaining breakdown is the envelope in BUDGET_AMENDMENT.md (6=18; 7=10; 8=18; 9=14; 10=10; 11=12; 12=16; 13=12; 14=14; remediation/regression 25). This replaces the old 56-remaining / 101-of-100 estimate, which the owner judged too low for slices 6-14. Planning figures, not commitments; the cap is a ceiling, not a target. Estimates do not permit skipped verification or weakened tests.
+- 6.7 from ee5ba5b (including fixtures) = desktop +402/-12, harness +3, migration +33. Total +438/-12, 450 touched. Checkpoint f47c092 covered items 1 and 2.
+- Forward estimate (owner-directed, 2026-12-08 amendment): 65 used + ~140 remaining = ~205/250, ~45 headroom. Remaining breakdown is the envelope in BUDGET_AMENDMENT.md (6=18; 7=10; 8=18; 9=14; 10=10; 11=12; 12=16; 13=12; 14=14; remediation/regression 25). This replaces the old 56-remaining / 101-of-100 estimate, which the owner judged too low for slices 6-14. Planning figures, not commitments; the cap is a ceiling, not a target. Estimates do not permit skipped verification or weakened tests.
 
-## Requirement Coverage (trace.py, 2026-12-16, 6.6)
-131 requirements, 72 AUTO, 0 manual, 59 uncovered. Exit 1 expected pending later work.
+## Requirement Coverage (trace.py, 2026-12-16, 6.7)
+131 requirements, 74 AUTO, 0 manual, 57 uncovered. Exit 1 expected pending later work.
 
-## Defect Counts by Severity (2026-12-16 slice 6 iteration 6.6, see CRITIC_LOG.md)
+## Defect Counts by Severity (2026-12-16 slice 6 iteration 6.7, see CRITIC_LOG.md)
 | Severity | Open | Closed in remediation |
 |----------|------|-----------------------|
 | CRITICAL/BLOCKER | 0 | none |
@@ -42,7 +43,10 @@
 | LOW/MINOR | 23 previous | R64-5, R64-6 closed, R64-7 accepted. R5-10 through R5-16, R5R-1, R5R-3 and R5R-4 closed previously. |
 | UNTRIAGED | 0 | none |
 
-## Last Verification Summary (2026-12-16, 6.6)
+## Last Verification Summary (2026-12-16, 6.7)
+Baseline 551/551 .NET and 43/43 Deno. Final 562/562 .NET, 43/43 Deno, 18/18 central tables unchanged and Windows build clean. Three mutations failed as intended and were restored. Secret scan and protected hashes passed. See TEST_EVIDENCE.md. No new open findings. Windows checkout interaction and hardware remain unverified.
+
+## Prior verification (6.6)
 Baseline 539/539 .NET and 43/43 Deno. Final 551/551 .NET, Windows build with zero warnings or errors, 43/43 Deno and 18/18 central fixture tables unchanged. The 58 mm width, manual helper drawer and missing WhatsApp encoding mutations each failed the intended test and were restored byte-for-byte. The mock-JWT harness replayed print and WhatsApp audit pushes twice with two server rows. Secret scan and SQL/master hashes passed. See TEST_EVIDENCE.md for command output. Hardware, shell launch and WPF checkout interaction are unverified.
 
 ## Slice 5 carry-forward and current ownership
@@ -64,6 +68,7 @@ Baseline 539/539 .NET and 43/43 Deno. Final 551/551 .NET, Windows build with zer
 - **X3-4 (MEDIUM, owner slice 14):** design and regression-test immediate canonical field merge after ID remap for two-PC unsent edits; ADR-006 currently documents conditional convergence only.
 
 ## Slice 6 notes
+- 6.7 COMPLETE at service level. ReceiptActions handles single-use manager PINs, local audit, K9, pending insert dependencies and the newest 100 own-branch bills over 24 hours. Local salon migration 005 adds the server check after 000. Human review is pending. The mock-JWT harness proved cash and credit reversals, offline reconnect, restored dues, balanced trial, duplicate handling and both K9 refusals.
 - 6.5 and 6.6 COMPLETE at the service and adapter level. Receipt, print, drawer, share and barcode tests passed. Manual drawer audit stays in encrypted local storage. Windows checkout screen integration and physical verification remain in 6.8.
 - 6.4r COMPLETE (iteration 62). R64-2 delayed customer and dead insert tested with PostgREST, balanced trial and exact cash. R64-1 rotates on staff edits, clears payments and rejects a changed retry note. R64-3 validates actor in preflight, counter and checkout transactions. R64-4 limits each gate wait to one second. M5 now fails, sync time comes from pull, and D1 variable scale is accepted. All isolated mutations restored by hash. Independent review runs later.
 - 6.4 REVIEW (iteration 61, docs only). Independent money-path review of `05fd6bd..439ef89`: baseline reproduced (526/526 .NET, 43/43 + 18/18 Deno/central, 0 warnings), 13 temporary probes (2 against the real harness) and 7 mutations (6 red, M5 green = R64-5). Findings R64-1..R64-7: 1 HIGH, 3 MEDIUM, 3 LOW. **Slice 6 is not exit-ready**: no production fix, no tag, `opencode.json` untouched.
@@ -81,16 +86,16 @@ Baseline 539/539 .NET and 43/43 Deno. Final 551/551 .NET, Windows build with zer
 Query before reading large files. During the rebuild use a temporary .graphifyignore with .env*, *.env and *.env.* excluded. Apply the same Get-ChildItem exclusions to the scanner. Preserve any prior exclusions.
 ```powershell
 $py = "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"
-& $py -m graphify query "CheckoutSaveService LocalWriteSession Bill OutboxPushWorker" --budget 400
+& $py -m graphify query "ReceiptActions VoidAsync PinElevationService WindowsCheckout" --budget 400
 & $py -m graphify update .
 ```
-Iteration 64 rebuild succeeded with 4061 nodes, 11225 edges, 219 communities. The existing mobile/linux/runner/my_application.h parser warning remains.
+Iteration 65 rebuild succeeded with 4098 nodes, 11366 edges, 215 communities. The existing mobile/linux/runner/my_application.h parser warning remains.
 
 ## NEXT ACTION
-slice 6 iteration 6.7: void, elevation, recent bills
+slice 6 iteration 6.8: WPF views
 
 ## How to Resume (fresh session)
-Read the 6.6 record in docs/CRITIC_LOG.md and the BIL-17, BIL-20, D6, D9 and K9 master sections. Start with a failing BIL-17 test in desktop/Salon.Tests/CheckoutVoidTests.cs that proves a saved bill with a receivable payment or write-off is blocked. Inspect PinElevationService before connecting single-use manager attribution for void and drawer actions. Reuse ReceiptActions for the last-24-hours, own-branch recent bills. Independent review remains separate.
+Read the 6.7 record in docs/CRITIC_LOG.md. Plan 6.8 and start with a failing BIL-20 binding test in desktop/Salon.Tests/CheckoutViewTests.cs for selecting a recent bill and passing its ID to ReceiptActions. In desktop/Salon.App/WindowsCheckout.cs wire the checkout views to the active staff session, the void confirmation and a fresh helper PIN prompt. Keep reprints separate from saves. Cover the manual drawer D9 prompt, sharing and hardware controls in the WPF flow. Independent review remains separate.
 
 PowerShell 5.1 only. PATH resolved SDK 8. Select the process-local 10.0.400 SDK with the existing use.ps1 below. Run one suite at a time with no other harness sessions.
 ```powershell

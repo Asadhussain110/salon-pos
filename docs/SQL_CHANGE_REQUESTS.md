@@ -61,7 +61,7 @@
 - **Scenario**: Void bill that already has dues payments/write-offs
 - **Evidence**: 04_salon_queries.sql G8 void only updates bills status; no reversal of receivable_payments
 - **Client mitigation**: Block void if any receivable_payments or writeoffs exist (D6)
-- **Proposed fix**: None (blocked at client)
+- **Server check for human review**. The local 6.7 test BIL17_FIN05_Harness observed a successful authenticated PATCH after a linked receipt on unmodified 02. Additive salon migration 005_bill_void_guard.sql follows 000 and checks both linked tables before void. Linked inserts lock the bill and refuse an already void bill. It adds no ledger calculations. Applied twice locally only. The original client guard remains necessary for offline use.
 - **Severity**: LOW (accepted)
 
 ## K10: No device credential column in central devices

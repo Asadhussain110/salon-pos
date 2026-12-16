@@ -25,6 +25,7 @@ public sealed class SalonDbContext : DbContext
     public DbSet<BillItem> BillItems => Set<BillItem>();
     public DbSet<BillPayment> BillPayments => Set<BillPayment>();
     public DbSet<BillShare> BillShares => Set<BillShare>();
+    public DbSet<BillVoidAudit> BillVoidAudits => Set<BillVoidAudit>();
     public DbSet<DrawerOpen> DrawerOpens => Set<DrawerOpen>();
     public DbSet<TillSession> TillSessions => Set<TillSession>();
     public DbSet<TillEntry> TillEntries => Set<TillEntry>();
@@ -47,7 +48,7 @@ public sealed class SalonDbContext : DbContext
     /// <summary>D4/SYN-05: outbox and money rows are never deleted. Client sync is insert/update/PATCH only.</summary>
     public static readonly IReadOnlySet<Type> NeverDeleted = new HashSet<Type>
     {
-        typeof(OutboxMessage), typeof(Bill), typeof(BillItem), typeof(BillPayment), typeof(BillShare), typeof(DrawerOpen),
+        typeof(OutboxMessage), typeof(Bill), typeof(BillItem), typeof(BillPayment), typeof(BillShare), typeof(DrawerOpen), typeof(BillVoidAudit),
         typeof(TillSession), typeof(TillEntry), typeof(Expense), typeof(ReceivablePayment),
         typeof(ReceivableWriteoff), typeof(PayablePayment), typeof(Purchase), typeof(PurchaseItem),
         typeof(StockMovement), typeof(StaffAdvance),
@@ -108,6 +109,12 @@ public sealed class SalonDbContext : DbContext
             entity.HasOne<Branch>().WithMany().HasForeignKey(row => row.BranchId);
             entity.HasOne<Device>().WithMany().HasForeignKey(row => row.DeviceId);
             entity.HasOne<Staff>().WithMany().HasForeignKey(row => row.CreatedBy);
+        });
+        modelBuilder.Entity<BillVoidAudit>(entity =>
+        {
+            entity.HasOne<Bill>().WithMany().HasForeignKey(row => row.BillId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne<Staff>().WithMany().HasForeignKey(row => row.InitiatedBy).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne<Staff>().WithMany().HasForeignKey(row => row.ActorStaffId).OnDelete(DeleteBehavior.NoAction);
         });
         modelBuilder.Entity<DrawerOpen>(entity =>
         {

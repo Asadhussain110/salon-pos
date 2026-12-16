@@ -180,7 +180,7 @@
 | BIL-14 | bill_payments, audit_log | - | - | - |
 | BIL-15 | products, bill_items | - | - | - |
 | BIL-16 | products, bill_items, stock_movements | trigger | - | - |
-| BIL-17 | bills, audit_log | - | - | - |
+| BIL-17 | bills, receivable_payments, receivable_writeoffs, audit_log, bill_void_audit (local only) | check_bill_void (trigger only, salon migration 005) | - | - |
 | BIL-18 | salon_settings, bills | - | - | - |
 | BIL-19 | all (created_at, device_id, created_by) | - | - | - |
 | BIL-20 | bills, bill_shares | - | - | - |

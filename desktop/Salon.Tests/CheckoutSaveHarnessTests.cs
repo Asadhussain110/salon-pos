@@ -361,6 +361,109 @@ public sealed partial class CheckoutSaveTests
         Assert.Equal(5, await Count("select count(*) from public.bill_payments where device_id=@id"));
     }
 
+    [Fact(DisplayName = "BIL-17/FIN-05/D6/K9: real PATCH, cash and credit reversal, offline replay and refusal")]
+    public async Task BIL17_FIN05_Harness()
+    {
+        var owner = await HarnessOwnerAsync();
+        var device = UuidV7.NewGuid(); var customer = UuidV7.NewGuid();
+        var prefix = "V" + device.ToString("N")[^5..].ToUpperInvariant();
+        var phone = "038" + Random.Shared.Next(10_000_000, 99_999_999);
+        await ExecuteAsync("""
+            insert into public.devices (id,branch_id,name,bill_prefix) values (@d,@b,'Void test',@p);
+            insert into public.customers (id,phone,full_name,credit_allowed) values (@c,@phone,'Void test',true);
+            """, ("d", device), ("b", owner.Branch), ("p", prefix), ("c", customer), ("phone", phone));
+        try
+        {
+            using var db = Open("voids");
+            SeedHarnessLocal(db, owner, device, prefix, customer, phone, Guid.NewGuid(), "Package");
+            using var http = new HttpClient();
+            var rest = new SalonRestClient(Rest, http);
+            var worker = new OutboxPushWorker(db, new FakeActorSessions().Add(owner.Staff, owner.Token), rest);
+            var actions = new ReceiptActions(db, () => false);
+            Guid Save(string method)
+            {
+                var cart = Make(owner); cart.SetCustomer(customer);
+                var vm = Pay(db, cart, new PaymentLine(method, owner.ServicePrice));
+                return new CheckoutSaveService(db).Save(vm, owner.Staff).BillId;
+            }
+            Task<decimal> Dues() => OwnerScalarAsync<decimal>(
+                "select dues from public.customer_dues_list(false) where customer_id=@c", ("c", customer));
+            var before = await TrialAsync(); var prior = await Dues();
+            foreach (var (method, offline) in new[] { ("cash", false), ("credit", false), ("cash", true) })
+            {
+                var id = Save(method);
+                if (!offline)
+                {
+                    Assert.Equal(3, await worker.PushPendingAsync());
+                    await AssertBalance(before.Cash + (method == "cash" ? owner.ServicePrice : 0));
+                    Assert.Equal(prior + (method == "credit" ? owner.ServicePrice : 0), await Dues());
+                }
+                await actions.VoidAsync(id, owner.Staff, "duplicate");
+                if (offline) Assert.Equal(0, await CountAsync("bills", id));
+                Assert.Equal(offline ? 4 : 1, await worker.PushPendingAsync());
+                await actions.VoidAsync(id, owner.Staff, "duplicate");
+                Assert.Equal(0, await worker.PushPendingAsync());
+                Assert.Equal("void", await ScalarAsync<string>("select status from public.bills where id=@id", ("id", id)));
+                Assert.True(await ScalarAsync<bool>("""
+                    select count(*) > 0 and count(*) = 2 * count(distinct reverses_entry_id)
+                    from public.journal_entries where bill_id=@id
+                    """, ("id", id)));
+                var late = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync("""
+                    insert into public.receivable_payments(customer_id,bill_id,branch_id,device_id,method,amount)
+                    values (@c,@id,@b,@d,'cash',1)
+                    """, ("c", customer), ("id", id), ("b", owner.Branch), ("d", device)));
+                Assert.Equal("Cannot settle a void bill.", late.MessageText);
+                Assert.Equal(prior, await Dues());
+                await AssertBalance(before.Cash);
+            }
+            var writtenOff = Save("credit");
+            Assert.Equal(3, await worker.PushPendingAsync());
+            await ExecuteAsync("""
+                insert into public.receivable_writeoffs(customer_id,bill_id,branch_id,device_id,amount,reason)
+                values (@c,@id,@b,@d,1,'uncollectible')
+                """, ("c", customer), ("id", writtenOff), ("b", owner.Branch), ("d", device));
+            async Task Refused(Guid bill)
+            {
+                var refused = await Assert.ThrowsAsync<SalonRestException>(() => rest.PushUpdateAsync("bills", bill,
+                    """{"status":"void","void_reason":"duplicate"}""", new ActorSession(owner.Staff, owner.Token), default));
+                Assert.Equal("Cannot void a bill with a dues payment or write-off.", refused.SafeMessage);
+                Assert.Equal("completed", await ScalarAsync<string>("select status from public.bills where id=@id", ("id", bill)));
+            }
+            await Refused(writtenOff);
+            var blocked = Save("credit");
+            Assert.Equal(3, await worker.PushPendingAsync());
+            using (var session = LocalWriteSession.Begin(db, owner.Staff))
+            {
+                var receipt = new ReceivablePayment(UuidV7.NewGuid(), customer, blocked, owner.Branch, device,
+                    "cash", 1, null, null, DateTimeOffset.UtcNow, owner.Staff, default);
+                session.Add(receipt, "receivable_payments", "insert", receipt.Id);
+                session.Commit();
+            }
+            Assert.Equal(1, await worker.PushPendingAsync());
+            await Assert.ThrowsAsync<CheckoutSaveException>(() => actions.VoidAsync(blocked, owner.Staff, "duplicate"));
+            await Refused(blocked);
+            await AssertBalance(before.Cash + 1);
+        }
+        finally
+        {
+            await ExecuteAsync("""
+                delete from public.journal_entries where bill_id in (select id from public.bills where device_id=@d);
+                delete from public.audit_log where table_name='bills' and record_id in
+                    (select id::text from public.bills where device_id=@d);
+                delete from public.receivable_writeoffs where device_id=@d;
+                delete from public.audit_log where table_name='receivable_writeoffs'
+                    and coalesce(new_data,old_data)->>'device_id'=@d::text;
+                delete from public.receivable_payments where device_id=@d;
+                delete from public.bill_payments where device_id=@d;
+                delete from public.bill_items where device_id=@d;
+                delete from public.bills where device_id=@d;
+                delete from public.customers where id=@c;
+                delete from public.devices where id=@d;
+                delete from public.audit_log where record_id in (@d::text,@c::text);
+                """, ("d", device), ("c", customer));
+        }
+    }
+
     private static async Task AssertBalance(decimal expectedCash)
     {
         var trial = await TrialAsync();

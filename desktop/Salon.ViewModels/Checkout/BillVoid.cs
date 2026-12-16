@@ -60,10 +60,7 @@ public sealed partial class ReceiptActions
             var parent = db.Outbox.Where(x => x.Table == "bills" && x.RecordId == billId &&
                 x.Op == "insert" && x.Status != "done").Select(x => (Guid?)x.Id).SingleOrDefault();
             session.Enqueue("bills", "update", billId, patch, parent);
-            db.Database.ExecuteSqlInterpolated($"""
-                insert into bill_void_audit (bill_id, initiated_by, actor_staff_id, created_at)
-                values ({billId}, {sessionStaffId}, {actor}, {at})
-                """);
+            db.BillVoidAudits.Add(new(billId, sessionStaffId, actor, at));
             session.Commit();
             return true;
         }

@@ -3957,3 +3957,27 @@ Iteration 64 of 250. A/B checkpoint and C/D/E checkpoint committed by explicit p
 ### STEP 2 GENERATE and checkpoint
 
 CheckoutVoidTests compiled red before the API existed. Void, D9, rollback, delayed payment, schema and existing PATCH tests passed 17/17. The staff IDs in the v11 local audit reference the named staff records. The sale PATCH carries only status, reason, authorizing ID and time. The original insert and all sale children stay intact.
+
+### STEPS 3–5 VERIFY, CRITIQUE, REFINE
+
+Switched to self-critique under section 3 after verification. No in-session reviewer. Reviewed the diff from ee5ba5b and rechecked the final audit mapping.
+
+| ID | Severity | Location | Reproduction and evidence | Resolution |
+|---|---|---|---|---|
+| R67-1 | HIGH | sql/02_salon_template.sql:1197, 2117 | D6/K9. Save credit, post a linked receipt, then PATCH directly as owner. BIL17_FIN05_Harness failed on base 02 because the server accepted the void. | Closed locally by check-only migration 005. The authenticated server refuses linked receipts and write-offs and rejects a receipt after void. Review required before deployment. |
+| R67-2 | HIGH | BillVoid.cs:25 | BIL-17/D9. Admitting an unprompted helper allowed a write in both BIL17_SEC07_D9_Once variants. | Restored the prompt, action callback and transaction role checks. Both variants passed. |
+| R67-3 | HIGH | BillVoid.cs:29 | SEC-07/D9. Reusing an earlier PIN approval allowed a second bill to be voided without authorization. Both persistent-grant mutations failed the second-action assertion. | The final callback stores no grant. Both variants passed including five wrong PINs and the locked correct attempt. |
+| R67-4 | HIGH | BillVoid.cs:54 | K9. Removing the receipt check let BIL17_K9_Block(payment: True) void a locally settled bill. | Restored both linked-table checks inside the transaction. Both cases passed. |
+| R67-5 | MEDIUM | BillVoid.cs:63 | SYN-05. ExecuteSqlInterpolated for audit insertion violated the production source guard at DeadLetterTests.cs:137. Full run 561/562. | Replaced the command with a tracked BillVoidAudit in the protected set. SYN05_NoProductionCodePath and BIL17_SEC07_Atomic passed unchanged. |
+| R67-6 | MEDIUM | OutboxPushWorker.cs:231 | D6. A delayed payment can outlive a completed bill insert. reverse_bill only reverses posted entries. BIL17_WaitForPayment held the payment in backoff. | The worker waits for both sale child tables. Two inserts drained first with no PATCH, then the payment and PATCH drained. |
+
+Section 3.2 checks
+
+- Spec and permissions passed for this scope. BIL-17, BIL-20, FIN-05 and SEC-07 are AUTO. G8, SQL 02, the contract grep and migration 005 are in evidence. No 1.9 changes. BIL20_Recent covers the three roles, foreign branch, unassigned actor, empty list, cutoff, future and limit. Cross-branch void fails. WindowsCheckout supplies the live licence gate.
+- Money and sync passed. BIL17_FIN05_Void retains the sale rows, clears local dues and refunds the later till. BIL17_FIN05_Harness checks trial equality, prior cash and customer_dues_list(false), one reversal per original, online and offline. The existing PATCH harness includes the lost-acknowledgement repeat and conflict. The full regression covers prior payment maths, kill points, drift, licence, encryption and failure classes. No new money formula.
+- Audit, privacy and quality passed. The trigger fault rolls back the local audit and bill. Staff IDs reference named rows. Neither the audit nor errors include PINs or customer text. Invalid input tests include controls and 10,000 characters. Windows build, serial suites, protected hashes and secret scan passed. One full run stalled after 547 results and was stopped. A fresh full run using the built binaries completed 562/562. Trace still exits 1 for later work.
+- Section 3.3 probes covered helper bypass, offline reconnect, duplicate void, guessed PIN and branch isolation. No changes to attendance, restore, portal, licensing, activation or maintenance. No WPF interaction, physical hardware, real credentials, simultaneous two-PC settlement race or performance measurement claimed. A remote K9 rejection of a locally accepted offline request needs D4 reconciliation.
+
+### STEP 6 RECORD
+
+65 of 250 used. No new open findings. Slice 6 remains in progress. Next is slice 6 iteration 6.8 WPF views. No tag or push.
