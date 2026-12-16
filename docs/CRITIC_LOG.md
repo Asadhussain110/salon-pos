@@ -4314,3 +4314,42 @@ Switched to self-critique under section 3 per the owner's no-reviewer instructio
 ### RECORD
 
 617/617 .NET, 43/43 Deno, 18/18 central fixture tables unchanged. Trace 74 AUTO, 0 manual and 57 uncovered of 131. Two review items remain open, one MEDIUM and one LOW. The next action is slice 6 iteration 6.10, barcode create-product flow.
+
+## Slice 6 iteration 6.10
+
+### PLAN
+
+1. Verify the local harness and both baseline suites in sequence using SDK 10.0.400.
+2. Add BIL-15/SEC-05 tests for literal barcodes, bounded name and price, and duplicate reuse.
+3. Test the LIC-08 flag, writable licence and shared active-branch actor checks at save.
+4. Verify product and outbox rollback together (SYN-01/D4).
+5. Use SQL 02 products defaults for stock tracking, reorder threshold and active state.
+6. Exercise the real SYN-09 barcode conflict worker and verify the open cart follows the product ID.
+7. Keep BIL-16 sale pricing and stock triggers, and check the offline bill item dependency.
+8. Bind the checkout Enter action to a product dialog and return focus on cancel (UXX-03).
+9. Run both requested mutations and restore by hash before final serial verification.
+10. Record owner steps and hand off REV6-17 to the independent slice re-check.
+
+### GENERATE and VERIFY
+
+The baseline was 617/617 .NET and 43/43 Deno. New BIL-15 tests first failed to compile because the create and remap APIs were missing. Checkpoint 12d56e0 implemented the local transaction and cart remap. The 15 targeted cases passed. Checkpoint 752f601 bound checkout Enter to the native form and added the delayed-product push case to the remap test.
+
+Final verification passed 629/629 .NET and 43/43 Deno with 18/18 central fixture tables unchanged. The two mutations each failed their intended test and were restored by SHA-256. The Windows build reported 0 warnings and 0 errors. A fresh loopback profile reached activation and exited 0. The SQL and master hashes, filtered secret scan and trace counts are in TEST_EVIDENCE.md.
+
+### CRITIQUE and REFINE
+
+Reviewed the changes in this session as self-critique under section 3. The independent re-check remains the next session.
+
+| Check | Result |
+|-------|--------|
+| REV6-6 / BIL-15, LIC-08 | Closed for the bound flow. The successful scan and form use a writable licence and recheck current local role, flag and branch access. The helper mutation failed despite a forced direct form call. The checkout key handler clears and focuses the barcode box after the modal window returns. Real keyboard focus and scanner behavior await the owner run. |
+| SEC-05 input and rendering | The barcode test uses an injection-shaped literal, a control character in the name and HTML metacharacters. The literal lookup and outbox assertion pass, and the HTML representation is escaped. WPF TextBox and TextBlock use literal text. Fixed errors cover malformed and oversized prices. |
+| SYN-01 transaction | The outbox rejection rolls back the product and leaves the cart empty. The duplicate probe checks one local row and one queued insert. Removing the lookup inserted two rows and failed the test. |
+| BIL-16 price and SQL columns | SQL 02 lines 418–439 verified. Category is optional. Track stock defaults to true, reorder level to 0 and active to true. The outbound insert includes only ID, barcode, name and sale price, so server timestamps and the separate product_costs table stay outside the insert. Product lines use the sale price held in the cart and the server handles stock. |
+| SYN-09 / D4 remap and ordering | The real worker receives a simulated barcode conflict through the recording transport. With its product insert deferred, the saved bill item waits. After remap, the queued payload, persisted bill item and open cart all use the surviving product ID. The open cart retains its quoted price and payments. ADR-006 still governs non-key field convergence. |
+
+Section 3.2 checks pass for the affected role, licence, validation, atomicity and sync paths. Till, payroll and other untouched paths are outside this iteration. Configured WPF, physical hardware and a two-PC human run remain unverified. Manual steps are recorded in MANUAL_TESTS.md. The 6.9 record assigned no LOW item for 6.10. REV6-17 stays with close-out.
+
+### RECORD
+
+Iteration 70 of 250. Desktop change +333/-70, 403 touched including XAML and tests. Trace reports 74 AUTO, 0 manual and 57 uncovered of 131. Next action is the slice 6 re-check of the review fixes in a separate DeepSeek session, then close.
