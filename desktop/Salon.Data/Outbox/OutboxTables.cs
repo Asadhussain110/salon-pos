@@ -8,16 +8,19 @@ public static class OutboxTables
     {
         "outbox", "local_device", "bill_counter", "local_cash_payments", "schema_version",
         "dead_letter_resolutions", "pull_cursors", "sync_error_events", "pin_unlock_states",
-        "staff_pin_audit",
+        "staff_pin_audit", "drawer_opens",
     };
 
     /// <summary>Exact /sql/02 tables whose authenticated UPDATE grant is revoked (SYN-10).</summary>
     public static IReadOnlySet<string> InsertOnly { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        "bill_items", "bill_payments", "receivable_payments", "receivable_writeoffs", "expenses",
+        "bill_items", "bill_payments", "bill_shares", "receivable_payments", "receivable_writeoffs", "expenses",
         "purchases", "purchase_items", "payable_payments", "stock_movements", "staff_advances",
         "till_entries", "attendance_logs",
     };
+
+    // BIL-12/13 activity is sent to the server. D4 does not pull this table.
+    public const string BillShares = "bill_shares";
 
     public static IReadOnlySet<string> Replicated { get; } = new HashSet<string>(StringComparer.Ordinal)
     {

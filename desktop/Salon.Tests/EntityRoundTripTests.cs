@@ -108,7 +108,7 @@ public sealed class EntityRoundTripTests : IDisposable
             .Where(entity => !OutboxTables.LocalOnly.Contains(entity.GetTableName()!))
             .ToDictionary(entity => entity.GetTableName()!, entity => entity.GetProperties().Select(p => p.GetColumnName()!).ToHashSet(StringComparer.Ordinal));
 
-        Assert.Equal(29, modelTables.Count);
+        Assert.Equal(30, modelTables.Count);
         foreach (var (table, columns) in modelTables)
         {
             Assert.True(sqlTables.TryGetValue(table, out var sqlColumns), $"Missing table in /sql/02: {table}");

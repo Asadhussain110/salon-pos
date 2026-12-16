@@ -3890,3 +3890,35 @@ Switched to self-critique after verification per owner direction. No in-session 
 ### STEP 6 RECORD
 
 Iteration 62/250. All seven review dispositions recorded. No open HIGH or CRITICAL. Slice 6 remains in progress with independent review and remaining checkout work pending. No slice exit, tag or push.
+
+
+## Slice 6 iterations 6.5 and 6.6 - 2026-12-16
+
+### STEP 1 PLAN
+
+1. Baseline the local PostgREST harness and serial Deno/.NET suites.
+2. Pin BIL-13, SEC-05 and UXX-01/02 with literal receipt goldens at both widths.
+3. Render from saved bill, item, payment and settings rows using the D1 money/time rules.
+4. Exercise reprints through a fake printer and stage each print with its D4 outbox row.
+5. Exercise BIL-14 cash, replay and manual-role paths with a fake drawer.
+6. Add Windows raw spool/document adapters and a local-only manual drawer audit.
+7. Add BIL-12/D8 template, encoded URI, mailto and walk-in tests before wiring sharing.
+8. Use the existing catalogue and cart for BIL-15 and the LIC-08 gate for all three hardware features.
+9. Mutate widths, URL encoding and manual drawer authorization. Restore and rerun serial checks.
+10. Review section 3 and record evidence, hardware steps, coverage and budget. No in-session reviewer.
+
+### 6.5 STEPS 2-5 GENERATE, VERIFY, CRITIQUE, REFINE
+
+The receipt and drawer tests were written before production code. The first compile failed at the new interfaces. The Windows build passed and the expanded checkpoint filter passed 37/37. Switched to self-critique per owner direction.
+
+- R65-1 HIGH (BIL-13): forcing the 80 mm width onto the 58 mm profile changed byte 34. The literal 58 mm golden failed and passed after restoration.
+- R65-2 HIGH (BIL-14): letting a helper pass the stored role check pulsed the fake drawer. The helper test failed and passed after restoration.
+- R65-3 MEDIUM (SYN-06): the v10 migration adds the eleventh local table. The exact count assertion initially failed. The check now uses the existing exact local-only set and the 37-test rerun passed.
+- R65-4 MEDIUM (BIL-13/14): external print/pulse can fail after the audit is committed. Rows mean authorized requests. An automatic drawer failure is returned on the successful sale, preserving idempotency. Physical success still requires manual verification.
+- R65-5 LOW (SEC-05): ESC/POS data is limited to printable ASCII. The golden proves safe substitution and text-only output. Full Unicode is available through the Windows document.
+
+Section 3.2: SQL matches bill_shares columns/channels and grants. The push-only table keeps D4's pull set fixed. The permission, saved money, idempotent reprint and local/outbox linkage tests passed. Dummy actors and local databases only. The existing receipt test exercises zero side effects when thermal is disabled. Drawer hardware, printer hardware and WPF checkout are unverified. Unrelated ledger, attendance, maintenance, restore and licence lifecycle cases remain in their owning slices. Section 3.3 probes covered permission bypass, repeat checkout after a saved receipt, and receipt rendering with a split credit payment and fractional discount/tax data.
+
+### 6.5 STEP 6 RECORD
+
+Checkpoint for A and B. The next action is 6.6 sharing, barcode and production flag wiring. Independent review remains outside this session.

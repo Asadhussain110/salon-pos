@@ -149,7 +149,7 @@ public sealed class OutboxTests : IDisposable
             .Where(entity => !OutboxTables.LocalOnly.Contains(entity.GetTableName()!))
             .Select(entity => entity.GetTableName()!)
             .OrderBy(table => table, StringComparer.Ordinal);
-        Assert.Equal(modelTables, OutboxTables.Replicated.OrderBy(table => table, StringComparer.Ordinal));
+        Assert.Equal(modelTables, OutboxTables.Replicated.Append(OutboxTables.BillShares).OrderBy(table => table, StringComparer.Ordinal));
     }
 
     [Fact(DisplayName = "SYN-01: outbox payload uses snake_case columns and string money")]

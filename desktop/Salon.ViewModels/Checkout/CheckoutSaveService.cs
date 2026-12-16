@@ -6,7 +6,10 @@ using Salon.Services.Checkout;
 
 namespace Salon.ViewModels;
 
-public sealed record CheckoutSaveResult(Guid BillId, string BillNo, decimal Total, bool AlreadySaved);
+public sealed record CheckoutSaveResult(Guid BillId, string BillNo, decimal Total, bool AlreadySaved)
+{
+    public bool DrawerFailed { get; init; }
+}
 
 public sealed class CheckoutSaveException(string message, IReadOnlyList<string>? blockers = null)
     : InvalidOperationException(message)
@@ -15,7 +18,7 @@ public sealed class CheckoutSaveException(string message, IReadOnlyList<string>?
 }
 
 /// <summary>ADR-003/014: one durable number allocation, then one atomic sale per cart revision.</summary>
-public sealed class CheckoutSaveService(LocalDatabase database, TimeProvider? clock = null)
+public sealed class CheckoutSaveService(LocalDatabase database, TimeProvider? clock = null, DrawerService? drawer = null)
 {
     public CheckoutSaveResult Save(CheckoutPaymentViewModel checkout, Guid actorStaffId,
         bool isSharing = false, string? note = null)
@@ -41,28 +44,38 @@ public sealed class CheckoutSaveService(LocalDatabase database, TimeProvider? cl
             // ADR-003 allocates only after preflight.
             var billNo = BillNumberCounter.Next(database,
                 (context, device) => RequireActor(context, actorStaffId, device));
-            using var session = LocalWriteSession.Begin(database, actorStaffId);
-            var db = session.Context;
-            var identity = RequireActor(db, actorStaffId);
-            if (Find(db, cart.CheckoutId, cleanNote, actorStaffId, identity) is { } raced) return raced;
-            if (!billNo.StartsWith(identity.BillPrefix + "-", StringComparison.Ordinal))
-                throw new CheckoutSaveException("Checkout device changed.");
-            RequireReady(checkout.ReadyToSave(isSharing, id => LocalCreditLookup.Find(db, id),
-                () => LocalTaxSettings.Read(db)));
-            if (!ReferenceEquals(cart, checkout.Snapshot) || !payments.SequenceEqual(checkout.Payments))
-                throw new CheckoutSaveException("Checkout changed while saving.");
-            var customer = cart.CustomerId is Guid id
-                ? db.Customers.AsNoTracking().SingleOrDefault(c => c.Id == id && c.IsActive)
-                    ?? throw new CheckoutSaveException("The selected customer is unavailable.")
-                : null;
-            var now = (clock ?? TimeProvider.System).GetUtcNow().ToUniversalTime();
-            var bill = new Bill(cart.CheckoutId, billNo, identity.BranchId, identity.DeviceId, cart.CustomerId,
-                customer?.FullName, customer?.Phone, cart.Subtotal, Type(cart.BillDiscountType),
-                cart.BillDiscountValue, cart.BillDiscountAmount, cart.TaxAmount, cart.Total,
-                "completed", null, null, null, cleanNote, now, actorStaffId, default);
-            Stage(session, bill, cart, payments);
-            session.Commit();
-            return new(bill.Id, billNo, bill.Total, false);
+            Guid savedId;
+            decimal total;
+            using (var session = LocalWriteSession.Begin(database, actorStaffId))
+            {
+                var db = session.Context;
+                var identity = RequireActor(db, actorStaffId);
+                if (Find(db, cart.CheckoutId, cleanNote, actorStaffId, identity) is { } raced) return raced;
+                if (!billNo.StartsWith(identity.BillPrefix + "-", StringComparison.Ordinal))
+                    throw new CheckoutSaveException("Checkout device changed.");
+                RequireReady(checkout.ReadyToSave(isSharing, id => LocalCreditLookup.Find(db, id),
+                    () => LocalTaxSettings.Read(db)));
+                if (!ReferenceEquals(cart, checkout.Snapshot) || !payments.SequenceEqual(checkout.Payments))
+                    throw new CheckoutSaveException("Checkout changed while saving.");
+                var customer = cart.CustomerId is Guid id
+                    ? db.Customers.AsNoTracking().SingleOrDefault(c => c.Id == id && c.IsActive)
+                        ?? throw new CheckoutSaveException("The selected customer is unavailable.")
+                    : null;
+                var now = (clock ?? TimeProvider.System).GetUtcNow().ToUniversalTime();
+                var bill = new Bill(cart.CheckoutId, billNo, identity.BranchId, identity.DeviceId, cart.CustomerId,
+                    customer?.FullName, customer?.Phone, cart.Subtotal, Type(cart.BillDiscountType),
+                    cart.BillDiscountValue, cart.BillDiscountAmount, cart.TaxAmount, cart.Total,
+                    "completed", null, null, null, cleanNote, now, actorStaffId, default);
+                Stage(session, bill, cart, payments);
+                session.Commit();
+                savedId = bill.Id;
+                total = bill.Total;
+            }
+            return new(savedId, billNo, total, false)
+            {
+                DrawerFailed = drawer is not null && payments.Any(payment => payment.Method == "cash" && payment.Amount > 0)
+                    && !drawer.OpenAfterCash(),
+            };
         }
         catch (LocalWriteBusyException)
         {
@@ -126,9 +139,7 @@ public sealed class CheckoutSaveService(LocalDatabase database, TimeProvider? cl
     private static DeviceIdentity RequireActor(SalonDbContext db, Guid actor, DeviceIdentity? identity = null)
     {
         identity ??= DeviceIdentityStore.GetRequired(db);
-        if (!db.Staff.Any(s => s.Id == actor && s.IsActive &&
-                db.StaffBranches.Any(b => b.StaffId == s.Id && b.BranchId == identity.BranchId)))
-            throw new CheckoutSaveException("Active staff assigned to this branch are required.");
+        CheckoutActor.Require(db, actor, identity.BranchId);
         return identity;
     }
 

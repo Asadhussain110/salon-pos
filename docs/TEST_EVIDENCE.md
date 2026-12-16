@@ -8477,3 +8477,342 @@ Tip: set GEMINI_API_KEY or GOOGLE_API_KEY to use Gemini for semantic extraction.
 PS> tools/scan_secrets.ps1 (same exclusions, after documentation and Graphify)
 SECRET SCAN: clean (546 files scanned, 15 rules)
 ```
+
+## Slice 6 iterations 6.5 and 6.6 - baseline at 01a6f62
+
+```text
+PS> dotnet --version
+10.0.400
+PS> tools\harness\setup_harness.ps1
+central schema already loaded - skipping 01
+salon schema already loaded - skipping 02 and seed
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+PS> tools\test_functions.ps1
+Salon SQL build twice unchanged: B9FBB1C51A6F07552EEFA6E4148A3155BAE5E56244370F703EECF2FD6B0C140C
+ok | 43 passed | 0 failed (21s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+PS> dotnet test desktop/Salon.slnx --no-restore
+Passed!  - Failed:     0, Passed:   539, Skipped:     0, Total:   539, Duration: 1 m 32 s - Salon.Tests.dll (net10.0)
+```
+
+### Receipt and drawer tests first (6.5)
+
+```text
+PS> dotnet test desktop/Salon.slnx --no-restore --filter 'FullyQualifiedName~BIL13|FullyQualifiedName~BIL14'
+Salon.Tests\ReceiptTests.cs(93,67): error CS0246: The type or namespace name 'IDrawer' could not be found
+Salon.Tests\ReceiptTests.cs(100,45): error CS0246: The type or namespace name 'IReceiptPrinter' could not be found
+
+Initial checkpoint tests after implementation
+BIL-11/SYN-06: local-only tables carry their CHECK constraints and are never replicated [FAIL]
+Expected: 10
+Actual:   11
+Failed!  - Failed:     1, Passed:    36, Skipped:     0, Total:    37, Duration: 4 s - Salon.Tests.dll (net10.0)
+```
+The fixed count is now drawn from the existing exact local-table contract. The new local-only table is `drawer_opens`.
+
+```text
+PS> dotnet build desktop/Salon.slnx --no-restore
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+PS> dotnet test desktop/Salon.slnx --no-build --no-restore --filter 'FullyQualifiedName~BIL13|FullyQualifiedName~BIL14|FullyQualifiedName~LocalDataSchemaTests|FullyQualifiedName~EntityRoundTripTests|FullyQualifiedName~OutboxTests|FullyQualifiedName~SYN10'
+Passed!  - Failed:     0, Passed:    37, Skipped:     0, Total:    37, Duration: 7 s - Salon.Tests.dll (net10.0)
+```
+
+#### Mutation BIL13_EscPosGolden
+
+~~~text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.36]     BIL-13/UXX-01/UXX-02/SEC-05: 58 and 80 mm golden ESC/POS bytes(width: 58, header: "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345\n6789?\n") [FAIL]
+  Failed BIL-13/UXX-01/UXX-02/SEC-05: 58 and 80 mm golden ESC/POS bytes(width: 58, header: "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345\n6789?\n") [14 ms]
+  Error Message:
+   Assert.Equal() Failure: Collections differ
+                        ↓ (pos 34)
+Expected: [···, 52, 53, 10, 54, 55, ···]
+Actual:   [···, 52, 53, 54, 55, 56, ···]
+                        ↑ (pos 34)
+  Stack Trace:
+     at Salon.Tests.ReceiptTests.BIL13_EscPosGolden(Int32 width, String header) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\ReceiptTests.cs:line 34
+   at InvokeStub_ReceiptTests.BIL13_EscPosGolden(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+
+Failed!  - Failed:     1, Passed:     1, Skipped:     0, Total:     2, Duration: 42 ms - Salon.Tests.dll (net10.0)
+~~~
+Restored byte-for-byte (SHA256 61AD018F50CF81464E2F8832163FD08B401B02C38FDD258F096924B599719CAE).
+
+#### Mutation BIL14_ManualDrawerRole
+
+~~~text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:01.91]     BIL-14: manual drawer checks the stored role and audits allowed opens(role: "helper", allowed: False) [FAIL]
+  Failed BIL-14: manual drawer checks the stored role and audits allowed opens(role: "helper", allowed: False) [132 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: False
+Actual:   True
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.BIL14_ManualDrawerRole(String role, Boolean allowed) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\ReceiptTests.cs:line 71
+   at InvokeStub_CheckoutSaveTests.BIL14_ManualDrawerRole(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+
+Failed!  - Failed:     1, Passed:     2, Skipped:     0, Total:     3, Duration: 1 s - Salon.Tests.dll (net10.0)
+~~~
+Restored byte-for-byte (SHA256 770C2E5D0F3657A9CE23C7BD90913387B457A011651203FB83F45291C41E5EAB).
+
+#### 6.5 restored tests
+
+~~~text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     7, Skipped:     0, Total:     7, Duration: 2 s - Salon.Tests.dll (net10.0)
+~~~
+
+#### 6.5 secret scan with environment-file exclusions
+
+~~~text
+SECRET SCAN: clean (551 files scanned, 15 rules)
+~~~
+
+#### 6.5 SQL and master hashes
+
+~~~text
+~~~
+
+#### 6.5 requirement trace
+
+~~~text
+Found 131 requirement IDs
+  ADM-01: UNCOVERED
+  ADM-02: UNCOVERED
+  ADM-03: UNCOVERED
+  ADM-04: UNCOVERED
+  ADM-05: AUTO test in supabase\functions\e2e\mod_test.ts
+  ADM-06: AUTO test in supabase\functions\e2e\mod_test.ts
+  ADM-07: UNCOVERED
+  ADM-08: AUTO test in supabase\functions\activate\mod_test.ts
+  ADM-09: UNCOVERED
+  ADM-10: UNCOVERED
+  ADM-11: AUTO test in supabase\functions\e2e\mod_test.ts
+  ADM-12: UNCOVERED
+  ADM-13: AUTO test in supabase\functions\e2e\mod_test.ts
+  ADM-14: UNCOVERED
+  ADM-15: AUTO test in supabase\functions\support-grant\mod_test.ts
+  ADM-16: AUTO test in supabase\functions\shared\mod_test.ts
+  ADM-17: UNCOVERED
+  ADM-18: UNCOVERED
+  ATT-01: AUTO test in desktop\Salon.Tests\AttendanceAccessTests.cs
+  ATT-02: UNCOVERED
+  ATT-03: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  ATT-04: AUTO test in desktop\Salon.Tests\AttendanceAccessTests.cs
+  ATT-05: UNCOVERED
+  ATT-06: AUTO test in desktop\Salon.Tests\OfflinePinTests.cs
+  ATT-07: UNCOVERED
+  ATT-08: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  ATT-09: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  ATT-10: UNCOVERED
+  ATT-11: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  ATT-12: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  BAK-01: UNCOVERED
+  BAK-02: UNCOVERED
+  BAK-03: UNCOVERED
+  BIL-01: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+  BIL-02: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+  BIL-03: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+  BIL-04: AUTO test in desktop\Salon.Tests\BillMathPropertyTests.cs
+  BIL-05: AUTO test in desktop\Salon.Tests\BillMathTests.cs
+  BIL-06: AUTO test in desktop\Salon.Tests\CheckoutDiscountTests.cs
+  BIL-07: AUTO test in desktop\Salon.Tests\CustomerDirectoryTests.cs
+  BIL-08: AUTO test in desktop\Salon.Tests\BillMathPropertyTests.cs
+  BIL-09: AUTO test in desktop\Salon.Tests\CheckoutPaymentTests.cs
+  BIL-10: AUTO test in desktop\Salon.Tests\CheckoutPaymentTests.cs
+  BIL-11: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  BIL-12: AUTO test in desktop\Salon.Tests\NormalizationTests.cs
+  BIL-13: AUTO test in desktop\Salon.Tests\ReceiptTests.cs
+  BIL-14: AUTO test in desktop\Salon.Tests\ReceiptTests.cs
+  BIL-15: UNCOVERED
+  BIL-16: AUTO test in desktop\Salon.Tests\CheckoutSaveTests.cs
+  BIL-17: UNCOVERED
+  BIL-18: AUTO test in desktop\Salon.Tests\BillMathPropertyTests.cs
+  BIL-19: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  BIL-20: UNCOVERED
+  FIN-01: UNCOVERED
+  FIN-02: UNCOVERED
+  FIN-03: UNCOVERED
+  FIN-04: UNCOVERED
+  FIN-05: AUTO test in desktop\Salon.Tests\LocalMirrorParityTests.cs
+  FIN-06: AUTO test in desktop\Salon.Tests\DenominationTests.cs
+  FIN-07: UNCOVERED
+  FIN-08: UNCOVERED
+  FIN-09: UNCOVERED
+  FIN-10: UNCOVERED
+  FIN-11: UNCOVERED
+  FIN-12: UNCOVERED
+  FIN-13: UNCOVERED
+  FIN-14: AUTO test in desktop\Salon.Tests\CheckoutPaymentTests.cs
+  FIN-15: AUTO test in desktop\Salon.Tests\LocalMirrorParityTests.cs
+  FIN-16: UNCOVERED
+  FIN-17: UNCOVERED
+  FIN-18: UNCOVERED
+  FIN-19: UNCOVERED
+  FIN-20: UNCOVERED
+  LIC-01: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  LIC-02: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  LIC-03: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  LIC-04: UNCOVERED
+  LIC-05: AUTO test in desktop\Salon.Tests\AppCompositionTests.cs
+  LIC-06: AUTO test in desktop\Salon.Tests\AppCompositionTests.cs
+  LIC-07: AUTO test in desktop\Salon.Tests\BrandingFeatureTests.cs
+  LIC-08: AUTO test in desktop\Salon.Tests\BrandingFeatureTests.cs
+  LIC-09: AUTO test in desktop\Salon.Tests\HeartbeatNoticesTests.cs
+  LIC-10: AUTO test in desktop\Salon.Tests\Slice5FaultTests.cs
+  MOB-01: UNCOVERED
+  MOB-02: UNCOVERED
+  MOB-03: UNCOVERED
+  MOB-04: UNCOVERED
+  MOB-05: UNCOVERED
+  MOB-06: UNCOVERED
+  REP-01: UNCOVERED
+  REP-02: UNCOVERED
+  REP-03: UNCOVERED
+  REP-04: UNCOVERED
+  REP-05: UNCOVERED
+  REP-06: UNCOVERED
+  REP-07: UNCOVERED
+  REP-08: AUTO test in desktop\Salon.Tests\AttendanceSqlParityTests.cs
+  REP-09: UNCOVERED
+  REP-10: UNCOVERED
+  REP-11: UNCOVERED
+  SEC-01: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  SEC-02: AUTO test in desktop\Salon.Tests\CustomerDirectoryTests.cs
+  SEC-03: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  SEC-04: AUTO test in desktop\Salon.Tests\ActorSessionTests.cs
+  SEC-05: AUTO test in desktop\Salon.Tests\CustomerDirectoryTests.cs
+  SEC-06: AUTO test in desktop\Salon.Tests\CheckoutSaveTests.cs
+  SEC-07: AUTO test in desktop\Salon.Tests\OfflinePinTests.cs
+  SEC-08: UNCOVERED
+  SEC-09: AUTO test in supabase\functions\activate\mod_test.ts
+  SEC-10: UNCOVERED
+  STF-01: AUTO test in desktop\Salon.Tests\NormalizationTests.cs
+  STF-02: UNCOVERED
+  STF-03: UNCOVERED
+  STF-04: UNCOVERED
+  STF-05: AUTO test in desktop\Salon.Tests\LocalDataSchemaTests.cs
+  STF-06: AUTO test in supabase\functions\create-staff-login\mod_test.ts
+  STF-07: UNCOVERED
+  SYN-01: AUTO test in desktop\Salon.Tests\AppCompositionTests.cs
+  SYN-02: AUTO test in desktop\Salon.Tests\CheckoutSaveTests.cs
+  SYN-03: AUTO test in desktop\Salon.Tests\AppCompositionTests.cs
+  SYN-04: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  SYN-05: AUTO test in desktop\Salon.Tests\ActorSessionTests.cs
+  SYN-06: AUTO test in desktop\Salon.Tests\EntityRoundTripTests.cs
+  SYN-07: AUTO test in desktop\Salon.Tests\HeartbeatSchedulerTests.cs
+  SYN-08: AUTO test in desktop\Salon.Tests\DeviceAndBillNumberTests.cs
+  SYN-09: AUTO test in desktop\Salon.Tests\IdRemapTests.cs
+  SYN-10: AUTO test in desktop\Salon.Tests\CheckoutSaveTests.cs
+  UXX-01: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+  UXX-02: AUTO test in desktop\Salon.Tests\ReceiptTests.cs
+  UXX-03: AUTO test in desktop\Salon.Tests\BrandingFeatureTests.cs
+  UXX-04: AUTO test in desktop\Salon.Tests\HeartbeatNoticesTests.cs
+
+FAIL: 60 requirement(s) not covered by any test:
+  ADM-01
+  ADM-02
+  ADM-03
+  ADM-04
+  ADM-07
+  ADM-09
+  ADM-10
+  ADM-12
+  ADM-14
+  ADM-17
+  ADM-18
+  ATT-02
+  ATT-05
+  ATT-07
+  ATT-10
+  BAK-01
+  BAK-02
+  BAK-03
+  BIL-15
+  BIL-17
+  BIL-20
+  FIN-01
+  FIN-02
+  FIN-03
+  FIN-04
+  FIN-07
+  FIN-08
+  FIN-09
+  FIN-10
+  FIN-11
+  FIN-12
+  FIN-13
+  FIN-16
+  FIN-17
+  FIN-18
+  FIN-19
+  FIN-20
+  LIC-04
+  MOB-01
+  MOB-02
+  MOB-03
+  MOB-04
+  MOB-05
+  MOB-06
+  REP-01
+  REP-02
+  REP-03
+  REP-04
+  REP-05
+  REP-06
+  REP-07
+  REP-09
+  REP-10
+  REP-11
+  SEC-08
+  SEC-10
+  STF-02
+  STF-03
+  STF-04
+  STF-07
+~~~
+
+#### 6.5 graphify rebuild
+
+~~~text
+Re-extracting code files in . (no LLM needed)...
+  AST extraction: 46/46 uncached files (100%) [12 workers]
+  warning: 1 file(s) had syntax errors and may be partially extracted: mobile/linux/runner/my_application.h (first error at line 18, no symbols extracted)
+[graphify watch] community set changed since labeling (207 saved labels, 205 communities now; renamed 84 community(ies) by their hub). Run `graphify label` to refresh names with the LLM.
+[graphify] backed up curated graph (5 files) -> 2026-12-16/
+[graphify watch] Rebuilt: 4009 nodes, 11097 edges, 205 communities
+[graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+Code graph updated. For doc/paper/image changes run /graphify --update in your AI assistant.
+Tip: set GEMINI_API_KEY or GOOGLE_API_KEY to use Gemini for semantic extraction.
+~~~

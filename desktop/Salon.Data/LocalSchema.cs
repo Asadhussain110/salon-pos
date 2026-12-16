@@ -6,7 +6,7 @@ namespace Salon.Data;
 /// <summary>Versioned local SQLite schema. EnsureCreated bootstraps version 1 only; every later change is an ordered step.</summary>
 public static class LocalSchema
 {
-    public const int CurrentVersion = 9;
+    public const int CurrentVersion = 10;
     private static readonly IReadOnlyList<Action<SqliteConnection, SqliteTransaction>> UpgradeSteps =
     [
         AddLocalCashPayments,
@@ -17,6 +17,7 @@ public static class LocalSchema
         AddPinUnlockStatesV7,
         AddStaffPinAuditV8,
         AddOutboxRpcV9,
+        AddReceiptActivityV10,
     ];
 
     /// <summary>
@@ -53,6 +54,19 @@ public static class LocalSchema
         }
         foreach (var index in indexes) Execute(connection, transaction, index);
     }
+
+    private static void AddReceiptActivityV10(SqliteConnection connection, SqliteTransaction transaction) =>
+        Execute(connection, transaction, """
+            create table if not exists bill_shares (
+              id text not null primary key, bill_id text not null references bills (id),
+              branch_id text not null references branches (id), device_id text not null references devices (id),
+              channel text not null check (channel in ('print', 'whatsapp', 'email')), to_address text,
+              created_at text not null, created_by text references staff (id), synced_at text not null);
+            create index if not exists ix_bill_shares_bill_id on bill_shares (bill_id);
+            create table if not exists drawer_opens (
+              id text not null primary key, device_id text not null references devices (id),
+              actor_staff_id text not null references staff (id), created_at text not null);
+            """);
 
     /// <summary>STF-05/SEC-07: attributable local PIN set/reset audit; no PIN or hash column exists.</summary>
     private static void AddStaffPinAuditV8(SqliteConnection connection, SqliteTransaction transaction) =>

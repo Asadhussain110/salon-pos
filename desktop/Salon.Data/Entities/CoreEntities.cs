@@ -61,6 +61,16 @@ public sealed record BillItem(
 [Table("bill_payments")]
 public sealed record BillPayment(Guid Id, Guid BillId, Guid BranchId, Guid DeviceId, string Method, decimal Amount, string? Reference, DateTimeOffset CreatedAt, Guid? CreatedBy, DateTimeOffset SyncedAt);
 
+[Table("bill_shares")]
+public sealed record BillShare(Guid Id, Guid BillId, Guid BranchId, Guid DeviceId, string Channel, string? ToAddress,
+    DateTimeOffset CreatedAt, Guid? CreatedBy, DateTimeOffset SyncedAt)
+{
+    public override string ToString() => $"BillShare {{ Id = {Id}, Channel = {Channel} }}";
+}
+
+[Table("drawer_opens")]
+public sealed record DrawerOpen(Guid Id, Guid DeviceId, Guid ActorStaffId, DateTimeOffset CreatedAt);
+
 [Table("till_sessions")]
 public sealed record TillSession(
     Guid Id, Guid BranchId, Guid DeviceId, DateTimeOffset OpenedAt, Guid? OpenedBy, decimal OpeningCash, string? OpeningDenominations,

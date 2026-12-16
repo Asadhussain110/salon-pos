@@ -32,7 +32,7 @@ public sealed record OutboxMessage(
         DateTimeOffset? createdAt = null)
     {
         if (string.IsNullOrWhiteSpace(table)) throw new ArgumentException("Outbox table is required.", nameof(table));
-        if (!OutboxTables.Replicated.Contains(table))
+        if (!OutboxTables.Replicated.Contains(table) && table != OutboxTables.BillShares)
             throw new ArgumentException($"Table is not in the D4 replicate list: {table}", nameof(table));
         if (op is not ("insert" or "update" or "rpc")) throw new ArgumentException("Outbox op must be insert, update or rpc.", nameof(op));
         if (op == "update" && OutboxTables.InsertOnly.Contains(table))

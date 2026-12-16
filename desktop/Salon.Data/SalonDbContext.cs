@@ -24,6 +24,8 @@ public sealed class SalonDbContext : DbContext
     public DbSet<Bill> Bills => Set<Bill>();
     public DbSet<BillItem> BillItems => Set<BillItem>();
     public DbSet<BillPayment> BillPayments => Set<BillPayment>();
+    public DbSet<BillShare> BillShares => Set<BillShare>();
+    public DbSet<DrawerOpen> DrawerOpens => Set<DrawerOpen>();
     public DbSet<TillSession> TillSessions => Set<TillSession>();
     public DbSet<TillEntry> TillEntries => Set<TillEntry>();
     public DbSet<Expense> Expenses => Set<Expense>();
@@ -45,7 +47,7 @@ public sealed class SalonDbContext : DbContext
     /// <summary>D4/SYN-05: outbox and money rows are never deleted. Client sync is insert/update/PATCH only.</summary>
     public static readonly IReadOnlySet<Type> NeverDeleted = new HashSet<Type>
     {
-        typeof(OutboxMessage), typeof(Bill), typeof(BillItem), typeof(BillPayment),
+        typeof(OutboxMessage), typeof(Bill), typeof(BillItem), typeof(BillPayment), typeof(BillShare), typeof(DrawerOpen),
         typeof(TillSession), typeof(TillEntry), typeof(Expense), typeof(ReceivablePayment),
         typeof(ReceivableWriteoff), typeof(PayablePayment), typeof(Purchase), typeof(PurchaseItem),
         typeof(StockMovement), typeof(StaffAdvance),
@@ -98,6 +100,20 @@ public sealed class SalonDbContext : DbContext
                 table.HasCheckConstraint("ck_bill_counter_last_number", "last_number >= 1"));
         });
 
+        modelBuilder.Entity<BillShare>(entity =>
+        {
+            entity.ToTable("bill_shares", table =>
+                table.HasCheckConstraint("ck_bill_shares_channel", "channel in ('print', 'whatsapp', 'email')"));
+            entity.HasOne<Bill>().WithMany().HasForeignKey(row => row.BillId);
+            entity.HasOne<Branch>().WithMany().HasForeignKey(row => row.BranchId);
+            entity.HasOne<Device>().WithMany().HasForeignKey(row => row.DeviceId);
+            entity.HasOne<Staff>().WithMany().HasForeignKey(row => row.CreatedBy);
+        });
+        modelBuilder.Entity<DrawerOpen>(entity =>
+        {
+            entity.HasOne<Device>().WithMany().HasForeignKey(row => row.DeviceId);
+            entity.HasOne<Staff>().WithMany().HasForeignKey(row => row.ActorStaffId);
+        });
         ConfigureForeignKeys(modelBuilder);
     }
 

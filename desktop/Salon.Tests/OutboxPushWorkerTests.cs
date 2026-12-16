@@ -136,7 +136,7 @@ public sealed class OutboxPushWorkerTests : IDisposable
     {
         var expected = new[]
         {
-            "bill_items", "bill_payments", "receivable_payments", "receivable_writeoffs", "expenses",
+            "bill_items", "bill_payments", "bill_shares", "receivable_payments", "receivable_writeoffs", "expenses",
             "purchases", "purchase_items", "payable_payments", "stock_movements", "staff_advances",
             "till_entries", "attendance_logs",
         };
