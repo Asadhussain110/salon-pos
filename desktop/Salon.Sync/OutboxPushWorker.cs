@@ -228,6 +228,11 @@ public sealed class OutboxPushWorker : IOutboxPushRunner
             }
             if (row.DependsOn is Guid dependency &&
                 (!statusById.TryGetValue(dependency, out var dependencyStatus) || dependencyStatus != "done")) continue;
+            // A bill item can reference an offline product whose insert is still waiting for its actor or retry.
+            if (row.Table == "bill_items" && row.Op == "insert" && await context.Outbox.AnyAsync(product =>
+                product.Table == "products" && product.Op == "insert" && product.Status != "done" &&
+                context.BillItems.Any(item => item.Id == row.RecordId && item.ProductId == product.RecordId),
+                cancellationToken)) continue;
             // reverse_bill can only reverse entries already posted, including delayed sale children.
             if (row.Table == "bills" && row.Op == "update" && await context.Outbox.AnyAsync(child =>
                 child.Status != "done" && child.Op == "insert" &&

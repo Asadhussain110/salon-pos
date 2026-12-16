@@ -113,7 +113,7 @@ public sealed class CheckoutSaveService(LocalDatabase database, TimeProvider? cl
         foreach (var line in cart.Lines)
         {
             var item = new BillItem(UuidV7.NewGuid(), bill.Id, bill.BranchId, bill.DeviceId,
-                line.ItemType, line.ServiceId, line.ProductId, line.PackageId, line.Description,
+                line.ItemType, line.ServiceId, CheckoutBarcode.ResolveProductId(session.Context, line), line.PackageId, line.Description,
                 line.Quantity, line.UnitPrice, Type(line.DiscountType), line.DiscountValue,
                 line.DiscountAmount, line.LineTotal, line.StaffId, 0m, 0m, 0m, bill.CreatedAt, bill.CreatedBy, default);
             var result = BillMath.ComputeLine(item.Description, item.Quantity, item.UnitPrice, line.DiscountType, item.DiscountValue);

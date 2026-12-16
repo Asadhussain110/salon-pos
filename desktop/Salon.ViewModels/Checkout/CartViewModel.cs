@@ -6,6 +6,7 @@ public sealed record CartLine(Guid LineId, string ItemType, Guid? ServiceId, Gui
     string Description, decimal Quantity, decimal UnitPrice, DiscountType DiscountType, decimal DiscountValue,
     decimal DiscountAmount, decimal LineTotal, Guid? StaffId = null)
 {
+    public string? ProductBarcode { get; init; }
     public string DescriptionHtml => WebUtility.HtmlEncode(Description); public string LineTotalDisplay => MoneyFormatter.Format(LineTotal);
 }
 public sealed record CartSnapshot(IReadOnlyList<CartLine> Lines, decimal Subtotal,
@@ -46,7 +47,20 @@ public sealed class CartViewModel
         get { lock (_gate) return _snapshot.Lines.Count > 0 && _snapshot.Lines.All(line => !NeedsHelper(line)); }
     }
     public void AddService(Guid serviceId, string name, decimal price) => AddCatalogueLine("service", serviceId, null, name, price);
-    public void AddProduct(Guid productId, string name, decimal salePrice) => AddCatalogueLine("product", null, productId, name, salePrice);
+    public void AddProduct(Guid productId, string name, decimal salePrice, string? barcode = null) =>
+        AddCatalogueLine("product", null, productId, name, salePrice, barcode);
+
+    internal void RebindProductIds(Func<CartLine, Guid?> resolve)
+    {
+        lock (_gate)
+        {
+            var lines = _snapshot.Lines.Select(line => line.ProductBarcode is null
+                ? line : line with { ProductId = resolve(line) }).ToList();
+            // A sync remap changes the foreign key without changing the sale or its payments.
+            if (!lines.SequenceEqual(_snapshot.Lines))
+                _snapshot = _snapshot with { Lines = lines.AsReadOnly() };
+        }
+    }
     public void AddCustom(string? description, decimal price)
     {
         var text = Clean(description);
@@ -180,11 +194,16 @@ public sealed class CartViewModel
         }
     }
     private static bool NeedsHelper(CartLine line) => CheckoutRules.RequiresHelper(line.ItemType) && line.StaffId is null;
-    private void AddCatalogueLine(string itemType, Guid? serviceId, Guid? productId, string name, decimal price)
+    private void AddCatalogueLine(string itemType, Guid? serviceId, Guid? productId, string name, decimal price, string? barcode = null)
     {
         var text = Clean(name);
         if (text.Length == 0) throw new BillValidationException("Line description is required");
-        lock (_gate) { var lines = _snapshot.Lines.ToList(); lines.Add(NewLine(itemType, serviceId, productId, null, text, 1m, price)); _snapshot = Mutate(lines); }
+        lock (_gate)
+        {
+            var lines = _snapshot.Lines.ToList();
+            lines.Add(NewLine(itemType, serviceId, productId, null, text, 1m, price) with { ProductBarcode = barcode });
+            _snapshot = Mutate(lines);
+        }
     }
     private static CartLine NewLine(string itemType, Guid? serviceId, Guid? productId, Guid? packageId,
         string description, decimal quantity, decimal unitPrice)
