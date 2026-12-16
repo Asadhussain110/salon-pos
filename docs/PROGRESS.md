@@ -12,7 +12,7 @@
 | 4 | Edge Functions + central migrations 000/001/002/003/004 | done (tag slice-4-done at 44552bd, created once 2026-11-29) | 14 | 2026-11-29 |
 | 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | done (tag slice-5-done, created once 2026-12-12) | 16 | 2026-12-12 |
 | 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | done (tag slice-6-done) | 19 (through close-out 71) | 2026-12-17 |
-| 7 | Desktop till (open/close/approve, top-up, withdrawal, multi-PC late records) | todo | 0 | - |
+| 7 | Desktop till (open/close/approve, top-up, withdrawal, multi-PC late records) | in_progress | 1 | 2026-12-17 |
 | 8 | Desktop money screens (payouts, expenses, payables, suppliers/purchases, dues, write-off, advances, salary/commission, void) | todo | 0 | - |
 | 9 | Desktop staff, commission rules, schedules, leaves, PIN/fingerprint attendance, enrolment | todo | 0 | - |
 | 10 | Desktop owner reports + data export | todo | 0 | - |
@@ -22,7 +22,8 @@
 | 14 | Hardening (E1-E8, perf, a11y, installer, docs) | todo | 0 | - |
 
 ## Iteration Counter
-- Total iterations used: 71 of 250 (52 through slice 5 and 19 in slice 6, 179 remaining).
+- Total iterations used: 72 of 250 (178 remaining).
+- Slice 7.1 desktop +378/-0 including fixtures. TillViewModel 159, SalonRestClient 9, TillTests 210.
 - Budget: 250 (hard cap; raised from 100 by owner amendment 2026-12-08 - see BUDGET_AMENDMENT.md)
 - Slice 4 actual: 14 (4.1, 4.2, 4.3, 4.4, 4.4b, 4.5, 4.6, 4.7 harness hardening, stabilisation 2, independent review, remediation 4.8a/b/c, close-out).
 - Slice 5 actual: 16 (5.1, 5.2, 5.2b, 5.2c, 5.3, 5.4, 5.4b, 5.4c, 5.4d, 5.5, 5.6, 5.6b, 5.7a, 5.7c, 5.7b, close-out 52). Line counts: 5.7a = 316 code+test (172 probe + 144); 5.7c = 413 plus a 63-line harness follow-up; 5.7b = 411 total (AppComposition 168, App shell 70, tests 162 including fixtures). 5.7a is inside ~350; the 5.7c/5.7b cap variances are recorded in CRITIC_LOG.md rather than hidden. Close-out 52 is docs only (evidence, WPF smoke test, owners, tag).
@@ -35,19 +36,23 @@
 - 6.10 from cb8751b: desktop +333/-70, 403 touched including XAML and tests. Checkpoints 12d56e0 (local write and remap) and 752f601 (Windows dialog and delayed sync regression).
 - Forward estimate recorded at 6.9 (owner-directed, 2026-12-08 amendment): 69 used + ~138 remaining = ~207/250, ~43 headroom. Remaining breakdown is the envelope in BUDGET_AMENDMENT.md (6=18; 7=10; 8=18; 9=14; 10=10; 11=12; 12=16; 13=12; 14=14; remediation/regression 25). This replaces the old 56-remaining / 101-of-100 estimate, which the owner judged too low for slices 6-14. Planning figures, not commitments; the cap is a ceiling, not a target. Estimates do not permit skipped verification or weakened tests.
 
-## Requirement Coverage (trace.py, 2026-12-17, 6.10)
-131 requirements, 74 AUTO, 0 manual, 57 uncovered. Exit 1 expected pending later work.
+## Requirement Coverage (trace.py, 2026-12-17, 7.1)
+131 requirements, 79 AUTO, 0 manual, 52 uncovered. Exit 1 expected pending later work.
 
-## Defect Counts by Severity (2026-12-17 slice 6 iteration 6.10, see CRITIC_LOG.md)
+## Defect Counts by Severity (2026-12-17 slice 7 iteration 7.1, see CRITIC_LOG.md)
 | Severity | Open | Closed in remediation |
 |----------|------|-----------------------|
 | CRITICAL/BLOCKER | 0 | none |
 | HIGH/MAJOR | 0 | REV6-1, REV6-2, R68B-1, R68B-2, R64-2, R5-1, R5-2, R5-3 |
-| MEDIUM | 5 | F29, R3RR-5, X3-4, C63B-1, C61-3 (all slice 14; reasons below) |
+| MEDIUM | 6 | C71-5 (slice 7), F29, R3RR-5, X3-4, C63B-1, C61-3 (slice 14) |
 | LOW/MINOR | 23 | REV6-17 closed at close-out; previous dispositions in CRITIC_LOG.md |
 | UNTRIAGED | 0 | none |
 
-## Last Verification Summary (2026-12-17, 6.10)
+## Last Verification Summary (2026-12-17, 7.1)
+
+Gate 629 .NET and 43 Deno passed. Till filter 18 passed including replay. Two mutations detected and restored. No WPF run.
+
+## Prior verification (6.10)
 
 629/629 .NET and 43/43 Deno passed in sequence. Both barcode mutations failed their intended tests and the source was restored by SHA-256. Central fixtures unchanged 18/18. Windows build reported zero warnings and errors, and a fresh loopback profile reached activation and exited 0. Configured checkout and physical barcode hardware await owner verification. Secret scan and protected hashes passed. Trace reported 74 AUTO and 57 later-work gaps. See TEST_EVIDENCE.md.
 
@@ -108,7 +113,7 @@ Query the existing graph before reading large files. Rebuild in a temporary sour
 ```powershell
 $repo = (Get-Location).Path
 $py = "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"
-& $py -m graphify query "CheckoutScreenViewModel ReceiptActions VoidAsync FinishSetupService" --budget 400
+& $py -m graphify query "TillViewModel TillSession LocalMirrors OutboxUpdates" --budget 400
 $snapshot = Join-Path $env:TEMP ('salon-graph-' + [guid]::NewGuid().ToString('N'))
 $excluded = '(?i)(^|[\\/])(?:\.env[^\\/]*|env(?:\.[^\\/]*)?|[^\\/]+\.env(?:\.[^\\/]*)?)(?:[\\/]|$)'
 foreach ($relative in (git -c core.quotepath=false ls-files --cached --others --exclude-standard)) {
@@ -138,10 +143,10 @@ if ($LASTEXITCODE -eq 0) {
 Iteration 70 rebuilt the filtered source snapshot with 4623 nodes, 12457 edges and 224 communities. Graphify renamed 89 communities from hub nodes. The existing mobile/linux/runner/my_application.h parser warning remains.
 
 ## NEXT ACTION
-slice 7 planning (till), awaiting owner approval
+7.2 STEP 1 plan then add FIN-07 close and approval tests in desktop/Salon.Tests/TillCloseTests.cs.
 
 ## How to Resume (fresh session)
-Read PROGRESS.md, CRITIC_LOG.md and the master-prompt sections for slice 7. Wait for owner approval before starting slice 7. Use PowerShell 5.1 and run harness suites serially.
+Read PROGRESS.md, CRITIC_LOG.md and the relevant master sections. Owner approved 7.1 and 7.2 only. Use PowerShell 5.1, SDK 10.0.400 and serial harness suites.
 
 ## Slice 6 close-out — iteration 71
 

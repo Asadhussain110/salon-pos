@@ -254,6 +254,15 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
         catch (JsonException error) { throw new HttpRequestException("Pull response was malformed JSON.", error); }
     }
 
+    public async Task<decimal> TillExpectedAsync(Guid id, ActorSession session, CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_restBaseUri, $"rpc/till_expected?p_session={id}"));
+        Authorize(request, session);
+        using var response = await _http.SendAsync(request, token);
+        response.EnsureSuccessStatusCode();
+        return JsonSerializer.Deserialize<decimal>(await response.Content.ReadAsStringAsync(token));
+    }
+
     private void Authorize(HttpRequestMessage request, ActorSession session)
     {
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);

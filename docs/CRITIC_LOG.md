@@ -4464,3 +4464,30 @@ Section 3 review uses the independent re-check above. Spec fidelity, money, sync
 ### Slice 6 tag record
 
 `slice-6-done` was created once without force at `6bd14f215f6ad579d246b892b8a96bf1575237ba`. The tag includes the independent PASS verdict, close-out verification, backlog ownership and manual-test record. This follow-up records the tag without moving it.
+
+## Slice 7 plan and iteration 72 (7.1), 2026-12-17
+
+1. Owner approved 7.1 and 7.2 only. Budget starts at 71/250. Target about 450 code and test additions each.
+2. 7.1 TillTests first, reuse checkout fixtures and an isolated harness branch. Exercise FIN-01..06 and 19.
+3. TillViewModel uses DeviceIdentityStore and active staff at the branch, no PIN path (1.5/D7/K3).
+4. LocalWriteSession wraps LocalWriteTransaction. Open by count and prior close, store discrepancy reason in note.
+5. F1..3 use till_sessions and till_entries. Send JSON objects, owner_cash_in and owner_withdrawal depend on open.
+6. F4 server till_expected or ADR-002 LocalMirrors estimate including same-PC cash pay. Separate non-cash information.
+7. Verify trial, replay, 3000 capital, 5800 opening adjustment, withdrawal, rollback and 24-hour warning.
+8. 7.2 F6..8 manager/owner close then approval PATCH and results. D4, K4, FIN-05..07. No SQL close reason constraint.
+9. If over budget, 7.3 covers items 9..11 including device_sync_status, late_records_flag, two databases and five-bill trial. GOLDEN E1 omits its cash package and calls the void a fifth bill. Add a separate hand calculation.
+10. Follow with WPF till bindings, licence and interaction checks then independent review. No in-session reviewers or tag.
+
+### 7.1 VERIFY → CRITIQUE → REFINE → RECORD
+
+Switched to critic role after the targeted run. No delegated reviewer, per owner. Evidence labels refer to TEST_EVIDENCE.md.
+
+| ID | Severity | Location and reproduction | Evidence and disposition |
+|---|---|---|---|
+| C71-1 | HIGH | TillViewModel.cs:81 D4/FIN-01 open while prior close waits | reddep showed null dependency. Added close parent and dead guard. FIN01_TillCloseDependency passed. |
+| C71-2 | MEDIUM | TillTests.cs:104 FIN-19 split cash and easypaisa | try1 counted seven instead of eight. Corrected assertion to eight including both payments. FIN05_TillHarness passed also on replay. |
+| C71-3 | MEDIUM | TillTests.cs:160 1.5 branch removal test used owner | reddep and SQL 02:82 show global owner access. Added assigned manager success then removed branch and denied. FIN05_TillRefresh passed. |
+| C71-4 | MEDIUM | TillViewModel.cs:127 FIN-05 cancel an outstanding RPC | Coverage gap in try2. FIN05_TillRefresh now checks loading, cancellation, state cleared and offline recovery. |
+| C71-5 | MEDIUM | GOLDEN.md:15-30 E1 cash package omitted and four sales | Arithmetic 8,300 + 6,000 = 14,300 if package paid cash. Preserve earlier tests. Separate five-sale table required for item 11. Owned by slice 7. |
+
+Checklist 3.2 for this increment. YES spec and money for F1..4, 02:523/733/1045/1390, real owner RLS, cash/non-cash and trial, D1/D4/D7 and branch access. YES atomicity, rollback and replay, actor and licence gate, fixed UI errors, scan, hashes and mutation sensitivity. Adversarial helper, clock rollback, dropped network and duplicate pushes covered. NO overall trace, full UI or E1 exit yet. Close and late sync deferred as planned. N/A unchanged billing maths, credentials, encryption, restore, staff, attendance, portal, functions and performance targets. No dependency or protected-file changes. 72/250 used.
