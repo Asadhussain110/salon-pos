@@ -4261,7 +4261,7 @@ All SQL file hashes verified.
 
 Only this review section in `docs/CRITIC_LOG.md` is committed by explicit path. No product fix, no tag, no push; `opencode.json` untouched.
 
-## Slice 6 iteration 6.9 â€¢ 2026-12-17
+## Slice 6 iteration 6.9 - 2026-12-17
 
 ### PLAN
 1. Reproduce 4e5b8a6 on local PostgREST, Deno and SDK 10.0.400.
@@ -4274,3 +4274,43 @@ Only this review section in `docs/CRITIC_LOG.md` is committed by explicit path. 
 8. Pin receipt columns and tiny BIL-04/05 caps with deliberate mutations.
 9. Revert each high-risk guard independently and verify byte restoration.
 10. Verify serial suites, review 3.2, record all owners and defer BIL-15 to 6.10.
+
+### GENERATE and VERIFY
+
+Independent review 4e5b8a6 consumed iteration 68. Remediation 6.9 is iteration 69 of 250. Local baseline 583/583 .NET, 43/43 Deno. Recreated the deleted review probes from the recorded reproductions. The two RED commits 4f1971a and f7fafd0 precede the corresponding implementation commits f1ed88d and 48e2fc9. For REV6-8/9 the current implementation was correct, so the RED cases in b3dde74 used isolated source mutations. Each mutated file was restored from saved bytes and verified by hash. See TEST_EVIDENCE.md for the failure excerpts and full final commands.
+
+The old unassigned-actor fixture cloned an owner. Its denial case now uses an unassigned manager. P2 separately requires the unlinked owner to succeed. Positive customer fixtures now seed an activated PC. BIL07_SYN01_ValidActorOutboxFailureRollsBack forces an outbox error after validation so an earlier device rejection cannot substitute for a transaction test.
+
+### CRITIQUE and REFINE
+
+Switched to self-critique under section 3 per the owner's no-reviewer instruction. Checked the diff against the reproductions above. The original entries retain file locations, severity and RED evidence. The following dispositions supersede their open labels.
+
+| Finding | Status and evidence |
+|---|---|
+| REV6-1 HIGH | Closed. BIL07_P1_InvalidCustomerActor covers omitted and forged device, unknown actor, inactive, departed, unassigned and wrong branch. The valid path derives device identity inside the write. Removing the staff check failed four probes. |
+| REV6-2 HIGH | Closed. StaffAccess.BranchAccess implements the owner exception and requires an active branch. BIL20_D13_P2_OwnerSignsInOnSecondBranch exercises the shell. BIL06_BIL17_BIL20_P2_UnlinkedBranch covers save, recent and void, with manager/helper denial. Removing the exception failed two probes. |
+| REV6-3 and REV6-4 MEDIUM | Closed. P3 blocks departed owners and managers at load, prefix and commit. P4 covers roster, offline actor lookup and bill save. P2 also checks removal on staff refresh. The common working expression includes left_on. |
+| REV6-5 MEDIUM | Closed. P5 refuses normalized inactive phones without changes. ADR-015 records the owner reactivation boundary. |
+| REV6-6 MEDIUM | OPEN, slice 6.10 by owner instruction. BIL-15 has an enum decision, but no bound create-product action. Begin with CheckoutViewTests and CheckoutScreenViewModel. |
+| REV6-7 MEDIUM | Closed. P7 refuses sharing before audit or launch. Both hand-checked ESC/POS goldens include VOID 17/12/2026 across Karachi midnight. Windows uses the same line input. Removing either guard failed the corresponding probe. |
+| REV6-8 and REV6-9 MEDIUM | Closed. BIL13_ColumnBoundary fails individually at 46 and 30 columns. BIL04_BIL05_TinyBasis fails all six role and line/bill combinations at a 150 percent cap. |
+| REV6-10 LOW | Closed. BIL13_P6_DuplicatePendingParents checks typed failure on print, void and customer dependency selection. No partial action. |
+| REV6-11 LOW | Closed. Both receipt widths pin Credit on this bill. ADR-015 distinguishes this from outstanding dues. |
+| REV6-12 and REV6-13 LOW | Closed. BIL19_Clock checks customer timestamps and counter against fixed UTC. AppComposition passes its clock to checkout. |
+| REV6-14 LOW | Closed. D13_RecoveryRechecksChoices covers conflicting branch, name, till and another main till. R5-5 initially failed on a different retry name. With no local identity and an original pending insert, preserve the queued name and recheck branch and till. R5-5 passed unchanged. |
+| REV6-15 LOW | Closed. LIC03_BIL20_SavedActions covers all five states and local audit, including no actions when locked. LIC05_R5R_4_LicenseWritePause covers grace and read-only renewal. Removed the additional WindowsCheckout write gate for thermal printing. |
+| REV6-16 LOW | Closed. RecentBills preserves safe actor denials, separates device setup from database failures and leaves unexpected exceptions visible at the service boundary. BIL06_BIL07_InactiveBranchBlocksEvenOwner checks the exact denial. |
+| REV6-17 LOW | OPEN, slice 6 close-out after 6.10. Re-check the complete slice independently before deciding 4.1. No tag authorized. |
+
+### Section 3.2 checklist for this change
+
+- Spec YES for the remediated paths. SQL 02 lines 77-85, 125-146, 616-627, 716-727 and 1941-1954 confirm branch access, employment, void and share fields and first-branch seed. D3/D4/D6/D8/D13 and K3/K9 retained. No SQL action order, schema, dependency or excluded product feature added. NO for complete BIL-15 or project trace coverage.
+- Money YES for the affected discount cap and void paths. Tiny-basis and existing full-discount, K9 and ledger harness tests passed. New till, payroll, advances and full E-scenario parity N/A.
+- Sync YES for atomic customer rollback, dependency ambiguity, offline replays, licensing pause and renewal. Existing encryption, clock and restart regressions ran. New Drive restore and extended multi-PC trials N/A.
+- Security YES for actor, role, activation, redaction and scanner checks in scope. NO claim of exhaustive hosted RLS, production authentication or physical security verification. No portal changes.
+- Licensing YES for post-save transitions and open-bill deferral. Attendance and admin changes N/A. Deno regression passed. Adversarial checks include cross-branch staff, stale departure, phone normalization, expiry, duplicate parents and fractional discount rounding.
+- Quality YES for Windows build, serial suites, whitespace check and seven mutation reversals. Physical devices, configured WPF and performance benchmarks not verified. No new performance target or standalone lint configuration.
+
+### RECORD
+
+617/617 .NET, 43/43 Deno, 18/18 central fixture tables unchanged. Trace 74 AUTO, 0 manual and 57 uncovered of 131. Two review items remain open, one MEDIUM and one LOW. The next action is slice 6 iteration 6.10, barcode create-product flow.

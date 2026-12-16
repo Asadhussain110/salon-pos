@@ -10,6 +10,33 @@ namespace Salon.Tests;
 public sealed partial class CheckoutSaveTests
 {
     [Fact]
+    public void BIL07_SYN01_ValidActorOutboxFailureRollsBack()
+    {
+        using var db = Open("customer-rollback"); var f = Seed(db);
+        using var c = Context(db);
+        c.Database.ExecuteSqlRaw("create trigger reject before insert on outbox begin select raise(abort,'private'); end;");
+        Assert.Throws<CustomerWriteException>(() => new LocalCustomerDirectory(db)
+            .CreateOrGet("Guest", "03211234567", f.Actor, f.Device));
+        Assert.Equal(f.Customer, Assert.Single(c.Customers).Id);
+        Assert.Empty(c.Outbox);
+    }
+
+    [Fact]
+    public void BIL06_BIL07_InactiveBranchBlocksEvenOwner()
+    {
+        using var db = Open("closed"); var f = Seed(db);
+        using var c = Context(db);
+        c.Entry(c.Branches.Single()).Property(x => x.IsActive).CurrentValue = false;
+        c.SaveChanges();
+        Assert.Empty(new LocalCheckoutStaff(db).ActiveForBranch(f.Branch));
+        Assert.Throws<CustomerWriteException>(() => new LocalCustomerDirectory(db)
+            .CreateOrGet("Guest", "03001234567", f.Actor));
+        var error = Assert.Throws<CheckoutSaveException>(() => new ReceiptActions(db, () => false).Recent(f.Actor));
+        Assert.Equal("Active staff assigned to this branch are required.", error.Message);
+        Assert.Empty(c.Outbox);
+    }
+
+    [Fact]
     public void BIL19_Clock()
     {
         using var db = Open("clock"); var f = Seed(db);

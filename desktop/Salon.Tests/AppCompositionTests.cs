@@ -102,7 +102,7 @@ public sealed class AppCompositionTests : IDisposable
         using var api = new SetupHandler(actor, Guid.NewGuid(), second) { SubjectMatches = true, TwoBranches = true };
         using var http = new HttpClient(api);
         await using var app = await ComposeAsync(new FakeHeartbeat(), new FakeTimer(), actor, centralHttp: http, licenses: new FakeLicenses());
-        var hardware = app.CreateCheckoutHardware(_ => false, null, () => false, () => false, (_, _, _, _) => { }, null!);
+        var hardware = app.CreateCheckoutHardware(_ => false, null, () => false, () => false, (_, _, _, _) => { }, new TestOutput());
         var shell = new ShellViewModel(app, staff => new(app, staff, hardware)) { Email = "fixture@example.test" };
         await shell.SignInForSetupAsync("fixture-password");
         await shell.SelectSetupBranchAsync(second);
@@ -113,6 +113,11 @@ public sealed class AppCompositionTests : IDisposable
         await shell.AuthenticateAsync("fixture-password", true);
         Assert.NotNull(shell.Till);
         Assert.Empty(hardware.Receipts.Recent(actor));
+        using var db = new SalonDbContext(app.Database.CreateContextOptions<SalonDbContext>());
+        db.Entry(db.Staff.Single()).Property(x => x.LeftOn).CurrentValue = new DateOnly(2026, 6, 1);
+        db.SaveChanges();
+        await shell.RefreshAsync();
+        Assert.Empty(shell.Staff);
     }
 
     [Theory]
