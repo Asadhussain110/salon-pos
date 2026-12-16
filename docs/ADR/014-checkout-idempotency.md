@@ -14,10 +14,16 @@ to be allocated and burned before the checkout write transaction.
 It is the idempotency key for that checkout attempt and is used directly as `bills.id`. Child
 `bill_items`/`bill_payments` ids and all outbox ids are independently generated UUIDv7 values.
 
-The key rotates on each accepted sale-affecting edit, including line add/remove, quantity, line/bill
-discount, package expansion, customer, tax and clear. Helper assignment and staff-directory
-refresh do not change the amount due and therefore do not rotate it. A saved, unchanged cart can
-be submitted again safely. Payment edits alone keep the key. The first successful submission wins.
+Amended 2026-12-16 (6.4r, BIL-06/K8). Each accepted cart edit starts a new sale
+with a new UUIDv7 and cart revision. This includes helper changes and changes to the
+staff directory. A new cart snapshot carries forward the lines still valid for checkout,
+clears unavailable helpers, and invalidates old payments and cash tendered. Enter payment
+again to sell it. No cart can edit an earlier bill or its commission attribution.
+An equivalent directory refresh, same helper or rejected edit preserves the key.
+
+Payment entry alone keeps the key to protect retries. The note is a save argument outside
+the cart. A retry with a different cleaned note fails explicitly and requires a new cart.
+An identical retry returns the original bill, even at the credit limit.
 
 `CheckoutSaveService` checks for a committed bill before preflight readiness, since a successful credit sale can itself exhaust the credit limit. Before a new write it validates readiness, allocates a number and checks again inside `LocalWriteSession` after ADR-003's
 number allocation. A sequential duplicate returns the existing bill with `AlreadySaved=true` and

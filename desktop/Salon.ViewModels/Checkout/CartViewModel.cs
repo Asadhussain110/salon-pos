@@ -34,7 +34,7 @@ public sealed class CartViewModel
     private int _revision;
     private IReadOnlyList<CheckoutStaff> _staff = [];
     public CartSnapshot Snapshot { get { lock (_gate) return _snapshot; } }
-    /// <summary>C63-1: increments on every total/customer/tax change; payment state binds to it.</summary>
+    /// <summary>C63-1: increments on every sale edit including staff changes; payment state binds to it.</summary>
     public int Revision { get { lock (_gate) return _revision; } }
     public Guid? CustomerId { get { lock (_gate) return _snapshot.CustomerId; } }
     public IReadOnlyList<CartLine> LinesMissingHelper
@@ -155,12 +155,14 @@ public sealed class CartViewModel
         ArgumentNullException.ThrowIfNull(staff);
         lock (_gate)
         {
-            _staff = staff.GroupBy(person => person.Id).Select(group => group.First()).ToList();
+            var next = staff.GroupBy(person => person.Id).Select(group => group.First()).ToList();
+            if (next.ToHashSet().SetEquals(_staff)) return;
+            _staff = next;
             var valid = _staff.Select(person => person.Id).ToHashSet();
             var lines = _snapshot.Lines
                 .Select(line => line.StaffId is Guid id && !valid.Contains(id) ? line with { StaffId = null } : line)
                 .ToList();
-            _snapshot = Rebuild(lines);
+            _snapshot = Mutate(lines);
         }
     }
     public void AssignHelper(Guid lineId, Guid staffId)
@@ -172,8 +174,9 @@ public sealed class CartViewModel
             var lines = _snapshot.Lines.ToList();
             var index = lines.FindIndex(line => line.LineId == lineId);
             if (index < 0) throw new BillValidationException("Cart line not found");
+            if (lines[index].StaffId == staffId) return;
             lines[index] = lines[index] with { StaffId = staffId };
-            _snapshot = Rebuild(lines);
+            _snapshot = Mutate(lines);
         }
     }
     private static bool NeedsHelper(CartLine line) => CheckoutRules.RequiresHelper(line.ItemType) && line.StaffId is null;

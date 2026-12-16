@@ -24,23 +24,24 @@ public sealed class CheckoutSaveService(LocalDatabase database, TimeProvider? cl
         if (actorStaffId == Guid.Empty) throw new CheckoutSaveException("An acting staff member is required.");
         try
         {
+            var cleanNote = CleanNote(note);
             var cart = checkout.Snapshot;
             var payments = checkout.Payments;
             var existing = database.ReadForWrite(() =>
             {
                 using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
                 // An already charged credit sale can now be at the limit.
-                if (Find(context, cart.CheckoutId) is { } saved) return saved;
+                if (Find(context, cart.CheckoutId, cleanNote) is { } saved) return saved;
                 RequireReady(checkout.ReadyToSave(isSharing));
                 CustomerInsert(context, cart.CustomerId);
                 return null;
             });
             if (existing != null) return existing;
-            var cleanNote = CleanNote(note);
+            // ADR-003 allocates only after preflight.
             var billNo = BillNumberCounter.Next(database);
             using var session = LocalWriteSession.Begin(database, actorStaffId);
             var db = session.Context;
-            if (Find(db, cart.CheckoutId) is { } raced) return raced;
+            if (Find(db, cart.CheckoutId, cleanNote) is { } raced) return raced;
             var identity = DeviceIdentityStore.GetRequired(db);
             if (!billNo.StartsWith(identity.BillPrefix + "-", StringComparison.Ordinal))
                 throw new CheckoutSaveException("Checkout device changed.");
@@ -116,10 +117,13 @@ public sealed class CheckoutSaveService(LocalDatabase database, TimeProvider? cl
     {
         if (!readiness.IsReady) throw new CheckoutSaveException("Checkout is not ready to save.", readiness.Blockers);
     }
-    private static CheckoutSaveResult? Find(SalonDbContext context, Guid billId)
+    private static CheckoutSaveResult? Find(SalonDbContext context, Guid billId, string? note)
     {
         var bill = context.Bills.AsNoTracking().SingleOrDefault(row => row.Id == billId);
-        return bill is null ? null : new(bill.Id, bill.BillNo, bill.Total, true);
+        if (bill is null) return null;
+        if (bill.Note != note)
+            throw new CheckoutSaveException("Bill already saved. Start a new cart to change the note.");
+        return new(bill.Id, bill.BillNo, bill.Total, true);
     }
     private static string Type(DiscountType type) => type switch
     {
