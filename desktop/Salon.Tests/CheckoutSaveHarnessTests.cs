@@ -179,6 +179,27 @@ public sealed partial class CheckoutSaveTests
         }
     }
 
+    [Fact(DisplayName = "BIL-08/D1: invariant money strings round trip through Postgres numeric without a fixed scale")]
+    public async Task BIL08_R647_DecimalRoundTrip()
+    {
+        using var db = Open("scale"); var f = Seed(db);
+        var cart = Cart(f);
+        cart.SetBillDiscount(DiscountType.Percent, 33.33m, "owner");
+        var vm = Pay(db, cart, new PaymentLine("cash", 666.70m));
+        new CheckoutSaveService(db).Save(vm, f.Actor);
+        using var context = Context(db);
+        var payload = context.Outbox.Single(row => row.Table == "bills").Payload;
+        using var json = System.Text.Json.JsonDocument.Parse(payload);
+        foreach (var (key, amount) in new[] { ("subtotal", 1000m), ("discount_amount", 333.30m), ("total", 666.70m) })
+        {
+            var value = json.RootElement.GetProperty(key);
+            Assert.Equal(System.Text.Json.JsonValueKind.String, value.ValueKind);
+            Assert.Equal(amount, decimal.Parse(value.GetString()!, System.Globalization.CultureInfo.InvariantCulture));
+            Assert.Equal(amount, await ScalarAsync<decimal>(
+                "select (@payload::jsonb ->> @key)::numeric(12,2)", ("payload", payload), ("key", key)));
+        }
+    }
+
     private sealed class ActiveLicense : IIdleLicenseStateProvider
     {
         public LicenseStateResult? Current { get; } = new(
