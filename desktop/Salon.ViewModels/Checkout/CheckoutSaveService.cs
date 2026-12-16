@@ -58,7 +58,7 @@ public sealed class CheckoutSaveService(LocalDatabase database, TimeProvider? cl
             var bill = new Bill(cart.CheckoutId, billNo, identity.BranchId, identity.DeviceId, cart.CustomerId,
                 customer?.FullName, customer?.Phone, cart.Subtotal, Type(cart.BillDiscountType),
                 cart.BillDiscountValue, cart.BillDiscountAmount, cart.TaxAmount, cart.Total,
-                "completed", null, null, null, cleanNote, now, actorStaffId, now);
+                "completed", null, null, null, cleanNote, now, actorStaffId, default);
             Stage(session, bill, cart, payments);
             session.Commit();
             return new(bill.Id, billNo, bill.Total, false);
@@ -94,7 +94,7 @@ public sealed class CheckoutSaveService(LocalDatabase database, TimeProvider? cl
             var item = new BillItem(UuidV7.NewGuid(), bill.Id, bill.BranchId, bill.DeviceId,
                 line.ItemType, line.ServiceId, line.ProductId, line.PackageId, line.Description,
                 line.Quantity, line.UnitPrice, Type(line.DiscountType), line.DiscountValue,
-                line.DiscountAmount, line.LineTotal, line.StaffId, 0m, 0m, 0m, bill.CreatedAt, bill.CreatedBy, bill.CreatedAt);
+                line.DiscountAmount, line.LineTotal, line.StaffId, 0m, 0m, 0m, bill.CreatedAt, bill.CreatedBy, default);
             var result = BillMath.ComputeLine(item.Description, item.Quantity, item.UnitPrice, line.DiscountType, item.DiscountValue);
             if (result.DiscountAmount != item.DiscountAmount || result.LineTotal != item.LineTotal ||
                 item.LineTotal > MaxMoney || item.DiscountAmount > MaxMoney)
@@ -110,7 +110,7 @@ public sealed class CheckoutSaveService(LocalDatabase database, TimeProvider? cl
         foreach (var line in payments)
         {
             var payment = new BillPayment(UuidV7.NewGuid(), bill.Id, bill.BranchId, bill.DeviceId,
-                line.Method, line.Amount, line.Reference, bill.CreatedAt, bill.CreatedBy, bill.CreatedAt);
+                line.Method, line.Amount, line.Reference, bill.CreatedAt, bill.CreatedBy, default);
             attributed.Add(new PaymentInput(payment.Method, payment.Amount));
             session.Add(payment, "bill_payments", "insert", payment.Id, parent.Id);
         }
