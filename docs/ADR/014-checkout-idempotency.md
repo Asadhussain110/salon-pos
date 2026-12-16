@@ -32,3 +32,5 @@ but the second transaction finds the committed bill and writes nothing.
 - Server schema is unchanged. The server sees a normal client-generated UUIDv7 `bills.id`.
 - Reusing a `CartSnapshot` object is the supported idempotency boundary. Constructing a fresh
   cart is a new sale and intentionally gets a new key.
+
+- D4 orders an offline customer insert before its bill and the bill before items and payments. Preflight rejects a dead customer insert before allocation. The sale transaction checks again and records the pending or inflight parent outbox ID. Only a completed parent releases the sale.

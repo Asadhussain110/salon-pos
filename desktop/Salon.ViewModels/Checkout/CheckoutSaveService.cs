@@ -32,6 +32,7 @@ public sealed class CheckoutSaveService(LocalDatabase database, TimeProvider? cl
                 // An already charged credit sale can now be at the limit.
                 if (Find(context, cart.CheckoutId) is { } saved) return saved;
                 RequireReady(checkout.ReadyToSave(isSharing));
+                CustomerInsert(context, cart.CustomerId);
                 return null;
             });
             if (existing != null) return existing;
@@ -67,9 +68,20 @@ public sealed class CheckoutSaveService(LocalDatabase database, TimeProvider? cl
         }
     }
 
+    private static Guid? CustomerInsert(SalonDbContext db, Guid? customerId)
+    {
+        if (customerId is not Guid id) return null;
+        var parent = db.Outbox.AsNoTracking()
+            .Where(row => row.Table == "customers" && row.Op == "insert" && row.RecordId == id && row.Status != "done")
+            .Select(row => new { row.Id, row.Status }).SingleOrDefault();
+        if (parent?.Status == "dead")
+            throw new CheckoutSaveException("Resolve the customer sync error before saving this bill.");
+        return parent?.Id;
+    }
+
     private static void Stage(LocalWriteSession session, Bill bill, CartSnapshot cart, IReadOnlyList<PaymentLine> payments)
     {
-        var parent = session.Add(bill, "bills", "insert", bill.Id);
+        var parent = session.Add(bill, "bills", "insert", bill.Id, CustomerInsert(session.Context, bill.CustomerId));
         var lines = new List<LineResult>();
         foreach (var line in cart.Lines)
         {
