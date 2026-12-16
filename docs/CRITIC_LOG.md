@@ -4068,3 +4068,195 @@ Section 3.2 review reused the BIL-17/20 and D9 contracts. The selected bill path
 ### STEP 6 RECORD
 
 67 of 250 iterations used. Desktop +618/-32, 650 lines touched. R68-4 closed. NEXT ACTION is slice 6 independent end-of-slice review (DeepSeek, own session). No slice exit or tag decision in this iteration.
+
+## Independent end-of-slice review, slice 6
+
+Review date: 2026-12-16. Scope: `slice-5-done` (`7234f92`) through HEAD `aaeb27e` (slice-6 iterations 6.1-6.8b). Method: read-only source/schema review, temporary failing probe tests, four temporary source mutations, then final serial verification. Product code, tests, SQL, `docs/MASTER_PROMPT.md` and `opencode.json` were not changed; no tag or push was made. Findings below are new and open; R65-4/R65-5 accepted decisions and R64/R67/R68 fixes are not re-reported.
+
+### Verdict
+
+| Severity | Open |
+|---|---:|
+| CRITICAL | 0 |
+| HIGH | 2 |
+| MEDIUM | 7 |
+| LOW | 8 |
+| **Total** | **17** |
+
+**Slice 6 is not exit-ready under master prompt 4.1.** Two open HIGH findings violate permissions/access, and two required behaviours (80 mm receipt wrapping and percent-discount cap) survive their own targeted mutations through the full 583-test suite. No `slice-6-done` tag was created.
+
+### Findings
+
+#### REV6-1 — HIGH — Customer creation is an unauthenticated write path
+- **Location:** `desktop/Salon.Services/Checkout/CustomerDirectory.cs:48-68`; root enabler `desktop/Salon.Data/LocalWriteSession.cs:28-32`.
+- **Wrongness:** `CreateOrGet` accepts an arbitrary `actorStaffId` and optional `deviceId` and never calls `CheckoutActor.Require`. `LocalWriteSession.Begin` rejects only `Guid.Empty`, so an unknown, inactive, departed, wrong-branch or unassigned staff GUID can insert a `customers` row plus outbox row with forged `created_by`/`device_id`. The optional device id is also not checked against `DeviceIdentityStore.GetRequired`.
+- **Refs:** BIL-07, BIL-19, D8, D13; permission matrix 1.5.
+- **Reproduction/evidence:** Temporary probe `ReviewSlice6ProbeTests.P1_UnassignedActorCannotCreateCustomer` and `P1_DepartedActorCannotCreateCustomer` both failed: `Assert.NotNull() Failure: Value is null`; customer and outbox rows were written. Probe file was deleted after capture.
+- **Fix direction:** Require the active branch actor inside the same write session and validate device identity against the local device row; inject the clock for line 59.
+
+#### REV6-2 — HIGH — Owner branch access contradicts itself across setup, roster and checkout
+- **Location:** `desktop/Salon.Services/Setup/FinishSetupService.cs:26-29,84-97`; `desktop/Salon.Services/Checkout/CheckoutStaff.cs:14-23`; `desktop/Salon.ViewModels/Checkout/ReceiptActions.cs:56-60`; `desktop/Salon.ViewModels/AppComposition.cs:133-139`; SQL comment/seed `sql/02_salon_template.sql:141,1953`.
+- **Wrongness:** Setup and staff listing treat an owner as authorised for every branch without a `staff_branches` link (matching SQL "owner automatically sees all" and `bootstrap_owner` linking only the first branch). `CheckoutActor.Require` and `ReadStaff` instead require a `staff_branches` row for every role, including owner. An owner who successfully finishes setup on an unlinked branch is listed by `ActiveForBranch` but rejected by Recent, Void, Print, Share, Checkout and branch login.
+- **Refs:** BIL-06, BIL-20, D3, D13, permission matrix 1.5, SEC.
+- **Reproduction/evidence:** Temporary probe `P2_OwnerFinishSetupOnUnlinkedBranchCanStillUseCheckoutBranch` succeeded through `CompleteAsync(secondBranch)` and `ActiveForBranch` listing, then failed at `ReceiptActions.Recent(owner)` with `Actual: Salon.ViewModels.CheckoutSaveException: Recent bills are unavailable on this PC.`
+- **Fix direction:** Use one owner rule everywhere (owner is branch-authorized in all active branches, or setup explicitly creates the branch link and SQL/RLS is reconciled); update `CheckoutActor.Require`, `ReadStaff`, setup and staff listing together.
+
+#### REV6-3 — MEDIUM — Left staff remain in checkout helper directory
+- **Location:** `desktop/Salon.Services/Checkout/CheckoutStaff.cs:19-20`; schema `sql/02_salon_template.sql:125-139` has no automatic `is_active` update on `left_on`.
+- **Wrongness:** `ActiveForBranch` filters `IsActive` only and omits `LeftOn == null`, so a departed staff member whose stale row still has `is_active=true` can be selected as helper on new bills. This disagrees with `ReadStaff` and `CheckoutActor.Require`, which both exclude `LeftOn != null`.
+- **Refs:** BIL-06, STF-04, D13.
+- **Reproduction/evidence:** Temporary probe `P4_DepartedStaffHiddenFromHelperDirectory` failed: `Assert.DoesNotContain() Failure: Filter matched in collection` for helper with `LeftOn = 2026-06-01`.
+- **Fix direction:** Add `row.LeftOn == null` to `ActiveForBranch`.
+
+#### REV6-4 — MEDIUM — Left owner/manager can finish device setup
+- **Location:** `desktop/Salon.Services/Setup/FinishSetupService.cs:84-90` (`Actor()` checks `IsActive` only).
+- **Wrongness:** A departed owner or manager with stale `is_active=true` can load branches, suggest a prefix and complete setup, writing `devices` and activating local identity. `EnsureBranchAccess` does not check `LeftOn` either; other services reject `LeftOn != null`.
+- **Refs:** D13, BIL-06, permission matrix 1.5.
+- **Reproduction/evidence:** Temporary probe `P3_LeftOnOwnerCannotFinishSetup` failed: expected `FinishSetupException`, actual `null` (`LoadBranchesAsync` succeeded for owner with `LeftOn = 2026-06-01`).
+- **Fix direction:** Require `actor.LeftOn == null` in `Actor()` (and keep the same rule in branch access).
+
+#### REV6-5 — MEDIUM — `CreateOrGet` returns an inactive customer that later blocks checkout
+- **Location:** `desktop/Salon.Services/Checkout/CustomerDirectory.cs:56-58`; `desktop/Salon.ViewModels/Checkout/CheckoutSaveService.cs:60-62`; `desktop/Salon.ViewModels/Checkout/CustomerLookupViewModel.cs:29-34`.
+- **Wrongness:** Phone lookup returns an existing customer regardless of `IsActive`. The UI selects it, but saving rejects inactive customers ("The selected customer is unavailable."), search hides inactive rows and a new customer with that phone cannot be created because lookup always returns the inactive row. This is a checkout dead end for a reused phone number.
+- **Refs:** BIL-07, BIL-19, D8.
+- **Reproduction/evidence:** Temporary probe `P5_InactiveCustomerNotReturnedByCreateOrGet` failed: `Assert.True() Failure` (`created.IsActive` was `false`).
+- **Fix direction:** Filter active customers and define the inactive-phone behaviour explicitly (reactivate/allow replacement or return a typed blocking error), rather than returning an unusable row.
+
+#### REV6-6 — MEDIUM — Unknown barcode offers create-product only as text; WPF flow is absent
+- **Location:** `desktop/Salon.Services/Checkout/CheckoutBarcode.cs:28-29`; `desktop/Salon.ViewModels/Checkout/CheckoutScreenViewModel.cs:131-142`; `desktop/Salon.App/CheckoutView.xaml:36-37` and `CheckoutView.xaml.cs:39-45`; dead component `desktop/Salon.App/BarcodeEntry.cs:29-48`.
+- **Wrongness:** The service returns `OfferCreate` for manager/owner, but the bound checkout screen only displays `"Product not found. Add the barcode in product setup."` with no create-product command or navigation. `BarcodeEntry` defines `CreateProductRequested` but is unreferenced. BIL-15 requires unknown barcode to offer "create product" to manager/owner.
+- **Refs:** BIL-15, UXX, LIC-08 feature flag.
+- **Reproduction/evidence:** Static code/uses search (`rg` found `BarcodeEntry` only in its own file; existing `CheckoutActionTests.BIL15_Barcode` asserts only the enum result, not the UI action). Not verified with a running WPF probe.
+- **Fix direction:** Wire a manager/owner create-product command/dialog into the bound checkout screen and add a failing UI/ViewModel test; delete or bind the dead `BarcodeEntry` path.
+
+#### REV6-7 — MEDIUM — Voided bills reprint and share as if still valid
+- **Location:** `desktop/Salon.Services/Checkout/ReceiptRenderer.cs:13-35`; `desktop/Salon.ViewModels/Checkout/BillSharing.cs:20-43`; `desktop/Salon.ViewModels/Checkout/RecentBillsViewModel.cs:26-31`.
+- **Wrongness:** Neither the receipt renderer nor the share template checks `bill.Status == "void"`/`VoidReason`/`VoidedAt`. A voided bill can still be printed with no VOID marker and shared with `"Thank you ... Total ..."` text; Recent bills keeps print/share enabled for voided rows (only void commands check status).
+- **Refs:** BIL-13, BIL-17, BIL-20, D6 (nothing deleted; reversal visibility).
+- **Reproduction/evidence:** Temporary probe `P7_VoidedReprintAndShareIdentifyVoid` failed: printed receipt had no case-insensitive `"VOID"`, and share URI did not contain `"void"`.
+- **Fix direction:** Render void status/reason/time on receipts/shared text and either block or explicitly confirm reprint/share of voided bills with a test.
+
+#### REV6-8 — MEDIUM — 80 mm ESC/POS golden does not test the 48-column width
+- **Location:** `desktop/Salon.Tests/ReceiptTests.cs:12-13,30-34`; `desktop/Salon.Services/Checkout/ReceiptRenderer.cs:78-83`.
+- **Wrongness:** The 80 mm golden header is only 37 characters (`ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789?`), so it never reaches the claimed 48-column wrap. The golden is valid for content and 58 mm/32-column wrapping only; the 80 mm width constant is not pinned.
+- **Refs:** BIL-13, UXX-01, UXX-02, SEC-05, master 4.1 item 4.
+- **Reproduction/evidence:** Mutation A changed `80 => 48` to `80 => 46`. `ReceiptTests` passed 2/2 and the full suite passed 583/583 (`Passed! - Failed: 0, Passed: 583`). Restored with `git checkout --`; source unchanged.
+- **Fix direction:** Include a line longer than 48 characters in the 80 mm golden and assert exact newline placement at columns 48/49; add a focused width test.
+
+#### REV6-9 — MEDIUM — Percent-discount >100 guard is not pinned and has a tiny-basis gap
+- **Location:** `desktop/Salon.Core/BillMath.cs:194-200`; `desktop/Salon.Tests/BillMathTests.cs:53-58`; `CheckoutDiscountTests.cs:32-46,99-112`.
+- **Wrongness:** The explicit `percent > 100m` check is not independently exercised: tests use large bases where the downstream `amount > basis` check also throws. For a tiny basis where `Round2(basis * percent / 100)` equals basis (e.g. 100.01% on 0.01), the explicit cap is the only guard and an over-100% discount value can be accepted (though the amount never exceeds basis).
+- **Refs:** BIL-04, BIL-05, D5, master 4.1 item 4.
+- **Reproduction/evidence:** Mutation C changed `percent > 100m` to `percent > 150m`. Full suite passed 583/583 (`Passed! - Failed: 0, Passed: 583`). Restored with `git checkout --`.
+- **Fix direction:** Add a direct tiny-basis/over-100 percent rejection test (and assert the specific validation, not just any `BillValidationException`), then keep the explicit guard.
+
+#### REV6-10 — LOW — Duplicate pending parent outbox rows throw raw `InvalidOperationException`
+- **Location:** `desktop/Salon.ViewModels/Checkout/ReceiptActions.cs:38-40,46-47`; `BillVoid.cs:60-61,34`; `CheckoutSaveService.cs:94-96,84-85`.
+- **Wrongness:** `SingleOrDefault` over pending parent outbox rows throws an untyped `InvalidOperationException` when duplicates exist, outside the catch filters that map to `CheckoutSaveException`. The caller/UI receives an unwrapped exception instead of a safe typed failure.
+- **Refs:** D4, SYN-01, BIL-13, BIL-17.
+- **Reproduction/evidence:** Temporary probe `P6_DuplicatePendingBillInsertIsTypedNotRawInvalidOperation` failed: expected `Salon.ViewModels.CheckoutSaveException`, actual `System.InvalidOperationException`; no print occurred.
+- **Fix direction:** Select the canonical pending parent deterministically (or return a typed consistency error) and cover duplicate pending rows in tests.
+
+#### REV6-11 — LOW — "Credit balance" on receipt is only this bill's credit payment sum
+- **Location:** `desktop/Salon.Services/Checkout/ReceiptRenderer.cs:32-33`.
+- **Wrongness:** The line labelled `Credit balance` prints `sum(payments where method == "credit")`, not the customer's resulting outstanding dues/balance. A customer with prior dues or a partial repayment sees a misleading "balance". BIL-13 says "balance on credit"; BIL-09 says the screen shows the resulting balance; the intended receipt meaning is ambiguous.
+- **Refs:** BIL-09, BIL-13.
+- **Reproduction/evidence:** Static code review; no probe because the requirement wording is ambiguous. Golden `ReceiptTests` pins the current sum (`Credit balance: PKR 1,000` for a PKR 1,000 credit payment).
+- **Fix direction:** Clarify with owner; either label as "Credit on this bill" or compute/display the customer's resulting outstanding balance from the local dues mirror.
+
+#### REV6-12 — LOW — Customer timestamps bypass injected clock
+- **Location:** `desktop/Salon.Services/Checkout/CustomerDirectory.cs:59`.
+- **Wrongness:** `CreateOrGet` uses ambient `DateTimeOffset.UtcNow` instead of an injected `TimeProvider`, unlike `CheckoutSaveService`, `ReceiptActions` and receipt/share tests. Deterministic time tests cannot control customer `created_at`/`updated_at`; future BIL-19 time assertions are fragile.
+- **Refs:** BIL-19, D1, ADR-003.
+- **Reproduction/evidence:** Static (`LocalCustomerDirectory` constructor has no clock parameter; line 59 calls `UtcNow`). No runtime probe.
+- **Fix direction:** Inject `TimeProvider` with `TimeProvider.System` default and use `GetUtcNow()`.
+
+#### REV6-13 — LOW — Bill counter timestamp bypasses injected clock
+- **Location:** `desktop/Salon.Data/BillNumberCounter.cs:67`.
+- **Wrongness:** `bill_counter.updated_at` uses `DateTimeOffset.UtcNow` rather than a clock/`TimeProvider`. Number allocation order itself is accepted ADR-003 behaviour; this is a time-source inconsistency like REV6-12.
+- **Refs:** BIL-19, ADR-003.
+- **Reproduction/evidence:** Static review; no probe.
+- **Fix direction:** Pass the operation clock/TimeProvider into `Next` (or the database write path) for the counter timestamp.
+
+#### REV6-14 — LOW — Finish-setup existing-device recovery ignores requested choices
+- **Location:** `desktop/Salon.Services/Setup/FinishSetupService.cs:57-66,69-70`.
+- **Wrongness:** On crash recovery (`existing is not null`), the service ignores the requested `branchId`/`deviceName`/`isMainTill` and returns the saved device values without rechecking the one-main-till rule. A retry with changed inputs can silently activate a different branch/name/main-till state than requested. The requested branch is still access-checked at line 55, and the existing branch at line 64, so this is a UX/consistency issue rather than privilege bypass.
+- **Refs:** D13, R5-5, BIL-11.
+- **Reproduction/evidence:** Static review; no probe. Existing `PresentationSetupTests` do not assert changed-input retry on the existing path.
+- **Fix direction:** On existing-device recovery, either reject mismatched branch/name/main-till or explicitly return/confirm the saved identity; add a test for mismatch and main-till conflict.
+
+#### REV6-15 — LOW — Saved-bill print/share/drawer gated by new-business licence state
+- **Location:** `desktop/Salon.ViewModels/AppComposition.cs:159`; `desktop/Salon.ViewModels/Checkout/ReceiptActions.cs:26`; `desktop/Salon.ViewModels/Checkout/CheckoutBillActions.cs:7-10`; `RecentBillsViewModel.cs:26-32`; `ShellRoute.cs:18-26`.
+- **Wrongness:** `Writable()` checks only `IsNewBusinessWriteAllowed`, while `ShellRoute.Resolve` also requires `IsCheckoutAllowed` and `EffectiveState < ReadOnly`; `CheckoutBillActions` additionally depends on `CheckoutScreenViewModel.Writable` (= `Route.CanStartBill`). After a bill is saved, a licence transition to read_only (or non-writable state) hides Print/Thermal/Share/Drawer and makes `ReceiptActions.Record` throw "Bill activity is unavailable in this licence state." LIC-03 says read_only is "reports/view only, no new bills"; whether receipt reprint/share of an already-saved bill should remain available is a design question, but the two predicate definitions disagree and are untested together.
+- **Refs:** LIC-03, BIL-13, BIL-20, D4, LIC-08.
+- **Reproduction/evidence:** Static review; not runtime-probed. Existing tests cover route states and separate hardware gates, not a save→read_only transition with saved-bill actions.
+- **Fix direction:** Define the intended licence rule for saved-bill activity, use one shared predicate, and add transition tests.
+
+#### REV6-16 — LOW — Recent-bills catch-all masks distinct failures
+- **Location:** `desktop/Salon.ViewModels/Checkout/RecentBills.cs:12-31`.
+- **Wrongness:** The `catch (Exception)` rewrites every exception (device identity missing, actor/branch denied, SQLite busy, schema/query error) as `"Recent bills are unavailable on this PC."`, losing message/type and making diagnosis and assertions imprecise. Probe P2 demonstrated the misleading generic error for an owner branch-authorisation failure.
+- **Refs:** BIL-20, SEC, error-hygiene checklist.
+- **Reproduction/evidence:** Static code plus P2 failure output (`Actual: ... CheckoutSaveException: Recent bills are unavailable on this PC.`). No dedicated probe.
+- **Fix direction:** Catch known safe exception types, preserve fixed user-safe text with distinct diagnostics, and let programmer errors surface in tests/logs without secrets/PII.
+
+#### REV6-17 — LOW — Slice 6 exit gate not met (process/evidence)
+- **Location:** `docs/PROGRESS.md:78-130`; git refs/HEAD `aaeb27e`; `docs/CRITIC_LOG.md`; master prompt 4.1.
+- **Wrongness:** HEAD has 44 slice-6 commits from `slice-5-done`, no `slice-6-done` tag (tags stop at `slice-5-done`), PROGRESS records 67/250 iterations with recorded cap overages (6.1, 6.4a2, 6.8), and this review leaves 2 open HIGH findings plus two surviving test mutations. Master 4.1 requires 0 open CRITICAL/HIGH and passing tests that fail when behaviour is removed, plus updated PROGRESS/CRITIC_LOG/REQUIREMENTS and a `slice-6-done` tag only on exit.
+- **Refs:** Master 4.1 items 1-5, 3.2, 2.4.
+- **Reproduction/evidence:** `git tag --list "slice-*"` lists only `slice-0-done` through `slice-5-done`; `git diff --shortstat slice-5-done..HEAD -- desktop` = 86 files changed, 6300 insertions, 130 deletions; final baseline is green (583/583 .NET, 43/43 Deno, 18/18 fixtures) but the open HIGH findings and surviving mutations remain.
+- **Fix direction:** Fix/resolve HIGH findings, strengthen the two vacuous/weak tests, re-run the full loop and independent re-check, then update docs and tag only if 4.1 fully holds.
+
+### Temporary probes and mutation checks (all restored/deleted)
+
+Probe file `desktop/Salon.Tests/ReviewSlice6ProbeTests.cs` was temporary and deleted before final verification; product tree was clean afterward.
+
+```text
+ReviewSlice6ProbeTests (8/8 failed; each failure is the finding):
+P1_UnassignedActorCannotCreateCustomer: Assert.NotNull() Failure: Value is null
+P1_DepartedActorCannotCreateCustomer: Assert.NotNull() Failure: Value is null
+P2_OwnerFinishSetupOnUnlinkedBranchCanStillUseCheckoutBranch:
+  Assert.Null() Failure; Actual: CheckoutSaveException: Recent bills are unavailable on this PC.
+P3_LeftOnOwnerCannotFinishSetup: expected FinishSetupException, actual null
+P4_DepartedStaffHiddenFromHelperDirectory: Assert.DoesNotContain() Failure: Filter matched
+P5_InactiveCustomerNotReturnedByCreateOrGet: Assert.True() Failure (Expected True, Actual False)
+P6_DuplicatePendingBillInsertIsTypedNotRawInvalidOperation:
+  expected CheckoutSaveException, actual InvalidOperationException
+P7_VoidedReprintAndShareIdentifyVoid: Assert.Contains() Failure: Filter not matched
+Failed: 8
+```
+
+| # | Part mutated | Exact temporary change (reverted with `git checkout --`) | Result |
+|---|---|---|---|
+| A | Receipt width | `ReceiptRenderer.cs:81` `80 => 48` -> `80 => 46` | **Survived**: `ReceiptTests` 2/2 and full 583/583 passed (REV6-8) |
+| B | Void permission/elevation | `BillVoid.cs:25` helper elevation skipped (`&& false`) and `BillVoid.cs:45` helper added to direct-void role check | **Caught**: `BIL17_SEC07_D9_Once` manager+owner failed 2/2 with `Assert.Throws() Failure: No exception was thrown` |
+| C | Discount cap | `BillMath.cs:196` `percent > 100m` -> `percent > 150m` | **Survived**: full 583/583 passed (REV6-9) |
+| D | Outbox dependency | `CheckoutSaveService.cs:104` parent customer dependency passed as `null` | **Caught**: `SYN01_R642_OfflineCustomer(dead: False)` failed 1/47, expected `"pending"` actual `"dead"` |
+
+### Final verification after probe deletion and mutation restore
+
+Run serially on restored tree (`git status --short` empty; `git diff --check` clean):
+
+```text
+dotnet test desktop/Salon.slnx --no-restore
+Passed! - Failed: 0, Passed: 583, Skipped: 0, Total: 583, Duration: 2 m 1 s - Salon.Tests.dll (net10.0)
+
+& .\tools\test_functions.ps1
+ok | 43 passed | 0 failed (24s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+
+python tools/trace.py
+Found 131 requirement IDs; 74 AUTO, 57 UNCOVERED; exit 1 (unchanged pending-feature baseline)
+
+tools/scan_secrets.ps1
+SECRET SCAN: clean (574 files scanned, 15 rules)
+
+tools/check_sql_hashes.ps1
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+```
+
+Only this review section in `docs/CRITIC_LOG.md` is committed by explicit path. No product fix, no tag, no push; `opencode.json` untouched.
