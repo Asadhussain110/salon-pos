@@ -271,6 +271,29 @@ public sealed partial class CheckoutSaveTests : IDisposable
         }
     }
 
+    [Fact(DisplayName = "SYN-01/BIL-11: another connection commits between preflight lookup and transaction")]
+    public void SYN01_R645_TransactionRecheck()
+    {
+        using var db = Open("race"); var f = Seed(db);
+        using var other = _host.Reopen("race");
+        var cart = Cart(f);
+        CheckoutSaveResult? winner = null;
+        var vm = new CheckoutPaymentViewModel(cart, _ => null, () =>
+        {
+            // Tax is read after the first lookup. Commit on a second connection in that exact gap.
+            winner = new CheckoutSaveService(other).Save(Vm(cart), f.Actor);
+            return new TaxRateSetting(0m, true);
+        });
+        vm.SetPayments([new("cash", 1000m)]);
+        var result = new CheckoutSaveService(db).Save(vm, f.Actor);
+        Assert.NotNull(winner);
+        Assert.False(winner.AlreadySaved);
+        Assert.Equal(winner with { AlreadySaved = true }, result);
+        using var context = Context(db);
+        Assert.Single(context.Bills); Assert.Equal(3, context.Outbox.Count());
+        Assert.Equal(2, context.BillCounters.Single().LastNumber); // ADR-003 gap
+    }
+
     private static CartViewModel Cart(Fixture f)
     {
         var cart = new CartViewModel();
