@@ -10684,7 +10684,7 @@ Central fixture content baseline unchanged: 18/18 tables (admin_audit_log exclud
 
 The native owner smoke loaded a recent bill. The expanded helper automation did not reach the approval dialog. Helper approval lifetime, selected ID, PIN throttling and attribution passed in the ViewModel and receipt-service tests. Physical print and drawer, outbound desktop sharing, human interaction and real GoTrue remain unverified.
 
-## Slice 6 iteration 6.9 â€¢ local verification 2026-12-17
+## Slice 6 iteration 6.9 - local verification 2026-12-17
 
 PowerShell 5.1, local SDK 10.0.400 via use.ps1, mock JWTs. Baseline at 4e5b8a6.
 
@@ -10699,7 +10699,7 @@ Central fixture content baseline unchanged: 18/18 tables (admin_audit_log exclud
 Passed!  - Failed:     0, Passed:   583, Skipped:     0, Total:   583, Duration: 2 m 4 s - Salon.Tests.dll (net10.0)
 ```
 
-### RED checkpoint 1 â€¢ dotnet test filter P1 through P4
+### RED checkpoint 1 - dotnet test filter P1 through P4
 
 ```text
   Failed Salon.Tests.PresentationSetupTests.D13_P3_DepartedStaffCannotFinish(role: "owner") [1 s]
@@ -10726,13 +10726,13 @@ Passed!  - Failed:     0, Passed:   583, Skipped:     0, Total:   583, Duration:
 Failed!  - Failed:    10, Passed:     3, Skipped:     0, Total:    13, Duration: 3 s - Salon.Tests.dll (net10.0)
 ```
 
-### GREEN checkpoint 1 â€¢ checkout, setup, auth, directory, composition and remap filter
+### GREEN checkpoint 1 - checkout, setup, auth, directory, composition and remap filter
 
 ```text
 Passed!  - Failed:     0, Passed:   138, Skipped:     0, Total:   138, Duration: 34 s - Salon.Tests.dll (net10.0)
 ```
 
-### Mutations 1 and 2 â€¢ removed customer actor gate and owner exception separately
+### Mutations 1 and 2 - removed customer actor gate and owner exception separately
 
 ```text
   Failed Salon.Tests.CheckoutSaveTests.BIL07_P1_InvalidCustomerActor(scenario: "unassigned") [1 s]
@@ -10747,7 +10747,7 @@ Failed!  - Failed:     2, Passed:     2, Skipped:     0, Total:     4, Duration:
 Salon.Data/StaffAccess.cs [staff.Role == "owner" || -> ] restored SHA256 97EBE85B855934C90DABF48EAF020456D0DA4A29F09C628424F0FBFB0EF97483
 ```
 
-### RED checkpoint 2 â€¢ P5 through P7, ESC/POS, D13 retry and LIC03_BIL20 before credit label clarification
+### RED checkpoint 2 - P5 through P7, ESC/POS, D13 retry and LIC03_BIL20 before credit label clarification
 
 ```text
   Failed BIL-13/UXX-01/UXX-02/SEC-05: 58 and 80 mm golden ESC/POS bytes(width: 80, header: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789?\n") [48 ms]
@@ -10784,7 +10784,7 @@ Expected: typeof(Salon.Services.Checkout.CustomerWriteException)
 Failed!  - Failed:     9, Passed:     2, Skipped:     0, Total:    11, Duration: 3 s - Salon.Tests.dll (net10.0)
 ```
 
-### Checkpoint 2 â€¢ focused pass, broader R5-5 recovery failure, then 47-test recheck
+### Checkpoint 2 - focused pass, broader R5-5 recovery failure, then 47-test recheck
 
 ```text
 Passed!  - Failed:     0, Passed:    32, Skipped:     0, Total:    32, Duration: 3 s - Salon.Tests.dll (net10.0)
@@ -10794,7 +10794,7 @@ Failed!  - Failed:     1, Passed:    46, Skipped:     0, Total:    47, Duration:
 Passed!  - Failed:     0, Passed:    47, Skipped:     0, Total:    47, Duration: 3 s - Salon.Tests.dll (net10.0)
 ```
 
-### Mutation 5 â€¢ disabled void line and sharing refusal separately
+### Mutation 5 - disabled void line and sharing refusal separately
 
 ```text
   Failed BIL-13/UXX-01/UXX-02/SEC-05: 58 and 80 mm golden ESC/POS bytes(width: 80, header: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789?\n") [21 ms]
@@ -10804,4 +10804,31 @@ Salon.Services/Checkout/ReceiptRenderer.cs [bill.Status == "void" -> bill.Status
   Failed Salon.Tests.CheckoutSaveTests.BIL13_BIL17_P7_Void [1 s]
 Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 1 s - Salon.Tests.dll (net10.0)
 Salon.ViewModels/Checkout/BillSharing.cs [bill.Status == "void" -> bill.Status == "inactive"] restored SHA256 E5A9382390EED89E98F9C5E72F615C3D18ACF9F1FFDCD3E2BF0FD7B969317AB3
+```
+
+### RED checkpoint 3 - exact column and 100.01 percent mutations on a PKR 0.01 basis
+
+```text
+  Failed Salon.Tests.ReceiptTests.BIL13_ColumnBoundary(width: 80, columns: 48) [16 ms]
+   Assert.Equal() Failure: Collections differ
+Failed!  - Failed:     1, Passed:     1, Skipped:     0, Total:     2, Duration: 38 ms - Salon.Tests.dll (net10.0)
+Salon.Services/Checkout/ReceiptRenderer.cs [80 => 48 -> 80 => 46] restored SHA256 E8DE3EF64E8ED35B73567E060A823F6306F83E2E71BCD292D575C9E9C0F7BD0B
+  Failed Salon.Tests.ReceiptTests.BIL13_ColumnBoundary(width: 58, columns: 32) [13 ms]
+   Assert.Equal() Failure: Collections differ
+Failed!  - Failed:     1, Passed:     1, Skipped:     0, Total:     2, Duration: 38 ms - Salon.Tests.dll (net10.0)
+Salon.Services/Checkout/ReceiptRenderer.cs [58 => 32 -> 58 => 30] restored SHA256 E8DE3EF64E8ED35B73567E060A823F6306F83E2E71BCD292D575C9E9C0F7BD0B
+  Failed Salon.Tests.CheckoutDiscountTests.BIL04_BIL05_TinyBasis(role: "helper", line: True) [13 ms]
+   Assert.Throws() Failure: No exception was thrown
+  Failed Salon.Tests.CheckoutDiscountTests.BIL04_BIL05_TinyBasis(role: "owner", line: True) [< 1 ms]
+   Assert.Throws() Failure: No exception was thrown
+  Failed Salon.Tests.CheckoutDiscountTests.BIL04_BIL05_TinyBasis(role: "helper", line: False) [< 1 ms]
+   Assert.Throws() Failure: No exception was thrown
+  Failed Salon.Tests.CheckoutDiscountTests.BIL04_BIL05_TinyBasis(role: "manager", line: False) [< 1 ms]
+   Assert.Throws() Failure: No exception was thrown
+  Failed Salon.Tests.CheckoutDiscountTests.BIL04_BIL05_TinyBasis(role: "owner", line: False) [< 1 ms]
+   Assert.Throws() Failure: No exception was thrown
+  Failed Salon.Tests.CheckoutDiscountTests.BIL04_BIL05_TinyBasis(role: "manager", line: True) [< 1 ms]
+   Assert.Throws() Failure: No exception was thrown
+Failed!  - Failed:     6, Passed:     0, Skipped:     0, Total:     6, Duration: 40 ms - Salon.Tests.dll (net10.0)
+Salon.Core/BillMath.cs [percent > 100m -> percent > 150m] restored SHA256 4F159CCD189514058D7981D6154CD80C4741684A9AED77BBE98BB7FC64C895D8
 ```

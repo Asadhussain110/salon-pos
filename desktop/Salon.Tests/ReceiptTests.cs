@@ -8,6 +8,16 @@ namespace Salon.Tests;
 
 public sealed class ReceiptTests
 {
+    [Theory]
+    [InlineData(58, 32)]
+    [InlineData(80, 48)]
+    public void BIL13_ColumnBoundary(int width, int columns)
+    {
+        var exact = new string('A', columns);
+        var bytes = Encoding.ASCII.GetBytes("\x1b@" + exact + "\n" + exact + "\nB\n\n\n\x1dV\x00");
+        Assert.Equal(bytes, EscPos.Receipt([exact, exact + "B"], width));
+    }
+
     [Theory(DisplayName = "BIL-13/UXX-01/UXX-02/SEC-05: 58 and 80 mm golden ESC/POS bytes")]
     [InlineData(58, "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345\n6789?\n")]
     [InlineData(80, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789?\n")]

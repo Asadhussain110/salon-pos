@@ -5,6 +5,24 @@ namespace Salon.Tests;
 
 public sealed class CheckoutDiscountTests
 {
+    [Theory]
+    [InlineData("helper", true)] [InlineData("helper", false)]
+    [InlineData("manager", true)] [InlineData("manager", false)]
+    [InlineData("owner", true)] [InlineData("owner", false)]
+    public void BIL04_BIL05_TinyBasis(string role, bool line)
+    {
+        var cart = new CartViewModel();
+        cart.AddService(Guid.NewGuid(), "Cut", 0.01m);
+        var id = Assert.Single(cart.Snapshot.Lines).LineId;
+        var error = Assert.Throws<BillValidationException>(() =>
+        {
+            if (line) cart.SetLineDiscount(id, DiscountType.Percent, 100.01m, role);
+            else cart.SetBillDiscount(DiscountType.Percent, 100.01m, role);
+        });
+        Assert.Equal("Percent discount cannot exceed 100", error.Message);
+        Assert.Equal(0.01m, cart.Snapshot.Total);
+    }
+
     private static readonly Guid StaffA = Guid.NewGuid();
     private static readonly Guid StaffB = Guid.NewGuid();
     private static readonly CheckoutStaff[] Directory = [new(StaffA, "Ayesha"), new(StaffB, "Bilal")];
