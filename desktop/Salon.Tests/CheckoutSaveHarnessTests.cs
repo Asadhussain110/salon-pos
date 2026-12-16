@@ -139,6 +139,46 @@ public sealed partial class CheckoutSaveTests
         }
     }
 
+    [Fact(DisplayName = "SYN-01/SYN-04: non-cooperative pull returns a retryable busy error without writing")]
+    public async Task SYN01_R644_StubbornRunner()
+    {
+        using var db = Open("busy"); var f = Seed(db);
+        var vm = Vm(Cart(f)); var service = new CheckoutSaveService(db);
+        var pull = new StubbornPull();
+        using var http = new HttpClient();
+        var push = new OutboxPushWorker(db, new FakeActorSessions(), new SalonRestClient(Rest, http));
+        await using (var loop = new SyncLoop(push, pull, new ActiveLicense(), db, TimeProvider.System))
+        {
+            loop.Start();
+            await pull.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var timer = Stopwatch.StartNew();
+            var error = await Assert.ThrowsAsync<CheckoutSaveException>(() =>
+                Task.Run(() => service.Save(vm, f.Actor, note: "Private Customer")));
+            Assert.True(timer.Elapsed < TimeSpan.FromSeconds(2));
+            Assert.Equal("Sync is busy. Retry checkout.", error.Message);
+            Assert.Contains("sync_busy", error.Blockers);
+            Assert.False(db.IsWriteTransactionOpen);
+        }
+        Assert.False(db.SyncCancellationToken.IsCancellationRequested);
+        using var context = Context(db);
+        Assert.Empty(context.Bills); Assert.Empty(context.Outbox); Assert.Empty(context.BillCounters);
+        Assert.Equal("D1-000001", service.Save(vm, f.Actor).BillNo);
+    }
+
+    private sealed class StubbornPull : IPullRunner
+    {
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool LicensePaused => false;
+        public void ResumeLicenseAfterTokenRefresh() { }
+        public SyncFailureKind? FailureKind => null;
+        public async Task<PullResult> PullAsync(CancellationToken cancellationToken = default)
+        {
+            Entered.TrySetResult();
+            await Task.Delay(TimeSpan.FromSeconds(3)); // deliberately ignore cancellation
+            return new(0, 0);
+        }
+    }
+
     private sealed class ActiveLicense : IIdleLicenseStateProvider
     {
         public LicenseStateResult? Current { get; } = new(
