@@ -294,6 +294,25 @@ public sealed partial class CheckoutSaveTests : IDisposable
         Assert.Equal(2, context.BillCounters.Single().LastNumber); // ADR-003 gap
     }
 
+    [Fact(DisplayName = "BIL-11/K3: deactivation during preflight cannot burn a number")]
+    public void BIL11_R643_DeactivatedBeforeAllocation()
+    {
+        using var db = Open("deactivate"); var f = Seed(db);
+        using var other = _host.Reopen("deactivate");
+        var vm = new CheckoutPaymentViewModel(Cart(f), _ => null, () =>
+        {
+            using var update = Context(other);
+            update.Staff.Update(update.Staff.AsNoTracking().Single() with { IsActive = false });
+            update.SaveChanges();
+            return new TaxRateSetting(0m, true);
+        });
+        vm.SetPayments([new("cash", 1000m)]);
+        Assert.Throws<CheckoutSaveException>(() => new CheckoutSaveService(db).Save(vm, f.Actor));
+        using var context = Context(db);
+        Assert.False(context.Staff.Single().IsActive);
+        Assert.Empty(context.BillCounters); Assert.Empty(context.Bills); Assert.Empty(context.Outbox);
+    }
+
     private static CartViewModel Cart(Fixture f)
     {
         var cart = new CartViewModel();
