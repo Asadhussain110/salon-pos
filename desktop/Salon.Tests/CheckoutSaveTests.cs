@@ -160,7 +160,7 @@ public sealed partial class CheckoutSaveTests : IDisposable
         Assert.NotEqual(key, discounted.CheckoutId);
         var line = discounted.Lines[0].LineId;
         Assert.Throws<BillValidationException>(() => cart.ChangeQuantity(line, 0.5m));
-        cart.AssignHelper(line, f.Actor);
+        // A rejected quantity edit must preserve the key.
         Assert.Equal(discounted.CheckoutId, cart.Snapshot.CheckoutId);
         cart.Clear(); Assert.NotEqual(discounted.CheckoutId, cart.Snapshot.CheckoutId);
     }
@@ -201,6 +201,49 @@ public sealed partial class CheckoutSaveTests : IDisposable
         var result = service.Save(vm, f.Actor);
         Assert.Equal(result with { AlreadySaved = true }, service.Save(vm, f.Actor));
         Assert.Single(context.BillPayments);
+    }
+
+    [Theory(DisplayName = "BIL-06/SYN-01: helper and directory edits create a new checkout, preserving the sale")]
+    [InlineData(true)] [InlineData(false)]
+    public void BIL06_R641_NewCartAfterStaffEdit(bool directory)
+    {
+        using var db = Open("helper"); var f = Seed(db);
+        using var context = Context(db);
+        var helper = Guid.NewGuid();
+        context.Staff.Add(context.Staff.AsNoTracking().Single() with { Id = helper, FullName = "Other" });
+        context.StaffBranches.Add(new StaffBranch(helper, f.Branch)); context.SaveChanges();
+        var cart = Cart(f);
+        cart.SetStaffDirectory([new(f.Actor, "Owner"), new(helper, "Other")]);
+        var vm = Vm(cart); var service = new CheckoutSaveService(db);
+        var original = service.Save(vm, f.Actor);
+        var line = cart.Snapshot.Lines.Single().LineId;
+        cart.AssignHelper(line, f.Actor);
+        Assert.True(service.Save(vm, f.Actor).AlreadySaved);
+        if (directory) cart.SetStaffDirectory([new(helper, "Other")]);
+        else cart.AssignHelper(line, helper);
+        Assert.NotEqual(original.BillId, cart.Snapshot.CheckoutId);
+        Assert.Empty(vm.Payments);
+        Assert.Throws<CheckoutSaveException>(() => service.Save(vm, f.Actor));
+        if (directory) cart.AssignHelper(line, helper);
+        vm.SetPayments([new("cash", 1000m)]);
+        var next = service.Save(vm, f.Actor);
+        Assert.False(next.AlreadySaved);
+        Assert.Equal(f.Actor, context.BillItems.Single(x => x.BillId == original.BillId).StaffId);
+        Assert.Equal(helper, context.BillItems.Single(x => x.BillId == next.BillId).StaffId);
+        Assert.Equal(2, context.Bills.Count());
+    }
+
+    [Fact(DisplayName = "BIL-11/SYN-01: changing a committed note requires a new cart")]
+    public void SYN01_R641_NoteRetry()
+    {
+        using var db = Open("note"); var f = Seed(db);
+        var vm = Vm(Cart(f)); var service = new CheckoutSaveService(db);
+        service.Save(vm, f.Actor, note: "First");
+        Assert.True(service.Save(vm, f.Actor, note: " First ").AlreadySaved);
+        Assert.Throws<CheckoutSaveException>(() => service.Save(vm, f.Actor, note: "Corrected"));
+        using var context = Context(db);
+        Assert.Equal("First", Assert.Single(context.Bills).Note);
+        Assert.Equal(1, context.BillCounters.Single().LastNumber);
     }
 
     private static CartViewModel Cart(Fixture f)
