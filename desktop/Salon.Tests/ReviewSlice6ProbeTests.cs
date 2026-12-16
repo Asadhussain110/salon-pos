@@ -9,6 +9,68 @@ namespace Salon.Tests;
 
 public sealed partial class CheckoutSaveTests
 {
+    [Fact]
+    public void BIL07_P5_InactivePhoneRefused()
+    {
+        using var db = Open("inactive"); var f = Seed(db);
+        using var c = Context(db);
+        c.Entry(c.Customers.Single()).Property(x => x.IsActive).CurrentValue = false;
+        c.SaveChanges();
+        var error = Assert.Throws<CustomerWriteException>(() => new LocalCustomerDirectory(db)
+            .CreateOrGet("Private", "+92 3001234567", f.Actor));
+        Assert.Equal("Customer is inactive. Use the existing record or ask the owner to reactivate.", error.Message);
+        Assert.False(Assert.Single(c.Customers.AsNoTracking()).IsActive);
+        Assert.Empty(c.Outbox);
+    }
+
+    [Fact]
+    public async Task BIL13_P6_DuplicatePendingParents()
+    {
+        using var db = Open("duplicate"); var f = Seed(db);
+        var actions = new ReceiptActions(db, () => true);
+        using var c = Context(db);
+        var id = new CheckoutSaveService(db).Save(Vm(Cart(f)), f.Actor).BillId;
+        c.Outbox.Add(c.Outbox.Single(x => x.Table == "bills") with { Seq = 0, Id = Guid.NewGuid() });
+        c.SaveChanges();
+        var printer = new RecordingPrinter();
+        Assert.Throws<CheckoutSaveException>(() => actions.Print(id, f.Actor, printer, false));
+        await Assert.ThrowsAsync<CheckoutSaveException>(() => actions.VoidAsync(id, f.Actor, "error"));
+        Assert.Equal(0, printer.Prints);
+        Assert.Empty(c.BillShares);
+        Assert.Equal("completed", c.Bills.Single().Status);
+        for (var i = 0; i < 2; i++)
+            c.Outbox.Add(OutboxMessage.Create("customers", "insert", f.Customer, "{}", f.Actor));
+        c.SaveChanges();
+        Assert.Throws<CheckoutSaveException>(() => new CheckoutSaveService(db).Save(Vm(Cart(f)), f.Actor));
+        Assert.Single(c.Bills);
+    }
+
+    [Fact]
+    public async Task BIL13_BIL17_P7_Void()
+    {
+        using var db = Open("void-receipt"); var f = Seed(db);
+        var clock = new FixedTimeProvider(Now);
+        var actions = new ReceiptActions(db, () => true, clock);
+        var id = new CheckoutSaveService(db, clock).Save(Vm(Cart(f)), f.Actor).BillId;
+        await actions.VoidAsync(id, f.Actor, "sensitive");
+        var link = new RecordingLink();
+        Assert.Throws<CheckoutSaveException>(() => actions.Share(id, f.Actor, BillShareChannel.WhatsApp, link));
+        Assert.Equal(0, link.Opens);
+        using var c = Context(db);
+        Assert.Empty(c.BillShares);
+        actions.Print(id, f.Actor, new VoidPrinter(), false);
+        Assert.Equal("print", Assert.Single(c.BillShares).Channel);
+    }
+
+    private sealed class VoidPrinter : IReceiptPrinter
+    {
+        public void Print(IReadOnlyList<string> lines)
+        {
+            Assert.Contains("VOID 14/12/2026", lines);
+            Assert.DoesNotContain("sensitive", string.Join(" ", lines));
+        }
+    }
+
     [Theory]
     [InlineData("unknown")] [InlineData("inactive")] [InlineData("departed")]
     [InlineData("unassigned")] [InlineData("wrong branch")] [InlineData("wrong device")]

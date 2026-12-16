@@ -30,8 +30,12 @@ public sealed class ReceiptTests
         var expected = "\x1b@" + header + "Bill D1-000001\n16/12/2026 07:05 PM\n<Alex>\n"
             + "2 x Cut & wash\nPKR 650.25 each = PKR 1,200.50\nLine discount: PKR 100\n"
             + "Subtotal: PKR 1,200.50\nBill discount: PKR 100\nTax: PKR 99.50\nTotal: PKR 1,200\n"
-            + "cash: PKR 200\ncredit: PKR 1,000\nCredit balance: PKR 1,000\nThanks\n\n\n\x1dV\x00";
+            + "cash: PKR 200\ncredit: PKR 1,000\nCredit on this bill: PKR 1,000\nThanks\n\n\n\x1dV\x00";
         Assert.Equal(Encoding.ASCII.GetBytes(expected), EscPos.Receipt(lines, width));
+        var cancelled = bill with { Status = "void", VoidedAt = now.AddHours(6), VoidReason = "sensitive" };
+        var voidLines = ReceiptRenderer.Render(cancelled, [item], payments, settings, "Salon");
+        var voidBytes = expected.Replace("Bill D1-000001\n", "Bill D1-000001\nVOID 17/12/2026\n");
+        Assert.Equal(Encoding.ASCII.GetBytes(voidBytes), EscPos.Receipt(voidLines, width));
         Assert.Contains("&lt;Alex&gt;", ReceiptRenderer.Html(lines));
         Assert.Contains("Cut &amp; wash", ReceiptRenderer.Html(lines));
     }

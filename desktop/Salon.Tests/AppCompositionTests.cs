@@ -115,6 +115,62 @@ public sealed class AppCompositionTests : IDisposable
         Assert.Empty(hardware.Receipts.Recent(actor));
     }
 
+    [Theory]
+    [InlineData(LicenseState.Active, true, true)]
+    [InlineData(LicenseState.DueSoon, true, true)]
+    [InlineData(LicenseState.Grace, true, false)]
+    [InlineData(LicenseState.ReadOnly, true, false)]
+    [InlineData(LicenseState.Locked, false, false)]
+    public async Task LIC03_BIL20_SavedActions(LicenseState state, bool saved, bool writable)
+    {
+        var actor = Guid.NewGuid(); var branch = Guid.NewGuid();
+        var licenses = new FakeLicenses();
+        using var api = new SetupHandler(actor, Guid.NewGuid(), branch) { SubjectMatches = true };
+        using var http = new HttpClient(api);
+        await using var app = await ComposeAsync(new FakeHeartbeat(), new FakeTimer(), actor, centralHttp: http, licenses: licenses);
+        var shell = new ShellViewModel(app, _ => throw new InvalidOperationException()) { Email = "fixture@example.test" };
+        await shell.SignInForSetupAsync("fixture-password");
+        shell.Setup!.DeviceName = "Till";
+        await shell.CompleteSetupAsync();
+        using var db = new SalonDbContext(app.Database.CreateContextOptions<SalonDbContext>());
+        db.Services.Add(new(Guid.NewGuid(), null, "Cut", 100m, 30, true, "local", null, Now, Now));
+        db.SaveChanges();
+        var hardware = app.CreateCheckoutHardware(_ => true, null, () => true, () => true,
+            (actions, id, staff, thermal) => actions.Print(id, staff, new TestOutput(), thermal), new TestOutput());
+        var view = new CheckoutScreenViewModel(app, Assert.Single(shell.Staff), hardware);
+        await view.LoadAsync();
+        view.SelectedItem = Assert.Single(view.Items);
+        view.Add.Execute(null);
+        view.Line = Assert.Single(view.Lines);
+        view.Helper = Assert.Single(view.Helpers);
+        view.Assign.Execute(null);
+        view.CustomerName = "Guest"; view.CustomerPhone = "03001234567"; view.CreateCustomer.Execute(null);
+        view.PaymentAmount = "100"; view.AddPayment.Execute(null);
+        view.Shortcuts.Save.Execute(null);
+        Assert.True(view.IsSaved, view.Message);
+        var bill = db.Bills.Single().Id;
+        licenses.Current = new(state, state, false, false, state < LicenseState.ReadOnly, state < LicenseState.ReadOnly, null);
+        view.Refresh();
+        Assert.Equal(writable, view.Writable);
+        Assert.Equal((saved, saved, saved), (view.ShowPrint, view.ShowThermal, view.ShowShare));
+        view.Recent.Load.Execute(null);
+        if (saved) view.Recent.Selected = Assert.Single(view.Recent.Bills);
+        else Assert.Empty(view.Recent.Bills);
+        Assert.Equal((saved, saved, writable), (view.Recent.ShowPrint, view.Recent.ShowShare, view.Recent.ShowDirectVoid));
+        view.Print.Execute(null);
+        view.Recent.WhatsApp.Execute(null);
+        Assert.Equal(saved ? 2 : 0, db.BillShares.Count());
+        Assert.Equal(saved ? 2 : 0, db.Outbox.Count(row => row.Table == "bill_shares" && row.Status == "pending"));
+        if (!writable) await Assert.ThrowsAsync<CheckoutSaveException>(() => hardware.Receipts.VoidAsync(bill, actor, "error"));
+        if (!saved) Assert.Throws<CheckoutSaveException>(() => hardware.Receipts.Recent(actor));
+    }
+
+    private sealed class TestOutput : IBillLinkLauncher, Salon.Services.Checkout.IReceiptPrinter
+    {
+        public void Open(string uri) => Assert.StartsWith("https://wa.me/", uri);
+        public void Print(IReadOnlyList<string> lines) => Assert.NotEmpty(lines);
+    }
+
     private sealed class SetupHandler(Guid actor, Guid authUser, Guid branch) : HttpMessageHandler
     {
         public bool TwoBranches { get; init; }

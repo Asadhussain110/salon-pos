@@ -10731,3 +10731,55 @@ Failed!  - Failed:    10, Passed:     3, Skipped:     0, Total:    13, Duration:
 ```text
 Passed!  - Failed:     0, Passed:   138, Skipped:     0, Total:   138, Duration: 34 s - Salon.Tests.dll (net10.0)
 ```
+
+### Mutations 1 and 2 â€¢ removed customer actor gate and owner exception separately
+
+```text
+  Failed Salon.Tests.CheckoutSaveTests.BIL07_P1_InvalidCustomerActor(scenario: "unassigned") [1 s]
+  Failed Salon.Tests.CheckoutSaveTests.BIL07_P1_InvalidCustomerActor(scenario: "inactive") [168 ms]
+  Failed Salon.Tests.CheckoutSaveTests.BIL07_P1_InvalidCustomerActor(scenario: "wrong branch") [142 ms]
+  Failed Salon.Tests.CheckoutSaveTests.BIL07_P1_InvalidCustomerActor(scenario: "departed") [161 ms]
+Failed!  - Failed:     4, Passed:     2, Skipped:     0, Total:     6, Duration: 2 s - Salon.Tests.dll (net10.0)
+Salon.Services/Checkout/CustomerDirectory.cs [!session.Context.StaffFor(identity.BranchId).Any(s => s.Id == actorStaffId) -> false] restored SHA256 42A813DDB5E3B167780653A0B203C277FE3B84A6BDA439B49654FE33830F870A
+  Failed Salon.Tests.CheckoutSaveTests.BIL06_BIL17_BIL20_P2_UnlinkedBranch(role: "owner") [1 s]
+  Failed Salon.Tests.AppCompositionTests.BIL20_D13_P2_OwnerSignsInOnSecondBranch [1 s]
+Failed!  - Failed:     2, Passed:     2, Skipped:     0, Total:     4, Duration: 1 s - Salon.Tests.dll (net10.0)
+Salon.Data/StaffAccess.cs [staff.Role == "owner" || -> ] restored SHA256 97EBE85B855934C90DABF48EAF020456D0DA4A29F09C628424F0FBFB0EF97483
+```
+
+### RED checkpoint 2 â€¢ P5 through P7, ESC/POS, D13 retry and LIC03_BIL20 before credit label clarification
+
+```text
+  Failed BIL-13/UXX-01/UXX-02/SEC-05: 58 and 80 mm golden ESC/POS bytes(width: 80, header: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789?\n") [48 ms]
+   Assert.Equal() Failure: Collections differ
+Expected: [···, 49, 10, 86, 79, 73, ···]
+Actual:   [···, 49, 10, 49, 54, 47, ···]
+  Failed BIL-13/UXX-01/UXX-02/SEC-05: 58 and 80 mm golden ESC/POS bytes(width: 58, header: "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345\n6789?\n") [< 1 ms]
+   Assert.Equal() Failure: Collections differ
+Expected: [···, 49, 10, 86, 79, 73, ···]
+Actual:   [···, 49, 10, 49, 54, 47, ···]
+  Failed Salon.Tests.PresentationSetupTests.D13_RecoveryRechecksChoices [2 s]
+   Assert.Throws() Failure: No exception was thrown
+Expected: typeof(Salon.Services.Setup.FinishSetupException)
+  Failed Salon.Tests.CheckoutSaveTests.BIL13_P6_DuplicatePendingParents [2 s]
+   Assert.Throws() Failure: Exception type was not an exact match
+Expected: typeof(Salon.ViewModels.CheckoutSaveException)
+Actual:   typeof(System.InvalidOperationException)
+  Failed Salon.Tests.AppCompositionTests.LIC03_BIL20_SavedActions(state: Grace, saved: True, writable: False) [2 s]
+   Assert.Equal() Failure: Values differ
+Expected: False
+Actual:   True
+  Failed Salon.Tests.AppCompositionTests.LIC03_BIL20_SavedActions(state: ReadOnly, saved: True, writable: False) [280 ms]
+   Assert.Equal() Failure: Values differ
+Expected: Tuple (True, True, True)
+Actual:   Tuple (False, False, False)
+  Failed Salon.Tests.CheckoutSaveTests.BIL13_BIL17_P7_Void [377 ms]
+   Assert.Throws() Failure: No exception was thrown
+Expected: typeof(Salon.ViewModels.CheckoutSaveException)
+  Failed Salon.Tests.CheckoutSaveTests.BIL07_P5_InactivePhoneRefused [220 ms]
+   Assert.Throws() Failure: No exception was thrown
+Expected: typeof(Salon.Services.Checkout.CustomerWriteException)
+  Failed Salon.Tests.AppCompositionTests.LIC03_BIL20_SavedActions(state: Locked, saved: False, writable: False) [214 ms]
+   Assert.Empty() Failure: Collection was not empty
+Failed!  - Failed:     9, Passed:     2, Skipped:     0, Total:    11, Duration: 3 s - Salon.Tests.dll (net10.0)
+```

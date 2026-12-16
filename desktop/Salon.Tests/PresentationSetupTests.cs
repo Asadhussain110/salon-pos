@@ -226,6 +226,26 @@ public sealed class PresentationSetupTests : IDisposable
         Assert.Empty(c.Devices);
     }
 
+    [Fact]
+    public async Task D13_RecoveryRechecksChoices()
+    {
+        using var db = Open(); using var c = Context(db);
+        var id = Guid.NewGuid(); var actor = Guid.NewGuid();
+        var first = Guid.NewGuid(); var second = Guid.NewGuid();
+        c.Branches.AddRange(Branch(first, "Main"), Branch(second, "Second"));
+        c.Staff.Add(Staff(actor, "owner"));
+        c.Devices.Add(new(id, first, "Till", "D1", "windows", true, false, Now, Now));
+        c.SaveChanges();
+        var setup = new FinishSetupService(db, new FakeActivation(id), actor, new FixedTimeProvider(Now));
+        await Assert.ThrowsAsync<FinishSetupException>(() => setup.CompleteAsync(second, "Till", true, default));
+        await Assert.ThrowsAsync<FinishSetupException>(() => setup.CompleteAsync(first, "Other", true, default));
+        await Assert.ThrowsAsync<FinishSetupException>(() => setup.CompleteAsync(first, "Till", false, default));
+        c.Devices.Add(new(Guid.NewGuid(), first, "Conflict", "D2", "windows", true, false, Now, Now));
+        c.SaveChanges();
+        await Assert.ThrowsAsync<FinishSetupException>(() => setup.CompleteAsync(first, "Till", true, default));
+        Assert.Empty(c.LocalDevices);
+    }
+
     private sealed class ThrowAt(FinishSetupStep step) : IFinishSetupFaultHook
     {
         public void Before(FinishSetupStep actual)
