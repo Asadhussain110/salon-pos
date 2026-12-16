@@ -10683,3 +10683,45 @@ Central fixture content baseline unchanged: 18/18 tables (admin_audit_log exclud
 ```
 
 The native owner smoke loaded a recent bill. The expanded helper automation did not reach the approval dialog. Helper approval lifetime, selected ID, PIN throttling and attribution passed in the ViewModel and receipt-service tests. Physical print and drawer, outbound desktop sharing, human interaction and real GoTrue remain unverified.
+
+## Slice 6 iteration 6.9 â€¢ local verification 2026-12-17
+
+PowerShell 5.1, local SDK 10.0.400 via use.ps1, mock JWTs. Baseline at 4e5b8a6.
+
+### setup_harness.ps1, test_functions.ps1, dotnet test desktop/Salon.slnx --no-restore
+
+```text
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+ok | 43 passed | 0 failed (22s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+Passed!  - Failed:     0, Passed:   583, Skipped:     0, Total:   583, Duration: 2 m 4 s - Salon.Tests.dll (net10.0)
+```
+
+### RED checkpoint 1 â€¢ dotnet test filter P1 through P4
+
+```text
+  Failed Salon.Tests.PresentationSetupTests.D13_P3_DepartedStaffCannotFinish(role: "owner") [1 s]
+   Assert.Throws() Failure: No exception was thrown
+  Failed Salon.Tests.CheckoutSaveTests.BIL06_BIL17_BIL20_P2_UnlinkedBranch(role: "owner") [1 s]
+   Salon.ViewModels.CheckoutSaveException : Recent bills are unavailable on this PC.
+  Failed Salon.Tests.AppCompositionTests.BIL20_D13_P2_OwnerSignsInOnSecondBranch [1 s]
+   Assert.Single() Failure: The collection was empty
+  Failed Salon.Tests.PresentationSetupTests.D13_P3_DepartedStaffCannotFinish(role: "manager") [362 ms]
+   Assert.Throws() Failure: Exception type was not an exact match
+---- System.InvalidOperationException : The LINQ expression 'DbSet<Branch>()
+  Failed Salon.Tests.CheckoutSaveTests.BIL07_P1_InvalidCustomerActor(scenario: "unassigned") [241 ms]
+   Assert.Throws() Failure: No exception was thrown
+  Failed Salon.Tests.CheckoutSaveTests.BIL07_P1_InvalidCustomerActor(scenario: "inactive") [249 ms]
+   Assert.Throws() Failure: No exception was thrown
+  Failed Salon.Tests.CheckoutSaveTests.BIL07_P1_InvalidCustomerActor(scenario: "wrong device") [229 ms]
+   Assert.Throws() Failure: No exception was thrown
+  Failed Salon.Tests.CheckoutSaveTests.BIL07_P1_InvalidCustomerActor(scenario: "wrong branch") [255 ms]
+   Assert.Throws() Failure: No exception was thrown
+  Failed Salon.Tests.CheckoutSaveTests.BIL07_P1_InvalidCustomerActor(scenario: "departed") [235 ms]
+   Assert.Throws() Failure: No exception was thrown
+  Failed Salon.Tests.CheckoutSaveTests.BIL06_P4_DepartedStaffHidden [210 ms]
+   Assert.Empty() Failure: Collection was not empty
+Failed!  - Failed:    10, Passed:     3, Skipped:     0, Total:    13, Duration: 3 s - Salon.Tests.dll (net10.0)
+```

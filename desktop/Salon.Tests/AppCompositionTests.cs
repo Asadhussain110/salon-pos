@@ -95,8 +95,30 @@ public sealed class AppCompositionTests : IDisposable
         Assert.Equal(actor, db.Outbox.Single().ActorStaffId);
     }
 
+    [Fact]
+    public async Task BIL20_D13_P2_OwnerSignsInOnSecondBranch()
+    {
+        var actor = Guid.NewGuid(); var second = Guid.NewGuid();
+        using var api = new SetupHandler(actor, Guid.NewGuid(), second) { SubjectMatches = true, TwoBranches = true };
+        using var http = new HttpClient(api);
+        await using var app = await ComposeAsync(new FakeHeartbeat(), new FakeTimer(), actor, centralHttp: http, licenses: new FakeLicenses());
+        var hardware = app.CreateCheckoutHardware(_ => false, null, () => false, () => false, (_, _, _, _) => { }, null!);
+        var shell = new ShellViewModel(app, staff => new(app, staff, hardware)) { Email = "fixture@example.test" };
+        await shell.SignInForSetupAsync("fixture-password");
+        await shell.SelectSetupBranchAsync(second);
+        shell.Setup!.DeviceName = "Second";
+        await shell.CompleteSetupAsync();
+        Assert.Equal(second, app.Device!.BranchId);
+        shell.SelectedStaff = Assert.Single(shell.Staff);
+        await shell.AuthenticateAsync("fixture-password", true);
+        Assert.NotNull(shell.Till);
+        Assert.Empty(hardware.Receipts.Recent(actor));
+    }
+
     private sealed class SetupHandler(Guid actor, Guid authUser, Guid branch) : HttpMessageHandler
     {
+        public bool TwoBranches { get; init; }
+        private readonly Guid _first = Guid.NewGuid();
         public bool SubjectMatches { get; set; }
         public string Role { get; set; } = "owner";
         private readonly Guid _otherSubject = Guid.NewGuid();
@@ -116,8 +138,10 @@ public sealed class AppCompositionTests : IDisposable
                 "/auth/v1/token" => new { access_token = access, refresh_token = "fake-setup-refresh" },
                 "/rest/v1/staff" => new[] { new Staff(actor, authUser, "Fixture owner", Role, null, null,
                     DateOnly.FromDateTime(Now.UtcDateTime), null, true, Now, Now) },
+                "/rest/v1/branches" when TwoBranches => new[] { new Branch(_first, "First", null, null, true, Now, Now),
+                    new Branch(branch, "Second", null, null, true, Now, Now) },
                 "/rest/v1/branches" => new[] { new Branch(branch, "Fixture branch", null, null, true, Now, Now) },
-                "/rest/v1/staff_branches" => new[] { new StaffBranch(actor, branch) },
+                "/rest/v1/staff_branches" => new[] { new StaffBranch(actor, TwoBranches ? _first : branch) },
                 "/rest/v1/devices" => new[] { new Device(Guid.NewGuid(), Guid.NewGuid(), "Other branch till", "D1",
                     "windows", true, false, Now, Now) },
                 _ => throw new InvalidOperationException("Unexpected setup request"),

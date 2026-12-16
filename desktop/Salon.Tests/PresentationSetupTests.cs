@@ -208,6 +208,24 @@ public sealed class PresentationSetupTests : IDisposable
         Assert.Equal("D1", await ownerService.SuggestPrefixAsync(other, default));
     }
 
+    [Theory]
+    [InlineData("owner")] [InlineData("manager")]
+    public async Task D13_P3_DepartedStaffCannotFinish(string role)
+    {
+        using var db = Open();
+        using var c = Context(db);
+        var branch = Guid.NewGuid(); var actor = Guid.NewGuid();
+        c.Branches.Add(Branch(branch, "Main"));
+        c.Staff.Add(Staff(actor, role) with { LeftOn = new DateOnly(2026, 6, 1) });
+        c.StaffBranches.Add(new(actor, branch));
+        c.SaveChanges();
+        var setup = new FinishSetupService(db, new FakeActivation(Guid.NewGuid()), actor, new FixedTimeProvider(Now));
+        await Assert.ThrowsAsync<FinishSetupException>(() => setup.LoadBranchesAsync(default));
+        await Assert.ThrowsAsync<FinishSetupException>(() => setup.SuggestPrefixAsync(branch, default));
+        await Assert.ThrowsAsync<FinishSetupException>(() => setup.CompleteAsync(branch, "PC", true, default));
+        Assert.Empty(c.Devices);
+    }
+
     private sealed class ThrowAt(FinishSetupStep step) : IFinishSetupFaultHook
     {
         public void Before(FinishSetupStep actual)

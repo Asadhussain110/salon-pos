@@ -4260,3 +4260,17 @@ All SQL file hashes verified.
 ```
 
 Only this review section in `docs/CRITIC_LOG.md` is committed by explicit path. No product fix, no tag, no push; `opencode.json` untouched.
+
+## Slice 6 iteration 6.9 â€¢ 2026-12-17
+
+### PLAN
+1. Reproduce 4e5b8a6 on local PostgREST, Deno and SDK 10.0.400.
+2. Commit failing BIL-07 actor and device probes (K3, D3, D8).
+3. Cover BIL-06/20 and D13 with two branches, unlinked roles and stale left_on.
+4. Share staff and branch predicates across auth, setup, roster and checkout.
+5. Commit failing inactive phone, VOID print/share and LIC-03 transition tests.
+6. Implement ADR-015 for saved actions and customer identity.
+7. Check duplicate outbox parents (D4), clocks (ADR-003/BIL-19) and recovery.
+8. Pin receipt columns and tiny BIL-04/05 caps with deliberate mutations.
+9. Revert each high-risk guard independently and verify byte restoration.
+10. Verify serial suites, review 3.2, record all owners and defer BIL-15 to 6.10.

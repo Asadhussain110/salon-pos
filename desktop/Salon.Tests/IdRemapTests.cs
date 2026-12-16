@@ -56,6 +56,14 @@ public sealed class IdRemapTests : IDisposable
                 DateOnly.FromDateTime(Now.Date), null, true, Now, Now));
             context.SaveChanges();
         }
+        var branch = Guid.NewGuid(); var device = Guid.NewGuid();
+        using (var seed = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
+        {
+            seed.Branches.Add(new(branch, "Main", null, null, true, Now, Now));
+            seed.Devices.Add(new(device, branch, "PC", "D1", "windows", true, false, Now, Now));
+            seed.SaveChanges();
+        }
+        DeviceIdentityStore.Activate(db, device);
         var cart = new CartViewModel();
         var vm = new CustomerLookupViewModel(new LocalCustomerDirectory(db), cart, actor);
         var local = vm.CreateOrGet("Local Customer", phone);

@@ -168,7 +168,8 @@ public sealed class CustomerDirectoryTests : IDisposable
     }
     private static Customer Customer(string phone, string name, bool active = true) =>
         new(Guid.NewGuid(), phone, name, null, null, null, true, null, active, null, null, Now, Now);
-    private static Guid SeedActor(LocalDatabase db)
+    private static Guid SeedActor(LocalDatabase db) => SeedActorDevice(db).Actor;
+    private static Guid SeedOwner(LocalDatabase db)
     {
         var staff = new Staff(Guid.NewGuid(), null, "Owner", "owner", null, null,
             new DateOnly(2026, 1, 1), null, true, Now, Now);
@@ -179,13 +180,14 @@ public sealed class CustomerDirectoryTests : IDisposable
     }
     private static (Guid Actor, Guid Branch, Guid Device) SeedActorDevice(LocalDatabase db)
     {
-        var actor = SeedActor(db);
+        var actor = SeedOwner(db);
         var branch = new Branch(Guid.NewGuid(), "Main", null, null, true, Now, Now);
         var device = new Device(Guid.NewGuid(), branch.Id, "PC", "D1", "windows", true, false, Now, Now);
         using var context = Context(db);
         context.Branches.Add(branch);
         context.Devices.Add(device);
         context.SaveChanges();
+        DeviceIdentityStore.Activate(db, device.Id);
         return (actor, branch.Id, device.Id);
     }
     private LocalDatabase Open(string name = "default") =>

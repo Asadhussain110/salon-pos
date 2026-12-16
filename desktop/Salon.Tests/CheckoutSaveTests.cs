@@ -255,7 +255,7 @@ public sealed partial class CheckoutSaveTests : IDisposable
         var actor = Guid.NewGuid();
         if (scenario != "missing")
         {
-            context.Staff.Add(context.Staff.AsNoTracking().Single() with { Id = actor, IsActive = scenario != "inactive" });
+            context.Staff.Add(context.Staff.AsNoTracking().Single() with { Id = actor, Role = scenario == "unassigned" ? "manager" : "owner", IsActive = scenario != "inactive" });
             if (scenario != "unassigned") context.StaffBranches.Add(new StaffBranch(actor, f.Branch));
             context.SaveChanges();
         }
