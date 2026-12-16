@@ -4353,3 +4353,94 @@ Section 3.2 checks pass for the affected role, licence, validation, atomicity an
 ### RECORD
 
 Iteration 70 of 250. Desktop change +333/-70, 403 touched including XAML and tests. Trace reports 74 AUTO, 0 manual and 57 uncovered of 131. Next action is the slice 6 re-check of the review fixes in a separate DeepSeek session, then close.
+
+## Independent re-check, slice 6 remediation
+
+- **Baseline and HEAD:** `4e5b8a6` (independent review) through `bdc1d02` (6.9 + 6.10). Tags stop at `slice-5-done`; no `slice-6-done` tag exists.
+- **Method:** read-only source/test/schema inspection, temporary `desktop/Salon.Tests/RecheckSlice6Probes.cs` probes (deleted after the run; working tree clean), six temporary source mutations each restored byte-for-byte and verified by SHA-256, then serial final runs. No product code, SQL, master prompt, framework file or `opencode.json` was changed; no tag or push was made.
+
+### STEP 0 baseline (fresh, serial)
+
+- `tools\harness\setup_harness.ps1`: run 1 EXIT=0 and run 2 EXIT=0; PostgREST `:3000` and `:3001` HTTP 200.
+- `tools\test_functions.ps1`: runs 1, 2 and 3 each `ok | 43 passed | 0 failed`, EXIT=0; 18/18 central fixture tables unchanged; SQL build hash `E209EC41E44C66813CB86E8B2880583E53A0A510379B5B2F41AEB15E6DDCFA9A`.
+- `dotnet test Salon.slnx --no-restore` (SDK 10.0.400) from `desktop`: `Passed! - Failed: 0, Passed: 629, Skipped: 0, Total: 629`.
+- Temporary re-check probes: `Passed! - Failed: 0, Passed: 12, Skipped: 0, Total: 12` (`RECHECK_` filter). Probe file deleted; `git status --porcelain` empty afterwards.
+
+### 1. Disposition of all 17 review findings
+
+| Finding | Verdict | Evidence from this re-check |
+|---|---|---|
+| REV6-1 HIGH unauthorised customer write | **PASS** | Probes and `BIL07_P1_InvalidCustomerActor` deny omitted/forged device, unknown/inactive/departed/wrong-branch/helper actors; valid actor still writes. No accidental positive write observed. |
+| REV6-2 HIGH owner branch contradiction | **PASS** | Owner branch 2 succeeded across setup, login, save, void, recent bills, customer create and barcode create; unlinked manager/helper denied. Shared predicate grep finds only `StaffAccess.BranchAccess`/`StaffFor` as the working-branch expression; no remaining private duplicate. Mutation below caught by two tests. |
+| REV6-3 MEDIUM departed staff in helper directory | **PASS** | Departed/inactive members excluded from roster, finish-setup, customer directory and save paths; common expression includes `LeftOn == null`; existing P2/P4 probes and suite green. |
+| REV6-4 MEDIUM departed owner/manager finish setup | **PASS** | Departed owner/manager blocked at load, prefix and commit; `FinishSetupBootstrap`/`FinishSetupService` re-check active staff and `StaffFor`; probes pass. |
+| REV6-5 MEDIUM inactive customer dead end | **PASS** | Inactive normalised phone refused without mutation (probe and `P5`); ADR-015 records reactivation boundary. |
+| REV6-6 MEDIUM create-product flow absent | **PASS** | 6.10 delivered bound dialog + local write: helper refused, duplicate barcode reused, offline barcode conflict remaps open cart and saved bill line to new id, payload has only writable fields, injection/control/oversized input rejected or escaped, product cost absent locally and from payload; `CheckoutProductTests` + probes green. |
+| REV6-7 MEDIUM voided bill share/reprint | **PASS** | Voided sharing refused before audit/launch; reprint renders VOID in HTML, Windows and both 58/80 thermal paths (probes). Mutation removing the running guard failed `BIL13_BIL17_P7_Void`. |
+| REV6-8 MEDIUM 80 mm width not pinned | **PASS** | Width mutation `80 => 46` failed `ReceiptTests.BIL13_ColumnBoundary(width: 80, columns: 48)` (`Failed: 1, Passed: 3, Total: 4`), restored exact. |
+| REV6-9 MEDIUM percent >100 guard/tiny basis | **PASS** | Cap mutation `100m => 150m` failed all six `CheckoutDiscountTests.BIL04_BIL05_TinyBasis` cases (`Failed: 6, Passed: 11, Total: 17`), restored exact. |
+| REV6-10 LOW duplicate pending parent raw exception | **PASS** | Print, void and customer dependency selection return typed failures with no partial action; `BIL13_P6_DuplicatePendingParents` and probes pass. |
+| REV6-11 LOW credit balance label | **PASS** | Both receipt widths pin `Credit on this bill`; ADR-015 distinguishes it from outstanding dues. |
+| REV6-12 LOW customer ambient clock | **PASS** | `BIL19_Clock` proves customer timestamps and counter use fixed UTC; composition injects clock. |
+| REV6-13 LOW bill counter ambient clock | **PASS** | Same `BIL19_Clock` fixed-clock coverage; probe exercised rollback state. |
+| REV6-14 LOW recovery ignores choices | **PASS** | `D13_RecoveryRechecksChoices` covers conflicting branch, name, till and another main till; existing `R5-5` passes unchanged. |
+| REV6-15 LOW saved-bill actions gated by new-business licence | **PASS** | Probe passed all seven states (active, due_soon, grace, read_only, locked, suspended, clock rollback) across save, reprint, share, void, drawer and barcode; permanent `LIC03_BIL20_SavedActions` + `LIC05_R5R_4_LicenseWritePause` (now Theory with ReadOnly and Grace) cover the policy. |
+| REV6-16 LOW recent catch-all masks failures | **PASS** | Safe actor denials remain distinct from device/setup and database failures; unexpected exceptions stay visible at service boundary; `BIL06_BIL07_InactiveBranchBlocksEvenOwner` and probes pass. |
+| REV6-17 LOW slice exit gate not met | **FAIL (still OPEN)** | At `bdc1d02` slice 6 is still `in_progress`, no `slice-6-done` tag exists, and close-out records are pending. This re-check supplies the independent verdict; the tag gate itself remains unmet until the close-out steps below are committed. |
+
+No REV6 finding is claimed as merely backlogged now; REV6-6's earlier 6.10 handoff is complete. All fixed dispositions have code + executable test/probe evidence.
+
+### 2. Actor and branch checks
+
+- Temporary probes covered customer creation by unknown, inactive, departed, wrong-branch and helper actors (all refused), with the valid path succeeding.
+- Owner on branch 2 passed setup, login, save, void, recent bills, customer create and barcode create. Manager and helper without a branch link were refused everywhere checked.
+- `git grep` over `Salon.Data`, `Salon.Services`, `Salon.ViewModels` and `Salon.App` shows the shared working-staff/branch predicate only in `desktop/Salon.Data/StaffAccess.cs` (`Working = IsActive && LeftOn == null`, owner exception, active branch, `staff_branches`); all directory/setup/save/recent/void callers use `BranchAccess`/`StaffFor`. Domain-specific role checks (e.g. manager may administer helpers in `StaffPins`) are not duplicate staff predicates.
+
+### 3. Inactive customer, voided receipt and licence policy
+
+- Inactive customer lookup/create refusal verified; no row/outbox side effect.
+- Voided bill share refused; reprints render VOID in HTML, Windows document and 58/80 mm thermal formats.
+- ADR-015 policy matrix over active, due_soon, grace, read_only, locked, suspended and clock-rollback states passed for save, reprint, share, void, drawer and barcode. Grace/read_only allow saved actions with local audit and paused sync; locked/suspended/rollback deny according to ADR-015. Probes covered all seven; permanent tests cover the five-state saved-action and renewal subsets.
+
+### 4. Create-product flow
+
+- Helper refused even via direct form call; duplicate barcode returns/reuses existing local product with one row and one queued insert; offline barcode conflict remap updates queued payload, persisted bill item and open cart to the surviving id while preserving quoted price/payments.
+- Payload contains only `Id`, `Barcode`, `Name`, `SalePrice`; no cost field and no local product-cost table/secret. Injection-shaped literal barcode, control characters, HTML metacharacters and oversized/malformed prices tested; HTML/WPF output literal/escaped as appropriate.
+
+### 5. Mutation testing (all restored exact)
+
+| Mutation | File | Targeted result | Caught by |
+|---|---|---|---|
+| Receipt width `80 => 46` | `desktop/Salon.Services/Checkout/ReceiptRenderer.cs` | `Failed: 1, Passed: 3, Total: 4` | `ReceiptTests.BIL13_ColumnBoundary(width: 80, columns: 48)` |
+| Discount cap `100m => 150m` | `desktop/Salon.Core/BillMath.cs` | `Failed: 6, Passed: 11, Total: 17` | Six `CheckoutDiscountTests.BIL04_BIL05_TinyBasis` cases |
+| Void permission removed for helper and `"helper"` admitted | `desktop/Salon.ViewModels/Checkout/BillVoid.cs` | `Failed: 2, Passed: 0, Total: 2` | `BIL17_SEC07_D9_Once` (manager, owner) at `CheckoutVoidTests.cs:84` |
+| Owner branch exception removed | `desktop/Salon.Data/StaffAccess.cs` | `Failed: 2, Passed: 2, Total: 4` | `BIL06_BIL17_BIL20_P2_UnlinkedBranch` (owner P2) and `BIL20_D13_P2_OwnerSignsInOnSecondBranch` |
+| Voided-share guard disabled | `desktop/Salon.ViewModels/Checkout/BillSharing.cs` | `Failed: 1, Passed: 0, Total: 1` | `BIL13_BIL17_P7_Void` at `ReviewSlice6ProbeTests.cs:96` |
+| Outbox parent dependency removed (`return null`) | `desktop/Salon.ViewModels/Checkout/CheckoutSaveService.cs` | `Failed: 1, Passed: 1, Total: 2` | `SYN01_R642_OfflineCustomer(dead: False)` expected `pending`, actual `dead` at `CheckoutSaveHarnessTests.cs:118` |
+
+Before/after SHA-256 matched for every mutated file (`ReceiptRenderer` `E8DE3EF6…`, `BillMath` `4F159CCD…`, `BillVoid` `B8140A39…`, `StaffAccess` `97EBE85B…`, `BillSharing` `E5A93823…`, `CheckoutSaveService` `AD329E04…`). The two mutations that survived the independent review now fail. All four new mutations fail. No vacuous test was found among these six targets.
+
+### 6. Regression checks
+
+- Full final `.NET` run after probe deletion and mutation restoration: **629/629 passed, 0 failed, 0 skipped**, including real-harness money-path save/idempotency/ledger/void/K9 cases (`BIL08_BIL09_SYN04_RealHarness_SaveAndPush`, `SYN01_R642_OfflineCustomer`, `BIL17_FIN05_Harness`, `BIL17_K9_Block`, `BIL17_SEC07_D9_Once`), writer gate and sync loop tests, and banner/shell-route tests.
+- Final `tools\test_functions.ps1`: **43 passed / 0 failed**, 18/18 central fixtures unchanged, SQL build twice identical.
+- Sync loop/licence pause (`LIC05_R5R_4_LicenseWritePause` now covers ReadOnly and Grace), writer gate and shell routing remained green; no regression found.
+
+### 7. Process checks
+
+- **Line counts:** `4e5b8a6..bdc1d02 -- desktop` = `41 files changed, 845 insertions(+), 155 deletions(-)`, exactly 6.9 `+512/-85` (597 touched) plus 6.10 `+333/-70` (403 touched). Matches PROGRESS.md.
+- **Tests removed/weakened/skipped:** no `Skip=` added; removed test declarations = 0 after inspecting the single replaced `LIC05_R5R_4_LicenseWritePause` `[Fact(DisplayName…)]`, which became a two-state `[Theory]` (ReadOnly + Grace) and both cases pass. No removed `Assert.` lines. Deleted `desktop/Salon.App/BarcodeEntry.cs` was replaced by the bound `CheckoutView.xaml.cs` barcode flow + `CreateProductDialog.xaml/.cs`; no feature loss. Test count rose 583 -> 629.
+- **SQL identifiers:** new/changed code uses existing `/sql/02` identifiers only: `products` (`barcode`, `name`, `sale_price`, `track_stock`, `reorder_level`, `is_active`), `product_costs`, `staff`/`staff_branches`/`branches`, `customers`, `bills`/`bill_items`, `bill_shares`; local schema v11 tables/columns match. No invented central identifiers; product insert excludes cost/timestamps.
+- **Dependencies:** no changes under csproj/props/targets/json/toml/package.json/deno.json or `docs/DEPENDENCIES.md`; no new dependency requiring a row.
+- **"0 open" claims:** 0 CRITICAL and 0 HIGH confirmed by fresh probes/mutations/suite. Open MEDIUM count **5** matches PROGRESS: F29, R3RR-5, X3-4 (all slice 14), C63B-1 (slice 14 with reason accepted), and C61-3 (reason recorded in 6.1, but its owner is only phrased as "future perf iteration", not an explicit slice in PROGRESS/CRITIC_LOG — a close-out documentation gap). Open LOW **24** matches PROGRESS (23 previous + REV6-17). Trace reports 131 IDs: 74 AUTO, 0 manual, 57 uncovered; all BIL-01..BIL-20 are AUTO (the uncovered IDs are later/other slices, e.g. LIC-04, SEC-08, SEC-10).
+- **Budget:** 70/250 iterations recorded (52 through slice 5 + 18 slice 6); this re-check would be iteration 71 if counted, leaving 179/180 headroom. No overrun.
+- **Integrity/final gates:** `python tools/trace.py` exit 1 expected (57 later gaps); `tools/scan_secrets.ps1` clean (580 files/15 rules, exit 0); `tools/check_sql_hashes.ps1` all five hashes OK (exit 0); `git status --porcelain` empty; `git diff --check` clean; `opencode.json` unchanged from baseline; no tags created or moved.
+
+### 8. What a `slice-6-done` tag still needs under master prompt 4.1
+
+1. **Record close-out:** mark slice 6 `done` in PROGRESS.md with the final iteration count/headroom, update REQUIREMENTS.md status columns for the slice-6 requirements and close REV6-17 in this log; add the re-check evidence reference/commands to TEST_EVIDENCE.md. No new product code is indicated by this re-check.
+2. **MEDIUM ownership record:** make all 5 open MEDIUMs have an explicit owner slice and reason in the close-out docs; specifically assign or reclassify C61-3 (currently only "future perf iteration") alongside F29/R3RR-5/X3-4/C63B-1 (slice 14).
+3. **4.1 gates:** keep the green evidence (629/629 .NET, 43/43 Deno, 18/18 fixtures, secret scan clean, SQL/master hashes OK, trace 74 AUTO with only later-slice gaps), confirm every slice-6 claimed requirement has a passing non-vacuous test (trace + mutation evidence), and complete the section 3 checklist answers with 0 open CRITICAL/HIGH.
+4. **Tag once:** create `slice-6-done` once, without force, on the verified close-out commit after the docs above are committed; do not push from this session (owner pushes). Do not claim configured WPF interaction, physical barcode/printer/drawer hardware or two-PC human runs as verified; those remain documented owner-manual items.
+
+**Re-check verdict:** REV6-1 through REV6-16 **PASS**; REV6-17 **FAIL (open until close-out)**. Open defect position at `bdc1d02`: **0 CRITICAL / 0 HIGH / 5 MEDIUM / 24 LOW**. No product defect was found in the remediation or in the create-product flow; slice 6 is not yet tagged because the close-out steps above remain undone.
