@@ -4521,3 +4521,16 @@ Switched to critic role without delegation. First Till run 21/21. Reproduced the
 Checklist 3.2. YES for spec fidelity of items 7 and 8, SQL 02:523..560, 995..1147 and 2096..2105, 04 F6..8. YES for D1, D4 and D7 counts, cash, 5800, immutable money and approval replay under real harness RLS. Conflict retains the server rejection for a changed count. SQL permits changed denominations and approval metadata so the client guards these atomically. Rechecked stale roles, locked count and a second-PC manager approval. YES for targeted quality and mutation checks, K4 and local atomicity. NO for complete FIN-08 and full E1 until 7.3. NO configured WPF yet. N/A for unrelated checkout maths, PIN elevation, encryption, licensing changes, restore, staff, portal, attendance and performance. No new package or protected-file change.
 
 Scope handoff under the owner's 450-line split. 7.2 uses 447 touched desktop lines. Items 9..11 need new server status and late-result reads, logged warnings, owner notifications and a five-bill two-PC fixture. The two-database approval test proves only the approval path. 73/250 used, 177 left. No independent review or exit claim.
+
+## Iteration 74 plan (7.3), 2026-12-17
+
+1. Check the clean baseline, setup and serial gates. Use the owner's 600-line split if needed.
+2. TillMultiPcTests first. Exercise two clocks, two stores, real sessions and both push orders.
+3. FIN-08 L7 read active branch Windows prefixes and counts under the acting session. Log via F6 audit trigger.
+4. FIN-08 pull F8 reconciliations separately from the 29 writable mirrors. Keep one owner alert per session.
+5. FIN-07/1.5 check shared staff, branch and main-PC guards, including top-up. Checkpoint.
+6. FIN-05/19 prove each GOLDEN sale, reversal, payout, withdrawal, balances, dues and retries through PostgREST.
+7. D4 use measured drift for transaction clocks. Pin SQL 02:929 inclusive opening and exclusive close.
+8. D7/ADR-002 queue offline counts as provisional. Verify ordered reconnect after dropped requests. Checkpoint.
+9. Mutate late-session immutability, helper, warning and withdrawal order. Restore by hash. Run serial gates.
+10. Self-critique against section 3, refine, record evidence and graph. No tag or independent reviewer.

@@ -1,0 +1,125 @@
+using Microsoft.EntityFrameworkCore;
+using Salon.Data;
+using Salon.Sync;
+using Salon.ViewModels;
+
+namespace Salon.Tests;
+
+public sealed partial class CheckoutSaveTests
+{
+    private static async Task<(Guid Staff, string Jwt)> BranchActor(LocalDatabase db, Guid branch, string role)
+    {
+        var id = await ScalarAsync<Guid>("select id from staff where role=@r and is_active and left_on is null and auth_user_id is not null order by id limit 1", ("r", role));
+        await ExecuteAsync("insert into staff_branches(staff_id,branch_id) values (@m,@b)", ("m", id), ("b", branch));
+        using var c = Context(db);
+        c.Staff.Add(new(id, null, role, role, null, null, new(2026, 1, 1), null, true, Now, Now));
+        c.StaffBranches.Add(new(id, branch)); c.SaveChanges();
+        return (id, await ScalarAsync<string>("select test_jwt(auth_user_id,'authenticated',null)::text from staff where id=@m", ("m", id)));
+    }
+
+    [Theory(DisplayName = "FIN-08/FIN-07: two PCs, audited manager close and durable late owner result")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FIN08_TillLateRecords(bool late)
+    {
+        await WithTill(async (db, owner, device, vm, worker, clock) =>
+        {
+            var pc2 = Guid.NewGuid();
+            var prefix = "S" + pc2.ToString("N")[..5].ToUpperInvariant();
+            await ExecuteAsync("insert into devices(id,branch_id,name,bill_prefix) values (@d,@b,'Private name',@p)",
+                ("d", pc2), ("b", owner.Branch), ("p", prefix));
+            using var other = Open("pc2");
+            SeedHarnessLocal(other, owner, pc2, prefix, Guid.NewGuid(), "03001234567", Guid.NewGuid(), "Package");
+            using var http = new HttpClient();
+            var rest = new SalonRestClient(Rest, http);
+            var (actor, jwt) = await BranchActor(db, owner.Branch, "manager");
+            var sessions = new FakeActorSessions().Add(owner.Staff, owner.Token).Add(actor, jwt).UseSyncDown(owner.Staff);
+            var manager = Till(db, actor, clock, rest, jwt);
+            var second = new OutboxPushWorker(other, sessions, rest);
+            var main = new OutboxPushWorker(db, sessions, rest);
+            using var c = Context(db);
+            Assert.True(manager.Open(5000, Notes(5000)));
+            Assert.Equal(1, await main.PushPendingAsync());
+            var id = c.TillSessions.AsNoTracking().Single().Id;
+            var sale = new CheckoutSaveService(other, clock).Save(Pay(other, Make(owner),
+                new PaymentLine("cash", owner.ServicePrice)), owner.Staff);
+            Assert.StartsWith(prefix, sale.BillNo);
+            if (!late) Assert.Equal(3, await second.PushPendingAsync());
+            await rest.ReportDeviceSyncStatusAsync(DeviceSyncStatus.Build(other, pc2, null, "test", null, null),
+                new(owner.Staff, owner.Token), default);
+            clock.Now = Now.AddHours(1);
+            Assert.True(await manager.RefreshAsync(false));
+            Assert.Empty(manager.Pcs);
+            Assert.Equal("unknown, this PC is offline", manager.SyncWarning);
+            Assert.True(await manager.PrepareCloseAsync(id, true), manager.Error);
+            Assert.Equal(2, manager.Pcs.Count);
+            Assert.Equal(late ? 3 : 0, manager.Pcs.Single(x => x.Prefix == prefix).Pending);
+            Assert.Null(manager.Pcs.Single(x => x.Prefix != prefix).Pending);
+            Assert.True(await manager.CloseAsync(id, 5000, Notes(5000)), manager.Error);
+            Assert.Equal(1, await main.PushPendingAsync());
+            if (late)
+            {
+                var note = await ScalarAsync<string>("select new_data->>'note' from audit_log where action='UPDATE' and record_id=@id::text and actor_staff_id=@a", ("id", id), ("a", actor));
+                Assert.Contains(prefix + ": 3", note);
+                Assert.DoesNotContain("Private name", note);
+                Assert.True(await vm.LoadResultAsync(id, true));
+                Assert.Equal(0, vm.Result!.Variance);
+                Assert.Equal(3, await second.PushPendingAsync());
+            }
+            Assert.True(await ScalarAsync<bool>("select bool_and(till_session_id=@s) from journal_entries where bill_id=@b", ("s", id), ("b", sale.BillId)));
+            var pull = new PullWorker(db, sessions, rest);
+            await pull.PullAsync();
+            Assert.Null(pull.FailureKind);
+            if (late) Assert.Equal(-owner.ServicePrice, vm.Result!.Variance);
+            var closed = c.TillSessions.AsNoTracking().Single(x => x.Id == id);
+            Assert.Equal(5000, closed.ClosingCashCounted);
+            Assert.Equal(Now.AddHours(1), closed.ClosedAt);
+            Assert.True(await vm.LoadResultAsync(id, true));
+            Assert.Equal(5000 + owner.ServicePrice, vm.Result!.Expected);
+            Assert.Equal(-owner.ServicePrice, vm.Result.Variance);
+            Assert.Equal(late, vm.Result.Late);
+            await pull.PullAsync();
+            Assert.Null(pull.FailureKind);
+            Assert.Equal(closed, c.TillSessions.AsNoTracking().Single(x => x.Id == id));
+            Assert.True(await manager.LoadResultAsync(id, true));
+            Assert.Empty(manager.OwnerAlerts);
+            Assert.Equal(late ? new[] { id } : [], vm.OwnerAlerts);
+            Assert.Equal(2, c.Outbox.Count());
+            if (!late) return;
+            c.Dispose(); db.Dispose();
+            using var reopened = _host.Reopen("till");
+            var resumed = Till(reopened, owner.Staff, clock);
+            Assert.Equal(id, Assert.Single(resumed.OwnerAlerts));
+            Assert.True(await resumed.LoadResultAsync(id, false));
+            Assert.Equal(-owner.ServicePrice, resumed.Result!.Variance);
+            Assert.False(resumed.Result.IsSnapshot);
+        });
+    }
+
+    [Theory(DisplayName = "FIN-07/FIN-08: refuse helper, inactive and departed actors across the till")]
+    [InlineData("helper", true, false)]
+    [InlineData("manager", false, false)]
+    [InlineData("owner", true, true)]
+    public async Task FIN07_TillRoles(string role, bool active, bool departed)
+    {
+        using var db = Open("roles"); var f = Seed(db);
+        using var c = Context(db);
+        var vm = Till(db, f.Actor, new(Now));
+        Assert.True(vm.Open(1000, Notes(1000)));
+        var id = c.TillSessions.Single().Id;
+        c.Devices.ExecuteUpdate(s => s.SetProperty(x => x.IsMainTillPc, false));
+        Assert.True(await vm.RefreshAsync(false));
+        Assert.False(vm.TopUp(id, 100, Notes(100)));
+        c.Devices.ExecuteUpdate(s => s.SetProperty(x => x.IsMainTillPc, true));
+        c.Staff.ExecuteUpdate(s => s.SetProperty(x => x.Role, role).SetProperty(x => x.IsActive, active)
+            .SetProperty(x => x.LeftOn, departed ? new DateOnly(2026, 1, 2) : null));
+        Assert.False(await vm.RefreshAsync(false));
+        Assert.False(vm.Open(1000, Notes(1000)));
+        Assert.False(vm.Withdraw(id, 100)); Assert.False(vm.TopUp(id, 100, Notes(100)));
+        Assert.False(await vm.PrepareCloseAsync(id, true));
+        Assert.False(await vm.CloseAsync(id, 1000, Notes(1000)));
+        Assert.False(vm.Approve(id)); Assert.False(await vm.LoadResultAsync(id, false));
+        Assert.Null(vm.State); Assert.Null(vm.Result); Assert.Null(vm.ExpectedBeforeCount);
+        Assert.Empty(vm.OwnerAlerts); Assert.Empty(vm.Pcs); Assert.Single(c.Outbox);
+    }
+}

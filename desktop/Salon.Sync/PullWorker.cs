@@ -100,6 +100,7 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
                         afterKey = Key(rows[^1], entity);
                     }
                 }
+            await PullLateResults(session, cancellationToken);
             activity?.NotePull(_time.GetUtcNow());
             _attempts = 0; return new PullResult(_applied, _pages);
         }
@@ -121,6 +122,43 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
         { return Fail(SyncFailureKind.Network, "Local write is active; pull retry scheduled."); }
         catch (Exception error) when (!cancellationToken.IsCancellationRequested && error is (JsonException or KeyNotFoundException or FormatException or InvalidOperationException))
         { return Fail(SyncFailureKind.Protocol, "Pull data is malformed or the local schema is stale; retry after schema repair."); }
+    }
+
+    // Read-only F8 projection. A late payment changes reconciled_at, not till_sessions.updated_at.
+    private async Task PullLateResults(ActorSession session, CancellationToken token)
+    {
+        using var db = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
+        if (!db.TillSessions.Any(s => s.ClosedAt != null) ||
+            !db.WorkingStaff().Any(s => s.Id == session.ActorStaffId &&
+                (s.Role == "owner" || s.Role == "manager"))) return;
+        const string table = "till_session_results", column = "reconciled_at";
+        var since = ReadCursor(table, column)?.Value - TimeSpan.FromMinutes(10);
+        string? cursor = null, key = null;
+        do
+        {
+            var page = new PullPageRequest("till_session_results", "reconciled_at", since, cursor, key, ["session_id"]);
+            var rows = await rest.PullPageAsync(page, session, token);
+            using var pull = database.BeginPullTransaction();
+            foreach (var json in rows)
+            {
+                using var doc = JsonDocument.Parse(json);
+                var row = doc.RootElement;
+                var id = row.GetProperty("session_id").GetGuid();
+                using var command = database.Connection.CreateCommand();
+                command.Transaction = pull.Transaction;
+                command.CommandText = "insert or replace into late_till_results values ($id,$expected,$variance,$at)";
+                command.Parameters.AddWithValue("$at", row.GetProperty(column).GetDateTimeOffset());
+                command.Parameters.AddWithValue("$id", id);
+                command.Parameters.AddWithValue("$expected", row.GetProperty("expected_cash").GetDecimal());
+                command.Parameters.AddWithValue("$variance", row.GetProperty("variance").GetDecimal());
+                command.ExecuteNonQuery();
+                cursor = Cursor(json, "reconciled_at");
+                key = id.ToString();
+            }
+            if (rows.Count > 0) SavePosition(table, column, DateTimeOffset.Parse(cursor!, CultureInfo.InvariantCulture), key!, pull.Transaction);
+            pull.Commit();
+            if (rows.Count < page.Limit) return;
+        } while (true);
     }
 
     private static bool IsTransient(Exception error, CancellationToken cancellationToken) =>
@@ -202,10 +240,16 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
 
     private void SaveCursor(string table, string column, string json, IEntityType entity, SqliteTransaction transaction)
     {
-        using var document = JsonDocument.Parse(json); using var command = database.Connection.CreateCommand(); command.Transaction = transaction;
+        using var document = JsonDocument.Parse(json);
+        SavePosition(table, column, document.RootElement.GetProperty(column).GetDateTimeOffset(), Key(json, entity), transaction);
+    }
+
+    private void SavePosition(string table, string column, DateTimeOffset at, string key, SqliteTransaction transaction)
+    {
+        using var command = database.Connection.CreateCommand(); command.Transaction = transaction;
         command.CommandText = "insert into pull_cursors(table_name,cursor_column,cursor_value,last_key) values($p0,$p1,$p2,$p3) on conflict(table_name,cursor_column) do update set cursor_value=$p2,last_key=$p3;";
         command.Parameters.AddWithValue("$p0", table); command.Parameters.AddWithValue("$p1", column);
-        command.Parameters.AddWithValue("$p2", document.RootElement.GetProperty(column).GetDateTimeOffset()); command.Parameters.AddWithValue("$p3", Key(json, entity)); command.ExecuteNonQuery();
+        command.Parameters.AddWithValue("$p2", at); command.Parameters.AddWithValue("$p3", key); command.ExecuteNonQuery();
     }
 
     private IReadOnlyList<string> KeyColumns(string table)

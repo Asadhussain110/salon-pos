@@ -1,17 +1,63 @@
 using System.Globalization;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Salon.Sync;
 using Salon.Core;
 using Salon.Data;
 
 namespace Salon.ViewModels;
 
-public sealed record TillResult(Guid SessionId, decimal Counted, decimal Expected, decimal Variance, bool IsSnapshot);
+public sealed record TillResult(Guid SessionId, decimal Counted, decimal Expected, decimal Variance, bool IsSnapshot, bool Late = false);
 
 public sealed partial class TillViewModel
 {
+    public IReadOnlyList<PcSync> Pcs { get; private set; } = [];
+    public string? SyncWarning { get; private set; }
+    private void SetPcs(IReadOnlyList<PcSync>? pcs)
+    {
+        Pcs = pcs ?? [];
+        SyncWarning = pcs == null ? "unknown, this PC is offline" :
+            string.Join(", ", pcs.Where(p => p.Pending != 0).Select(p => $"{p.Prefix}: {p.Pending?.ToString() ?? "unknown"}"));
+    }
+
+    public IReadOnlyList<Guid> OwnerAlerts
+    {
+        get
+        {
+            try
+            {
+                return Read((db, pc) => CheckoutActor.Require(db, actor, pc.BranchId) != "owner" ? Array.Empty<Guid>() :
+                    db.Database.SqlQuery<Guid>($"""
+                        select session_id as Value from late_till_results join till_sessions on id=session_id
+                        where branch_id={pc.BranchId} and closed_at is not null order by closed_at desc
+                        """).ToArray());
+            }
+            catch (Exception) { Fail(Failure); return []; }
+        }
+    }
+
     private sealed record CountStart(Guid Id, long Sequence, decimal Expected);
     private CountStart? prepared;
-    public TillResult? Result { get; private set; }
+    private TillResult? displayed;
+    private DateTimeOffset displayedAt;
+    private LateCash? Cached(Guid id) => Read((db, pc) => db.Database.SqlQuery<LateCash>($"""
+        select expected_cash as Expected, variance, reconciled_at as ReconciledAt from late_till_results
+        join till_sessions on id=session_id where session_id={id} and branch_id={pc.BranchId}
+        """).SingleOrDefault());
+    public TillResult? Result
+    {
+        get
+        {
+            if (displayed is not { } current) return null;
+            try
+            {
+                return Cached(current.SessionId) is { } late && late.ReconciledAt > displayedAt
+                    ? new(current.SessionId, current.Counted, late.Expected, late.Variance, false, true) : current;
+            }
+            catch (Exception) { Fail(Failure); return null; }
+        }
+        private set { displayed = value; displayedAt = default; }
+    }
     public decimal? ExpectedBeforeCount => prepared?.Expected;
 
     private static TillSession Find(SalonDbContext db, DeviceIdentity pc, Guid id) =>
@@ -53,9 +99,12 @@ public sealed partial class TillViewModel
             prepared = null;
             if (!withdrawalsComplete) throw new Refusal("Record withdrawals before counting the drawer.");
             var seq = Read((db, pc) => CheckDrawer(db, pc, id));
-            var expected = await server.TillExpectedAsync(id, await Session(token), token);
+            var session = await Session(token);
+            var expected = await server.TillExpectedAsync(id, session, token);
+            var pcs = await server.BranchPcsAsync(Read((_, pc) => pc.BranchId), session, token);
             if (Read((db, pc) => CheckDrawer(db, pc, id)) != seq)
                 throw new Refusal("The drawer changed. Start the count again.");
+            SetPcs(pcs);
             prepared = new(id, seq, expected);
             return true;
         });
@@ -68,7 +117,10 @@ public sealed partial class TillViewModel
             if (start?.Id != id) throw new Refusal("Confirm withdrawals and refresh before counting.");
             Read((db, pc) => CheckDrawer(db, pc, id));
             var notes = Count(counted, counts);
-            var expected = await server.TillExpectedAsync(id, await Session(token), token);
+            var session = await Session(token);
+            var expected = await server.TillExpectedAsync(id, session, token);
+            if (!Pcs.SequenceEqual(await server.BranchPcsAsync(Read((_, pc) => pc.BranchId), session, token)))
+                throw new Refusal("PC sync counts changed. Review them before closing.");
             token.ThrowIfCancellationRequested();
             var variance = TillMath.Variance(counted, expected);
             var saved = Write(true, (tx, pc, at) =>
@@ -77,16 +129,18 @@ public sealed partial class TillViewModel
                 if (expected != start.Expected || CheckDrawer(db, pc, id) != start.Sequence)
                     throw new Refusal("The drawer changed. Start the count again.");
                 var row = Find(db, pc, id);
+                var note = string.IsNullOrEmpty(SyncWarning) ? row.Note :
+                    $"{row.Note} [Sync warning: {SyncWarning}]".TrimStart();
                 db.Entry(row).CurrentValues.SetValues(new
                 {
                     ClosedAt = at, ClosedBy = actor, ClosingCashCounted = counted,
-                    ClosingDenominations = JsonSerializer.Serialize(notes)
+                    Note = note, ClosingDenominations = JsonSerializer.Serialize(notes)
                 });
                 // D4 allowlist strips local snapshot fields. Only SQL computes the final F8 result.
                 tx.Enqueue("till_sessions", "update", id, new
                 {
                     ClosedAt = at, ClosedBy = actor, ClosingCashCounted = counted, ClosingDenominations = notes,
-                    LocalExpected = expected, LocalVariance = variance, LocalDeviceId = pc.DeviceId
+                    Note = note, LocalExpected = expected, LocalVariance = variance, LocalDeviceId = pc.DeviceId
                 });
             });
             if (saved) Result = new(id, counted, expected, variance, true);
@@ -108,8 +162,11 @@ public sealed partial class TillViewModel
             {
                 var result = await server.TillResultAsync(id, await Session(token), token);
                 Read((db, pc) => Find(db, pc, id));
-                Result = new(id, counted, result.Expected, result.Variance, false);
+                Result = new(id, counted, result.Expected, result.Variance, false, result.Late);
+                displayedAt = result.At;
             }
+            else if (Cached(id) is { } late)
+                Result = new(id, counted, late.Expected, late.Variance, false, true);
             else if (local != null)
             {
                 using var doc = JsonDocument.Parse(local.Payload);
@@ -120,6 +177,8 @@ public sealed partial class TillViewModel
             else throw new Refusal("Connect to load the closing result.");
             return true;
         });
+
+    private sealed record LateCash(decimal Expected, decimal Variance, DateTimeOffset ReconciledAt);
 
     public bool Approve(Guid id) => Write(false, (tx, pc, at) =>
     {

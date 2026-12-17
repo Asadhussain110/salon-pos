@@ -36,6 +36,7 @@ public sealed class SalonRestException : Exception
 }
 
 /// <summary>D4 insert push. The base URI normally ends in /rest/v1/; the local harness uses its root.</summary>
+public sealed record PcSync(string Prefix, int? Pending);
 public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDeviceSyncStatusReporter
 {
     private readonly Uri _restBaseUri;
@@ -240,6 +241,7 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
     {
         var order = (page.CursorColumn is null ? page.KeyColumns : page.KeyColumns.Prepend(page.CursorColumn)).Select(column => column + ".asc");
         var query = new List<string> { "order=" + string.Join(",", order), "limit=" + page.Limit };
+        if (page.Table == "till_session_results") query.Add("late_records_flag=is.true&select=session_id,expected_cash,variance,reconciled_at");
         if (page.CursorColumn is not null)
             query.Add(page.CursorColumn + (page.Since is null ? "=not.is.null" : "=gte." + Uri.EscapeDataString(page.Since.Value.ToString("O"))));
         if (page.AfterKey is not null)
@@ -285,16 +287,34 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
         return JsonSerializer.Deserialize<decimal>(await response.Content.ReadAsStringAsync(token));
     }
 
-    public async Task<(decimal Expected, decimal Variance)> TillResultAsync(Guid id, ActorSession session, CancellationToken token)
+    public async Task<IReadOnlyList<PcSync>> BranchPcsAsync(Guid branch, ActorSession session, CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_restBaseUri,
+            $"devices?branch_id=eq.{branch}&platform=eq.windows&is_revoked=eq.false&order=bill_prefix" +
+            "&select=bill_prefix,device_sync_status(pending_sync_count)"));
+        Authorize(request, session);
+        using var response = await _http.SendAsync(request, token);
+        response.EnsureSuccessStatusCode();
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
+        return body.RootElement.EnumerateArray().Select(row =>
+        {
+            var status = row.GetProperty("device_sync_status");
+            return new PcSync(row.GetProperty("bill_prefix").GetString()!,
+                status.ValueKind == JsonValueKind.Null ? null : status.GetProperty("pending_sync_count").GetInt32());
+        }).ToArray();
+    }
+
+    public async Task<(decimal Expected, decimal Variance, bool Late, DateTimeOffset At)> TillResultAsync(Guid id, ActorSession session, CancellationToken token)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get,
-            new Uri(_restBaseUri, $"till_session_results?session_id=eq.{id}&select=expected_cash,variance"));
+            new Uri(_restBaseUri, $"till_session_results?session_id=eq.{id}&select=expected_cash,variance,late_records_flag,reconciled_at"));
         Authorize(request, session);
         using var response = await _http.SendAsync(request, token);
         response.EnsureSuccessStatusCode();
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
         var row = body.RootElement.EnumerateArray().Single();
-        return (row.GetProperty("expected_cash").GetDecimal(), row.GetProperty("variance").GetDecimal());
+        return (row.GetProperty("expected_cash").GetDecimal(), row.GetProperty("variance").GetDecimal(), row.GetProperty("late_records_flag").GetBoolean(),
+            row.GetProperty("reconciled_at").GetDateTimeOffset());
     }
 
     private void Authorize(HttpRequestMessage request, ActorSession session)

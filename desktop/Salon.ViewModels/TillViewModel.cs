@@ -41,6 +41,8 @@ public sealed partial class TillViewModel(LocalDatabase database, Guid actor, Ti
         Error = message;
         State = null;
         Result = null;
+        Pcs = [];
+        SyncWarning = null;
         prepared = null;
         return false;
     }
@@ -106,7 +108,7 @@ public sealed partial class TillViewModel(LocalDatabase database, Guid actor, Ti
     public bool TopUp(Guid session, decimal amount, int[] counts) => Entry(session, amount, true, counts);
     public bool Withdraw(Guid session, decimal amount) => Entry(session, amount, false, []);
 
-    private bool Entry(Guid session, decimal amount, bool incoming, int[] counts) => Write(false, (tx, pc, at) =>
+    private bool Entry(Guid session, decimal amount, bool incoming, int[] counts) => Write(incoming, (tx, pc, at) =>
     {
         var db = tx.Context;
         var current = Current(db, pc.BranchId);
@@ -143,6 +145,7 @@ public sealed partial class TillViewModel(LocalDatabase database, Guid actor, Ti
         try
         {
             var current = Read((db, pc) => Current(db, pc.BranchId));
+            if (!online) SetPcs(null);
             decimal? expected = null;
             if (online && current != null)
                 expected = await server.TillExpectedAsync(current.Id, await Session(token), token);

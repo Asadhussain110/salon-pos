@@ -13126,3 +13126,18 @@ Re-extracting code files in . (no LLM needed)...
 Code graph updated. For doc/paper/image changes run /graphify --update in your AI assistant.
 Tip: set GEMINI_API_KEY or GOOGLE_API_KEY to use Gemini for semantic extraction.
 ```
+
+## Slice 7.3, iteration 74, 2026-12-17
+
+Windows PowerShell 5.1, process-local SDK, serial local harness with mock JWTs. No other active test host. Missing .opencodeignore. Environment paths excluded. Baseline output excerpts from setup_harness.ps1, test_functions.ps1 and desktop dotnet test Salon.slnx --no-restore.
+
+```text
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+ok | 43 passed | 0 failed (21s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+10.0.400
+Passed!  - Failed:     0, Passed:   641, Skipped:     0, Total:   641, Duration: 1 m 56 s - Salon.Tests.dll (net10.0)
+```
+
