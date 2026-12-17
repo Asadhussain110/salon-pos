@@ -12,7 +12,13 @@ public sealed record TillState(Guid? SessionId, decimal? Prefill, decimal? Expec
 public sealed partial class TillViewModel(LocalDatabase database, Guid actor, TimeProvider clock,
     Func<bool> canWrite, IActorSessionProvider sessions, SalonRestClient server)
 {
-    public TillState? State { get; private set; }
+    // A pull can revoke access while a count or a previous result is still on screen.
+    private bool CanDisplay()
+    {
+        try { return Read((_, _) => true); }
+        catch (Exception) { return Fail(Failure); }
+    }
+    public TillState? State { get => field != null && CanDisplay() ? field : null; private set; }
     public string? Error { get; private set; }
     public bool IsLoading { get; private set; }
     public bool IsEmpty => State is { SessionId: null };
@@ -42,7 +48,7 @@ public sealed partial class TillViewModel(LocalDatabase database, Guid actor, Ti
         State = null;
         Result = null;
         Pcs = [];
-        SyncWarning = null;
+        warning = null;
         prepared = null;
         return false;
     }
@@ -147,6 +153,7 @@ public sealed partial class TillViewModel(LocalDatabase database, Guid actor, Ti
         {
             var current = Read((db, pc) => Current(db, pc.BranchId));
             if (!online) SetPcs(null);
+            else { Pcs = []; warning = null; }
             decimal? expected = null;
             if (online && current != null)
                 expected = await server.TillExpectedAsync(current.Id, await Session(token), token);

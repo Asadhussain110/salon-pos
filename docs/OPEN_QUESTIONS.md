@@ -213,3 +213,9 @@ These decisions supersede the corresponding 6.4 review assumptions.
 - How does a manager confirm a zero withdrawal? Confirm that all withdrawals have been recorded, including none. The main PC must sync its money changes before counting. Otherwise a local payout could be missing from the server amount. Other PCs and late reconciliation remain in 7.3.
 - Is a closing reason mandatory? SQL 02:523 and 1130 require no such reason. Keep the opening note intact. Store the close snapshot inside the encrypted outbox, filter local fields at PATCH and reload server results online. An offline snapshot may predate late records.
 - Which E1 figures should be checked? Use the separate five-sale table in GOLDEN.md. The original vector omits package cash and has four actual sales. The added 700 credit service and 500 product cost are explicit test inputs. Changing them alters the ledger targets.
+
+## Slice 7.3, 2026-12-17
+
+- How should an audit identify a PC without logging a personal device name? Use the unique bill prefix. Unknown means no report. Show the last reported count, which can lag actual work. Changing reports require another review before online close.
+- What survives restart? Each late session has one persistent owner alert keyed by session ID. Further late receipts refresh the same result. No dismissal policy was specified, so it remains visible in history.
+- How can a main PC close while offline under ADR-002? ADR-016 distinguishes the count and lock from server settlement. A pending close can still be rejected by the server. A cold offline clock has no known offset and the previous sample can age. Use measured time where available and keep the existing D2 rollback rules.

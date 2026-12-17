@@ -12,7 +12,7 @@
 | 4 | Edge Functions + central migrations 000/001/002/003/004 | done (tag slice-4-done at 44552bd, created once 2026-11-29) | 14 | 2026-11-29 |
 | 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | done (tag slice-5-done, created once 2026-12-12) | 16 | 2026-12-12 |
 | 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | done (tag slice-6-done) | 19 (through close-out 71) | 2026-12-17 |
-| 7 | Desktop till (open/close/approve, top-up, withdrawal, multi-PC late records) | in_progress | 2 | 2026-12-17 |
+| 7 | Desktop till (open/close/approve, top-up, withdrawal, multi-PC late records) | in_progress | 3 | 2026-12-17 |
 | 8 | Desktop money screens (payouts, expenses, payables, suppliers/purchases, dues, write-off, advances, salary/commission, void) | todo | 0 | - |
 | 9 | Desktop staff, commission rules, schedules, leaves, PIN/fingerprint attendance, enrolment | todo | 0 | - |
 | 10 | Desktop owner reports + data export | todo | 0 | - |
@@ -22,7 +22,8 @@
 | 14 | Hardening (E1-E8, perf, a11y, installer, docs) | todo | 0 | - |
 
 ## Iteration Counter
-- Total iterations used: 73 of 250 (177 remaining).
+- Total iterations used: 74 of 250 (176 remaining).
+- Slice 7.3 from e1a2e04, desktop +548/-43 across 17 files. 591 touched including fixtures. Checkpoints 1bb7938 and aca820b. The final record includes access rechecks and schema 12 regression assertions.
 - Slice 7.2 desktop +438/-9, 447 touched including fixtures. TillCloseTests +185, TillClose +141, TillPatch +60, SalonRestClient +36/-2, TillViewModel +16/-7. Items 9..11 handed off at the requested split.
 - Slice 7.1 desktop +378/-0 including fixtures. TillViewModel 159, SalonRestClient 9, TillTests 210.
 - Budget: 250 (hard cap; raised from 100 by owner amendment 2026-12-08 - see BUDGET_AMENDMENT.md)
@@ -37,19 +38,25 @@
 - 6.10 from cb8751b: desktop +333/-70, 403 touched including XAML and tests. Checkpoints 12d56e0 (local write and remap) and 752f601 (Windows dialog and delayed sync regression).
 - Forward estimate recorded at 6.9 (owner-directed, 2026-12-08 amendment): 69 used + ~138 remaining = ~207/250, ~43 headroom. Remaining breakdown is the envelope in BUDGET_AMENDMENT.md (6=18; 7=10; 8=18; 9=14; 10=10; 11=12; 12=16; 13=12; 14=14; remediation/regression 25). This replaces the old 56-remaining / 101-of-100 estimate, which the owner judged too low for slices 6-14. Planning figures, not commitments; the cap is a ceiling, not a target. Estimates do not permit skipped verification or weakened tests.
 
-## Requirement Coverage (trace.py, 2026-12-17, 7.2)
-131 requirements, 80 AUTO, 0 manual, 51 uncovered. Exit 1 includes FIN-08.
+## Requirement Coverage (trace.py, 2026-12-17, 7.3)
+131 requirements, 81 AUTO, 0 manual, 50 uncovered. Exit 1. FIN-08 now AUTO in TillMultiPcTests.cs.
 
-## Defect Counts by Severity (2026-12-17 slice 7 iteration 7.2, see CRITIC_LOG.md)
+## Defect Counts by Severity (2026-12-17 slice 7 iteration 7.3, see CRITIC_LOG.md)
 | Severity | Open | Closed in remediation |
 |----------|------|-----------------------|
-| CRITICAL/BLOCKER | 0 | none |
-| HIGH/MAJOR | 0 | REV6-1, REV6-2, R68B-1, R68B-2, R64-2, R5-1, R5-2, R5-3 |
-| MEDIUM | 5 | C71-5 closed with the new golden table. F29, R3RR-5, X3-4, C63B-1, C61-3 remain for slice 14. |
+| CRITICAL/BLOCKER | 0 | C73-3 |
+| HIGH/MAJOR | 0 | C73-2, C73-4, REV6-1, REV6-2, R68B-1, R68B-2, R64-2, R5-1, R5-2, R5-3 |
+| MEDIUM | 5 | C73-1, C73-5 and C73-6 closed. F29, R3RR-5, X3-4, C63B-1, C61-3 remain for slice 14. |
 | LOW/MINOR | 23 | REV6-17 closed at close-out; previous dispositions in CRITIC_LOG.md |
 | UNTRIAGED | 0 | none |
 
-## Last Verification Summary (2026-12-17, 7.2)
+## Last Verification Summary (2026-12-17, 7.3)
+
+Serial baseline 641 .NET and 43 Deno. Windows solution built with no warnings or errors. Final .NET 654/654, Deno 43/43, central fixtures unchanged 18/18. All four mutations failed as intended and were restored by SHA-256. Secret scan clean and protected hashes intact. Evidence starts at TEST_EVIDENCE.md:13130.
+
+Five-sale E1 matched every balance, including expected 14,300, counted 13,800, variance -500, dues 1,500, journal totals 32,900 and trial totals 19,300 per side. Two stores exercised both push orders and a restart. Seven offline failure points passed. Clock coverage assumes a measured offset. Cold starts without a sample remain uncertain. WPF till interaction, hosted identity, physical PCs and independent review remain unverified.
+
+## Prior verification (7.2)
 
 Windows solution built with 0 warnings and 0 errors. Till filter 22/22, full .NET 641/641 and Deno 43/43, 18/18 central fixture tables unchanged. Four mutations across 7.1 and 7.2 failed their target tests and were restored by hash. Secret scan clean, protected hashes intact. Earlier replay failure and final passes are in TEST_EVIDENCE.md. WPF till views, late-record integration, full five-sale E1 and independent review remain pending.
 
@@ -117,7 +124,7 @@ Baseline 539/539 .NET and 43/43 Deno. Final 551/551 .NET, Windows build with zer
 Query the existing graph before reading large files. Rebuild in a temporary source snapshot and publish only the generated graph reports. Filter environment names from the path list before inspecting metadata or copying sources. Skip reparse points.
 ```powershell
 $repo = (Get-Location).Path
-$py = "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"
+$py = "C:\Users\Asad\AppData\Local\Programs\Python\Python313\python.exe"
 & $py -m graphify query "TillViewModel TillSession LocalMirrors OutboxUpdates" --budget 400
 $snapshot = Join-Path $env:TEMP ('salon-graph-' + [guid]::NewGuid().ToString('N'))
 $excluded = '(?i)(^|[\\/])(?:\.env[^\\/]*|env(?:\.[^\\/]*)?|[^\\/]+\.env(?:\.[^\\/]*)?)(?:[\\/]|$)'
@@ -145,15 +152,15 @@ if ($LASTEXITCODE -eq 0) {
     }
 }
 ```
-Iteration 73 rebuilt the filtered source snapshot with 4711 nodes, 12777 edges and 234 communities. Graphify renamed 32 communities from hub nodes. The existing mobile/linux/runner/my_application.h parser warning remains.
+Iteration 74 rebuilt the filtered source snapshot with 4770 nodes, 12978 edges and 238 communities. Graphify renamed 103 communities from hub nodes. The existing mobile/linux/runner/my_application.h parser warning remains.
 
 ## NEXT ACTION
-Slice 7 iteration 7.3 (items 9..11), then the WPF till views, then independent review. Stop here pending the next owner instruction.
+slice 7 iteration 7.4: till WPF views
 
-STEP 1 record the plan, then add FIN08_TillLateRecords in desktop/Salon.Tests/TillMultiPcTests.cs using WithTill and a second LocalDatabase. Hold a payment from PC2 with a timestamp inside the first session. Before close, read branch device_sync_status counts and require a logged warning when the manager continues. Push after close, verify timestamp assignment, expected cash, variance, late_records_flag and the owner-only alert. Exercise helper denial without PIN elevation on every action and finish the real five-sale ledger/trial checks using the separate GOLDEN.md table. Only then wire the till views. No tag yet.
+STEP 1 record the plan in CRITIC_LOG.md. Start with FIN07_TillRoute in desktop/Salon.Tests/TillRouteTests.cs. Exercise active role and licence gates before exposing a till command. Compose TillViewModel in desktop/Salon.ViewModels/AppComposition.cs with TransactionTime, actor sessions and the authenticated REST client. Bind the WPF till views to the main-PC restrictions, withdrawal confirmation, PC list, explicit offline estimate, approval and late owner alert. Refresh bindings on completed pull and sign-out. See ADR-016. Independent review follows the views. No tag yet.
 
 ## How to Resume (fresh session)
-Read PROGRESS.md, CRITIC_LOG.md and the relevant master sections. Resume from the 7.2 checkpoint with owner direction. Use PowerShell 5.1, SDK 10.0.400 and serial harness suites. Use the graph commands above with an explicit Python 3.13 path if LOCALAPPDATA is sandboxed. Exclude environment paths before any inspection.
+Read PROGRESS.md, CRITIC_LOG.md and the relevant master sections. Resume at 7.4 with owner direction. Review the 7.3 critic record and the new tests first. Use PowerShell 5.1, SDK 10.0.400 and serial harness suites. Use the graph commands above with an explicit Python 3.13 path if LOCALAPPDATA is sandboxed. Exclude environment paths before any inspection.
 
 ## Slice 6 close-out — iteration 71
 

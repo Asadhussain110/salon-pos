@@ -4534,3 +4534,20 @@ Scope handoff under the owner's 450-line split. 7.2 uses 447 touched desktop lin
 8. D7/ADR-002 queue offline counts as provisional. Verify ordered reconnect after dropped requests. Checkpoint.
 9. Mutate late-session immutability, helper, warning and withdrawal order. Restore by hash. Run serial gates.
 10. Self-critique against section 3, refine, record evidence and graph. No tag or independent reviewer.
+
+### 7.3 verification, critique and refinement
+
+Switched to critic role for a separate diff review without delegation. Evidence begins at TEST_EVIDENCE.md:13130. Adversarial cases included overlapping pulls, permission loss during a count, a PC sending its sale after close, replaying every outbox row, lost acknowledgements and skipping a pending withdrawal.
+
+| ID | Severity | Reproduction and reference | Evidence and disposition |
+|---|---|---|---|
+| C73-1 | MEDIUM | TillDayTests.cs:119, D4. Replacing the string 13800.00 did not change the serialized count. | day2 reached the final assertion with no exception. Assign 13900 to the JSON property directly. day3 and FIN05_TillGoldenDay verify P0001 text after replay. |
+| C73-2 | HIGH | OutboxPushWorker.cs:237, K4/D4. Queue three invalid updates on a closed till. The first dead update kept the other two pending. | offline1 shows FIN07_TillLocked expected 3 dead and got 1. Wait for the opening insert and money rows. Independent session updates retain their own validation. checkpoint2 passed 35/35. |
+| C73-3 | CRITICAL | TillViewModel.cs:21, 1.5. Revoke access by demotion, departure or deactivation after loading an open till. Read State before another operation. | demotion returned 1,000 on all three cases. Revalidate working staff and branch on cached reads. FIN07_TillRoles asserts null immediately. |
+| C73-4 | HIGH | TillClose.cs:14, FIN-08. Demote the manager during a prepared count. Both PC statuses were still readable. | demotion showed two prefixes. Guard PC list, warning and prepared count on read. FIN08_TillLateRecords checks revocation, recovery and a changed report before the second close attempt. |
+| C73-5 | MEDIUM | LocalDataSchemaTests.cs:40, D4. Both new and legacy databases reached 12 but four tests and the local-only set still described 11. | finalnet 650/654. Advance the four exact expectations to 12, register late_till_results, check its key and columns after a real upgrade, and require rejection from the outbox. All prior constraints and sentinel checks remain. |
+| C73-6 | MEDIUM | TillMultiPcTests.cs:81, FIN-08. Removing the warning failed the test on a DBNull cast before checking the prefix. | warning and recheckwarning. Coalesce the fixture query to an empty string so the mutation now fails on the missing prefix and count. |
+
+E1 passed without a change to the five-sale figures. Each event checks cash, cumulative debit and cumulative credit. Gross 32,900 and net 19,300 per side. Dues 1,500. SQL alone posted the 500 shortfall. The changed count was rejected after approval. The other three recheck mutations each failed exactly one case. Their restored file hashes appear with the output.
+
+Checklist 3.2 for this increment. YES for FIN-05/07/08/19 service and ViewModel coverage, SQL 02 and 04 identifiers in sql73, F6 through F8, L7, D4, D7, ADR-016 and K4. YES for immutable counts, server cash and variance, void reversal, separate top-up, split tender, credit, owner and manager authorization, helper denial and working staff checks. YES for real mock-JWT PostgREST push, two SQLite stores, retry ordering, replay, late pull, restart and both signs of measured skew. The 7.2 secondary approval path remains covered. NO for unmeasured clock accuracy, WPF interaction, production identity or a full project exit. N/A for changes to core arithmetic, pay, backup, staff management, attendance, licensing, admin, mobile, performance targets and external services. No dependency or SQL change. No independent review. See the final build, suite, scan, hash and trace outputs in TEST_EVIDENCE.md.

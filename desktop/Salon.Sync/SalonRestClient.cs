@@ -35,8 +35,9 @@ public sealed class SalonRestException : Exception
     public string SafeMessage { get; }
 }
 
-/// <summary>D4 insert push. The base URI normally ends in /rest/v1/; the local harness uses its root.</summary>
 public sealed record PcSync(string Prefix, int? Pending);
+
+/// <summary>D4 insert push. The base URI normally ends in /rest/v1/; the local harness uses its root.</summary>
 public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDeviceSyncStatusReporter
 {
     private readonly Uri _restBaseUri;

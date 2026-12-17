@@ -59,11 +59,26 @@ public sealed partial class CheckoutSaveTests
             Assert.Equal(2, manager.Pcs.Count);
             Assert.Equal(late ? 3 : 0, manager.Pcs.Single(x => x.Prefix == prefix).Pending);
             Assert.Null(manager.Pcs.Single(x => x.Prefix != prefix).Pending);
+            if (!late)
+            {
+                c.Staff.Where(x => x.Id == actor).ExecuteUpdate(s => s.SetProperty(x => x.Role, "helper"));
+                Assert.Empty(manager.Pcs);
+                Assert.Null(manager.ExpectedBeforeCount);
+                Assert.Null(manager.SyncWarning);
+                c.Staff.Where(x => x.Id == actor).ExecuteUpdate(s => s.SetProperty(x => x.Role, "manager"));
+                Assert.True(await manager.PrepareCloseAsync(id, true));
+                await rest.ReportDeviceSyncStatusAsync(DeviceSyncStatus.Build(db, device, null, "test", null, null),
+                    new(actor, jwt), default);
+                Assert.False(await manager.CloseAsync(id, 5000, Notes(5000)));
+                Assert.Contains("sync counts changed", manager.Error);
+                Assert.True(await manager.PrepareCloseAsync(id, true));
+                Assert.Equal("", manager.SyncWarning);
+            }
             Assert.True(await manager.CloseAsync(id, 5000, Notes(5000)), manager.Error);
             Assert.Equal(1, await main.PushPendingAsync());
             if (late)
             {
-                var note = await ScalarAsync<string>("select new_data->>'note' from audit_log where action='UPDATE' and record_id=@id::text and actor_staff_id=@a", ("id", id), ("a", actor));
+                var note = await ScalarAsync<string>("select coalesce(new_data->>'note','') from audit_log where action='UPDATE' and record_id=@id::text and actor_staff_id=@a", ("id", id), ("a", actor));
                 Assert.Contains(prefix + ": 3", note);
                 Assert.DoesNotContain("Private name", note);
                 Assert.True(await vm.LoadResultAsync(id, true));
@@ -120,8 +135,10 @@ public sealed partial class CheckoutSaveTests
         Assert.True(await vm.RefreshAsync(false));
         Assert.False(vm.TopUp(id, 100, Notes(100)));
         c.Devices.ExecuteUpdate(s => s.SetProperty(x => x.IsMainTillPc, true));
+        Assert.True(await vm.RefreshAsync(false));
         c.Staff.ExecuteUpdate(s => s.SetProperty(x => x.Role, role).SetProperty(x => x.IsActive, active)
             .SetProperty(x => x.LeftOn, departed ? new DateOnly(2026, 1, 2) : null));
+        Assert.Null(vm.State);
         Assert.False(await vm.RefreshAsync(false));
         Assert.False(vm.Open(1000, Notes(1000)));
         Assert.False(vm.Withdraw(id, 100)); Assert.False(vm.TopUp(id, 100, Notes(100)));

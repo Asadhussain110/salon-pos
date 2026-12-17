@@ -3,6 +3,8 @@
 ## Status
 Accepted (slice-2 remediation F37/F42, 2026-11-21)
 
+[ADR-016](016-till-reconciliation-and-time.md) amends the timing of the connection requirement. A physical count can now be locked locally offline. Server reconciliation still requires a connection.
+
 ## Context
 D4 explicitly never replicates `salary_payments`. PostgreSQL `till_expected`, however, includes every cash-account journal line for the session, including salary, commission and bonus paid in cash. A local mirror assembled only from replicated tables therefore overstates cash after such a payment.
 

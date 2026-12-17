@@ -1,4 +1,4 @@
-# GOLDEN.md
+﻿# GOLDEN.md
 # Hand-calculated data for E1 and E5 end-to-end scenarios
 
 ## E1: Till Session Golden Data

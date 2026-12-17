@@ -11,12 +11,13 @@ public sealed record TillResult(Guid SessionId, decimal Counted, decimal Expecte
 
 public sealed partial class TillViewModel
 {
-    public IReadOnlyList<PcSync> Pcs { get; private set; } = [];
-    public string? SyncWarning { get; private set; }
+    public IReadOnlyList<PcSync> Pcs { get => field.Count > 0 && CanDisplay() ? field : []; private set; } = [];
+    private string? warning;
+    public string? SyncWarning => warning != null && CanDisplay() ? warning : null;
     private void SetPcs(IReadOnlyList<PcSync>? pcs)
     {
         Pcs = pcs ?? [];
-        SyncWarning = pcs == null ? "unknown, this PC is offline" :
+        warning = pcs == null ? "unknown, this PC is offline" :
             string.Join(", ", pcs.Where(p => p.Pending != 0).Select(p => $"{p.Prefix}: {p.Pending?.ToString() ?? "unknown"}"));
     }
 
@@ -58,7 +59,7 @@ public sealed partial class TillViewModel
         }
         private set { displayed = value; displayedAt = default; }
     }
-    public decimal? ExpectedBeforeCount => prepared?.Expected;
+    public decimal? ExpectedBeforeCount => prepared != null && CanDisplay() ? prepared?.Expected : null;
 
     private static TillSession Find(SalonDbContext db, DeviceIdentity pc, Guid id) =>
         db.TillSessions.SingleOrDefault(x => x.BranchId == pc.BranchId && x.Id == id)
@@ -131,8 +132,8 @@ public sealed partial class TillViewModel
                 if (expected != start.Expected || CheckDrawer(db, pc, id, start.Online) != start.Sequence)
                     throw new Refusal("The drawer changed. Start the count again.");
                 var row = Find(db, pc, id);
-                var note = string.IsNullOrEmpty(SyncWarning) ? row.Note :
-                    $"{row.Note} [Sync warning: {SyncWarning}]".TrimStart();
+                var note = string.IsNullOrEmpty(warning) ? row.Note :
+                    $"{row.Note} [Sync warning: {warning}]".TrimStart();
                 db.Entry(row).CurrentValues.SetValues(new
                 {
                     ClosedAt = at, ClosedBy = actor, ClosingCashCounted = counted,
