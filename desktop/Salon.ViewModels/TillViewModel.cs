@@ -16,7 +16,7 @@ public sealed partial class TillViewModel(LocalDatabase database, Guid actor, Ti
     public string? Error { get; private set; }
     public bool IsLoading { get; private set; }
     public bool IsEmpty => State is { SessionId: null };
-    public string CashLabel => State?.Offline == true ? "ESTIMATE" : "Expected cash";
+    public string CashLabel => prepared?.Online == false || Result?.IsSnapshot == true || State?.Offline == true ? "ESTIMATE" : "Expected cash";
     private const string Failure = "Till operation failed. Check sync and try again.";
     private sealed class Refusal(string message) : Exception(message);
 
@@ -141,6 +141,7 @@ public sealed partial class TillViewModel(LocalDatabase database, Guid actor, Ti
         if (IsLoading) return false;
         IsLoading = true;
         State = null;
+        prepared = null;
         Error = null;
         try
         {

@@ -11,6 +11,9 @@ namespace Salon.Sync;
 /// </summary>
 public static class OutboxUpdates
 {
+    public static IReadOnlyList<string> MoneyTables { get; } = ["till_sessions", "till_entries", "bills", "bill_payments",
+        "bill_items", "expenses", "payable_payments", "receivable_payments", "staff_advances"];
+
     private static readonly IReadOnlySet<string> BillVoidKeys = new HashSet<string>(StringComparer.Ordinal)
         { "id", "status", "void_reason", "voided_at", "voided_by" };
     private static readonly IReadOnlySet<string> TillSessionKeys = new HashSet<string>(StringComparer.Ordinal)

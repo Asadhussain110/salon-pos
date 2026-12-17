@@ -36,7 +36,7 @@ public sealed partial class TillViewModel
         }
     }
 
-    private sealed record CountStart(Guid Id, long Sequence, decimal Expected);
+    private sealed record CountStart(Guid Id, long Sequence, decimal Expected, bool Online);
     private CountStart? prepared;
     private TillResult? displayed;
     private DateTimeOffset displayedAt;
@@ -64,7 +64,7 @@ public sealed partial class TillViewModel
         db.TillSessions.SingleOrDefault(x => x.BranchId == pc.BranchId && x.Id == id)
         ?? throw new Refusal("Refresh this branch's till sessions.");
 
-    private long CheckDrawer(SalonDbContext db, DeviceIdentity pc, Guid id)
+    private long CheckDrawer(SalonDbContext db, DeviceIdentity pc, Guid id, bool online)
     {
         Require(db, true);
         var row = Find(db, pc, id);
@@ -74,9 +74,7 @@ public sealed partial class TillViewModel
         if (now <= row.OpenedAt || db.TillEntries.Where(x => x.BranchId == pc.BranchId)
             .Select(x => x.CreatedAt).AsEnumerable().Any(at => at >= now))
             throw new Refusal("Close after the last cash movement. Check the PC clock.");
-        string[] money = ["till_sessions", "till_entries", "bills", "bill_payments", "bill_items", "expenses",
-            "payable_payments", "receivable_payments", "staff_advances"];
-        if (db.Outbox.Any(x => x.Status != "done" && money.Contains(x.Table)))
+        if (db.Outbox.Any(x => (online ? x.Status != "done" : x.Status == "dead") && OutboxUpdates.MoneyTables.Contains(x.Table)))
             throw new Refusal("Sync this PC's money records before closing.");
         return db.Outbox.Max(x => (long?)x.Seq) ?? 0;
     }
@@ -93,21 +91,25 @@ public sealed partial class TillViewModel
         finally { IsLoading = false; }
     }
 
-    public Task<bool> PrepareCloseAsync(Guid id, bool withdrawalsComplete, CancellationToken token = default) =>
+    public Task<bool> PrepareCloseAsync(Guid id, bool withdrawalsComplete, CancellationToken token = default, bool online = true) =>
         RunAsync(async () =>
         {
             prepared = null;
             if (!withdrawalsComplete) throw new Refusal("Record withdrawals before counting the drawer.");
-            var seq = Read((db, pc) => CheckDrawer(db, pc, id));
-            var session = await Session(token);
-            var expected = await server.TillExpectedAsync(id, session, token);
-            var pcs = await server.BranchPcsAsync(Read((_, pc) => pc.BranchId), session, token);
-            if (Read((db, pc) => CheckDrawer(db, pc, id)) != seq)
+            var seq = Read((db, pc) => CheckDrawer(db, pc, id, online));
+            var session = online ? await Session(token) : null;
+            var expected = await Expected(id, session, token);
+            var pcs = session == null ? null : await server.BranchPcsAsync(Read((_, pc) => pc.BranchId), session, token);
+            if (Read((db, pc) => CheckDrawer(db, pc, id, online)) != seq)
                 throw new Refusal("The drawer changed. Start the count again.");
             SetPcs(pcs);
-            prepared = new(id, seq, expected);
+            prepared = new(id, seq, expected, online);
             return true;
         });
+
+    private Task<decimal> Expected(Guid id, ActorSession? session, CancellationToken token) =>
+        session != null ? server.TillExpectedAsync(id, session, token) :
+            Task.FromResult(Read((_, _) => LocalMirrors.TillExpected(database, id).ExpectedCash));
 
     public Task<bool> CloseAsync(Guid id, decimal counted, int[] counts, CancellationToken token = default) =>
         RunAsync(async () =>
@@ -115,18 +117,18 @@ public sealed partial class TillViewModel
             var start = prepared;
             prepared = null;
             if (start?.Id != id) throw new Refusal("Confirm withdrawals and refresh before counting.");
-            Read((db, pc) => CheckDrawer(db, pc, id));
+            Read((db, pc) => CheckDrawer(db, pc, id, start.Online));
             var notes = Count(counted, counts);
-            var session = await Session(token);
-            var expected = await server.TillExpectedAsync(id, session, token);
-            if (!Pcs.SequenceEqual(await server.BranchPcsAsync(Read((_, pc) => pc.BranchId), session, token)))
+            var session = start.Online ? await Session(token) : null;
+            var expected = await Expected(id, session, token);
+            if (session != null && !Pcs.SequenceEqual(await server.BranchPcsAsync(Read((_, pc) => pc.BranchId), session, token)))
                 throw new Refusal("PC sync counts changed. Review them before closing.");
             token.ThrowIfCancellationRequested();
             var variance = TillMath.Variance(counted, expected);
             var saved = Write(true, (tx, pc, at) =>
             {
                 var db = tx.Context;
-                if (expected != start.Expected || CheckDrawer(db, pc, id) != start.Sequence)
+                if (expected != start.Expected || CheckDrawer(db, pc, id, start.Online) != start.Sequence)
                     throw new Refusal("The drawer changed. Start the count again.");
                 var row = Find(db, pc, id);
                 var note = string.IsNullOrEmpty(SyncWarning) ? row.Note :

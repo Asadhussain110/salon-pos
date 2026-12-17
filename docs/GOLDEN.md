@@ -1,4 +1,4 @@
-﻿# GOLDEN.md
+# GOLDEN.md
 # Hand-calculated data for E1 and E5 end-to-end scenarios
 
 ## E1: Till Session Golden Data
@@ -46,7 +46,7 @@ Expected:                   8,300   [FIXED F-D iter-1: was 7,850 which omitted b
 
 ## Slice 7 five-sale E1 fixture (hand calculation for 7.3)
 
-The older 8,300 example above counts three cash receipts and their refund, omits the package payment and numbers the void as a sale. Keep it for the existing TillMath vector. For the integration test use a fresh branch, no prior balances, tax zero, a product cost of 500 each and the following five sales plus a separate void. This is an expected result awaiting harness verification.
+The older 8,300 example above counts three cash receipts and their refund, omits the package payment and numbers the void as a sale. Keep it for the existing TillMath vector. For the integration test use a fresh branch, no prior balances, tax zero, a product cost of 500 each and the following five sales plus a separate void. FIN05_TillGoldenDay verified each drawer balance and both gross journal sides on the local harness in 7.3. The trial balances and dues below also matched after replay.
 
 | Event | Drawer change (Rs) | Drawer (Rs) | Gross journal debits = credits (Rs per side) |
 |---|---:|---:|---:|

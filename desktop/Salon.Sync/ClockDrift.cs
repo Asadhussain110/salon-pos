@@ -26,3 +26,9 @@ public static class ClockDrift
         return FromServerTime(serverTime, requestSentUtc, responseReceivedUtc);
     }
 }
+
+// Event time only. Licence, rollback and retry decisions must keep using the raw clock.
+public sealed class TransactionClock(TimeProvider raw, Func<TimeSpan?> serverMinusLocal) : TimeProvider
+{
+    public override DateTimeOffset GetUtcNow() => raw.GetUtcNow() + (serverMinusLocal() ?? TimeSpan.Zero);
+}

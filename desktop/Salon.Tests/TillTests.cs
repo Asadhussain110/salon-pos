@@ -201,9 +201,12 @@ public sealed partial class CheckoutSaveTests
                 delete from expenses where branch_id=@b;
                 delete from till_entries where branch_id=@b;
                 delete from till_sessions where branch_id=@b;
+                delete from customers where id=@b;
+                delete from packages where id=@b;
+                delete from products where id=@b;
                 delete from devices where branch_id=@b;
                 delete from branches where id=@b;
-                delete from audit_log where record_id=@b::text or new_data->>'branch_id'=@b::text or old_data->>'branch_id'=@b::text;
+                delete from audit_log where new_data->>'product_id'=@b::text or record_id=@b::text or new_data->>'branch_id'=@b::text or old_data->>'branch_id'=@b::text;
                 """, ("b", owner.Branch));
         }
     }

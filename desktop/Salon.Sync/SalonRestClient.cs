@@ -144,6 +144,9 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
         if (id == Guid.Empty) throw new ArgumentException("Update id is required.", nameof(id));
         ArgumentNullException.ThrowIfNull(session);
         var guard = table == "till_sessions" ? TillPatch.Guard(payload) : "";
+        // ADR-002: reconnect and refresh with the closing actor before sending the physical count.
+        if (table == "till_sessions" && JsonNode.Parse(payload)!["closed_at"] != null)
+            await TillExpectedAsync(id, session, cancellationToken);
         using var request = new HttpRequestMessage(HttpMethod.Patch, new Uri(_restBaseUri, $"{table}?id=eq.{id}{guard}"));
         Authorize(request, session);
         request.Headers.TryAddWithoutValidation("Prefer", guard == "" ? "return=minimal" : "return=representation");
@@ -283,8 +286,10 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_restBaseUri, $"rpc/till_expected?p_session={id}"));
         Authorize(request, session);
         using var response = await _http.SendAsync(request, token);
-        response.EnsureSuccessStatusCode();
-        return JsonSerializer.Deserialize<decimal>(await response.Content.ReadAsStringAsync(token));
+        if (!response.IsSuccessStatusCode) throw await ErrorAsync("till_sessions", response, session, token, "Refresh");
+        if (!decimal.TryParse(await response.Content.ReadAsStringAsync(token), System.Globalization.NumberStyles.Number,
+            System.Globalization.CultureInfo.InvariantCulture, out var amount)) throw new HttpRequestException("Till amount unavailable.");
+        return amount;
     }
 
     public async Task<IReadOnlyList<PcSync>> BranchPcsAsync(Guid branch, ActorSession session, CancellationToken token)

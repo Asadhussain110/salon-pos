@@ -436,11 +436,11 @@ public sealed class SyncFaultInjectionTests : IDisposable
     }
     private sealed class ProcessKillException(string point) : Exception("Injected process death: " + point);
 
-    private abstract class RestClientDecorator(ISalonRestClient inner) : ISalonRestClient
+    internal abstract class RestClientDecorator(ISalonRestClient inner) : ISalonRestClient
     {
         protected ISalonRestClient Inner { get; set; } = inner;
         public virtual Task PushInsertsAsync(string table, IReadOnlyList<string> payloads, ActorSession session, CancellationToken cancellationToken) => Inner.PushInsertsAsync(table, payloads, session, cancellationToken);
-        public Task PushUpdateAsync(string table, Guid id, string payload, ActorSession session, CancellationToken cancellationToken) => Inner.PushUpdateAsync(table, id, payload, session, cancellationToken);
+        public virtual Task PushUpdateAsync(string table, Guid id, string payload, ActorSession session, CancellationToken cancellationToken) => Inner.PushUpdateAsync(table, id, payload, session, cancellationToken);
         public Task PushRpcAsync(string function, string paramsJson, ActorSession session, CancellationToken cancellationToken) => Inner.PushRpcAsync(function, paramsJson, session, cancellationToken);
         public Task<string> FetchRowAsync(string table, Guid id, ActorSession session, CancellationToken cancellationToken) => Inner.FetchRowAsync(table, id, session, cancellationToken);
         public Task<string> FetchConflictRowAsync(string table, string key, string value, ActorSession session, CancellationToken cancellationToken) => Inner.FetchConflictRowAsync(table, key, value, session, cancellationToken);

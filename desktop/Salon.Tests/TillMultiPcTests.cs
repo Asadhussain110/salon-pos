@@ -41,7 +41,11 @@ public sealed partial class CheckoutSaveTests
             Assert.True(manager.Open(5000, Notes(5000)));
             Assert.Equal(1, await main.PushPendingAsync());
             var id = c.TillSessions.AsNoTracking().Single().Id;
-            var sale = new CheckoutSaveService(other, clock).Save(Pay(other, Make(owner),
+            // Exactly at open, or one PostgreSQL microsecond before the exclusive close.
+            var actual = late ? Now.AddHours(1).AddTicks(-10) : Now;
+            var raw = new FixedTimeProvider(actual.AddHours(late ? 2 : -2));
+            var drift = ClockDrift.FromServerTime(actual, raw.Now, raw.Now);
+            var sale = new CheckoutSaveService(other, new TransactionClock(raw, () => drift)).Save(Pay(other, Make(owner),
                 new PaymentLine("cash", owner.ServicePrice)), owner.Staff);
             Assert.StartsWith(prefix, sale.BillNo);
             if (!late) Assert.Equal(3, await second.PushPendingAsync());
@@ -67,12 +71,17 @@ public sealed partial class CheckoutSaveTests
                 Assert.Equal(3, await second.PushPendingAsync());
             }
             Assert.True(await ScalarAsync<bool>("select bool_and(till_session_id=@s) from journal_entries where bill_id=@b", ("s", id), ("b", sale.BillId)));
+            Assert.True(await ScalarAsync<bool>("select bool_and(occurred_at=@at) from journal_entries where bill_id=@b",
+                ("at", actual), ("b", sale.BillId)));
+            Assert.False(await ScalarAsync<bool>("select session_for(@b,@at) is not null", ("b", owner.Branch), ("at", clock.Now)));
             var pull = new PullWorker(db, sessions, rest);
             await pull.PullAsync();
             Assert.Null(pull.FailureKind);
             if (late) Assert.Equal(-owner.ServicePrice, vm.Result!.Variance);
             var closed = c.TillSessions.AsNoTracking().Single(x => x.Id == id);
             Assert.Equal(5000, closed.ClosingCashCounted);
+            Assert.Equal(actor, closed.ClosedBy);
+            Assert.Null(closed.ApprovedAt);
             Assert.Equal(Now.AddHours(1), closed.ClosedAt);
             Assert.True(await vm.LoadResultAsync(id, true));
             Assert.Equal(5000 + owner.ServicePrice, vm.Result!.Expected);

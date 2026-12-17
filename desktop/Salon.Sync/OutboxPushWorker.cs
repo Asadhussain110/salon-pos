@@ -233,6 +233,10 @@ public sealed class OutboxPushWorker : IOutboxPushRunner
                 product.Table == "products" && product.Op == "insert" && product.Status != "done" &&
                 context.BillItems.Any(item => item.Id == row.RecordId && item.ProductId == product.RecordId),
                 cancellationToken)) continue;
+            // A single DependsOn cannot cover every earlier bill child, movement or delayed open.
+            if (row.Table == "till_sessions" && row.Op == "update" && row.Payload.Contains("\"closed_at\"", StringComparison.Ordinal)
+                && await context.Outbox.AnyAsync(x => x.Seq < row.Seq && x.Status != "done" &&
+                    (x.Table != "till_sessions" || x.Op == "insert") && OutboxUpdates.MoneyTables.Contains(x.Table), cancellationToken)) continue;
             // reverse_bill can only reverse entries already posted, including delayed sale children.
             if (row.Table == "bills" && row.Op == "update" && await context.Outbox.AnyAsync(child =>
                 child.Status != "done" && child.Op == "insert" &&

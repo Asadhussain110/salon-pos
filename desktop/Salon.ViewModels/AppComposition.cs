@@ -131,6 +131,7 @@ public sealed class AppComposition : IAsyncDisposable
     }
 
     internal TimeProvider Clock => _clock;
+    public TimeProvider TransactionTime => new TransactionClock(_clock, () => Heartbeat?.ServerMinusLocal);
     internal BillAccess BillAccess => BillAccess.For(Licenses.Current);
     internal IReadOnlyList<StaffActor> ReadStaff()
     {
@@ -159,8 +160,8 @@ public sealed class AppComposition : IAsyncDisposable
     {
         var pulse = drawer is null ? null : new DrawerService(_database, drawer, () => enabled(FeatureFlags.CashDrawer), () => BillAccess.Writable, _clock);
         var receipts = new ReceiptActions(_database, () => enabled(FeatureFlags.ThermalPrinter),
-            _clock, canRecord: () => BillAccess.Saved, elevation: () => Elevation, canVoid: () => BillAccess.Writable);
-        return new(new CheckoutSaveService(_database, _clock, pulse,
+            TransactionTime, canRecord: () => BillAccess.Saved, elevation: () => Elevation, canVoid: () => BillAccess.Writable);
+        return new(new CheckoutSaveService(_database, TransactionTime, pulse,
             () => ShellRoute.Resolve(true, true, true, Licenses.Current).Screen == ShellScreen.Checkout), receipts,
             new CheckoutBarcode(_database, () => BillAccess.Writable && enabled(FeatureFlags.Barcode)), thermal, windows, pulse,
             (bill, actor, raw) => print(receipts, bill, actor, raw),
