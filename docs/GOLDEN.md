@@ -44,6 +44,44 @@ Expected:                   8,300   [FIXED F-D iter-1: was 7,850 which omitted b
 
 ---
 
+## Slice 7 five-sale E1 fixture (hand calculation for 7.3)
+
+The older 8,300 example above counts three cash receipts and their refund, omits the package payment and numbers the void as a sale. Keep it for the existing TillMath vector. For the integration test use a fresh branch, no prior balances, tax zero, a product cost of 500 each and the following five sales plus a separate void. This is an expected result awaiting harness verification.
+
+| Event | Drawer change (Rs) | Drawer (Rs) | Gross journal debits = credits (Rs per side) |
+|---|---:|---:|---:|
+| Counted opening | 5,000 | 5,000 | 5,000 |
+| Owner cash in | 2,000 | 7,000 | 2,000 |
+| 1. Services 3,000 less 100 line and 100 bill discounts. Cash 1,000, Easypaisa 1,000, credit 800 | 1,000 | 8,000 | 5,200 |
+| 2. Two shampoos at 800, cash | 1,600 | 9,600 | 4,200 |
+| 3. Custom service 500 less 50 bill discount, cash | 450 | 10,050 | 1,000 |
+| 4. Package 6,000, cash | 6,000 | 16,050 | 12,000 |
+| 5. Service 700, entirely on credit | 0 | 16,050 | 700 |
+| Void sale 3 | -450 | 15,600 | 1,000 |
+| Helper tea payout | -300 | 15,300 | 300 |
+| Owner withdrawal | -1,000 | 14,300 | 1,000 |
+| Count 13,800 (2 × 5,000, 3 × 1,000, 1 × 500, 3 × 100), approve | -500 | 13,800 | 500 |
+
+Expected 14,300. Variance -500. Gross journal lines sum to 32,900 per side. Credit payments remain in receivables. The package is included once and voiding reverses all postings for sale 3.
+
+| Trial balance after approval | Debit | Credit |
+|---|---:|---:|
+| 1000 cash | 13,800 | |
+| 1020 wallet | 1,000 | |
+| 1100 receivables | 1,500 | |
+| 1200 inventory movement | | 1,000 |
+| 3000 capital | | 7,000 |
+| 3100 drawings | 1,000 | |
+| 4000 service revenue | | 9,700 |
+| 4100 retail revenue | | 1,600 |
+| 4900 discounts | 200 | |
+| 5000 cost of goods | 1,000 | |
+| 5400 refreshments | 300 | |
+| 5800 short | 500 | |
+| **Net balances** | **19,300** | **19,300** |
+
+---
+
 ## E5: Attendance Golden Data
 
 ### Week Schedule (Helper Sana)

@@ -206,3 +206,10 @@ These decisions supersede the corresponding 6.4 review assumptions.
 - How long can a reason be? Reject input over 256 UTF-16 code units before removing control characters and trimming. Blank text fails. Avoid silent truncation because a changed reason is a conflict.
 - Who appears in the audit? Store references to the initiating and authorizing staff rows, equal on direct actions. Names resolve from those rows and follow later renames. Storing a historical spelling would require an additional snapshot.
 - What if another PC posts dues while this PC is offline? A locally unknown receipt cannot prevent an offline request. Migration 005 rejects it at sync. The D4 failed update requires reconciliation. Never assume a rejected PATCH reversed the server ledger.
+
+## Slice 7.1 and 7.2, 2026-12-17
+
+- What is expected on the first opening? There is no prior count, so no difference reason is required. Later counts compare with the preceding counted close. SQL 02:1070 uses the actual pre-opening ledger balance for the posting. Between-session payments can change that balance.
+- How does a manager confirm a zero withdrawal? Confirm that all withdrawals have been recorded, including none. The main PC must sync its money changes before counting. Otherwise a local payout could be missing from the server amount. Other PCs and late reconciliation remain in 7.3.
+- Is a closing reason mandatory? SQL 02:523 and 1130 require no such reason. Keep the opening note intact. Store the close snapshot inside the encrypted outbox, filter local fields at PATCH and reload server results online. An offline snapshot may predate late records.
+- Which E1 figures should be checked? Use the separate five-sale table in GOLDEN.md. The original vector omits package cash and has four actual sales. The added 700 credit service and 500 product cost are explicit test inputs. Changing them alters the ledger targets.

@@ -36,21 +36,31 @@ public sealed partial class TillViewModel(LocalDatabase database, Guid actor, Ti
         return read(db, Require(db, false));
     });
 
+    private bool Fail(string message)
+    {
+        Error = message;
+        State = null;
+        Result = null;
+        prepared = null;
+        return false;
+    }
+
     private bool Write(bool main, Action<LocalWriteSession, DeviceIdentity, DateTimeOffset> action)
     {
         State = null;
+        prepared = null;
         Error = null;
         try
         {
             using var tx = LocalWriteSession.Begin(database, actor);
             if (!canWrite()) throw new Refusal("Till changes are unavailable.");
-            action(tx, Require(tx.Context, main), clock.GetUtcNow());
+            var now = clock.GetUtcNow();
+            action(tx, Require(tx.Context, main), now.AddTicks(-(now.Ticks % 10))); // PostgreSQL microseconds
             tx.Commit();
             return true;
         }
-        catch (Refusal error) { Error = error.Message; }
-        catch (Exception) { Error = Failure; }
-        return false;
+        catch (Refusal error) { return Fail(error.Message); }
+        catch (Exception) { return Fail(Failure); }
     }
 
     private static Dictionary<int, int> Count(decimal amount, int[] notes)
@@ -151,9 +161,8 @@ public sealed partial class TillViewModel(LocalDatabase database, Guid actor, Ti
             });
             return true;
         }
-        catch (Refusal error) { Error = error.Message; }
-        catch (Exception) { Error = Failure; }
+        catch (Refusal error) { return Fail(error.Message); }
+        catch (Exception) { return Fail(Failure); }
         finally { IsLoading = false; }
-        return false;
     }
 }

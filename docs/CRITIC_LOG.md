@@ -4491,3 +4491,33 @@ Switched to critic role after the targeted run. No delegated reviewer, per owner
 | C71-5 | MEDIUM | GOLDEN.md:15-30 E1 cash package omitted and four sales | Arithmetic 8,300 + 6,000 = 14,300 if package paid cash. Preserve earlier tests. Separate five-sale table required for item 11. Owned by slice 7. |
 
 Checklist 3.2 for this increment. YES spec and money for F1..4, 02:523/733/1045/1390, real owner RLS, cash/non-cash and trial, D1/D4/D7 and branch access. YES atomicity, rollback and replay, actor and licence gate, fixed UI errors, scan, hashes and mutation sensitivity. Adversarial helper, clock rollback, dropped network and duplicate pushes covered. NO overall trace, full UI or E1 exit yet. Close and late sync deferred as planned. N/A unchanged billing maths, credentials, encryption, restore, staff, attendance, portal, functions and performance targets. No dependency or protected-file changes. 72/250 used.
+
+## Iteration 73 plan (7.2)
+
+1. FIN-05..07 tests first in TillCloseTests using the isolated branch from 7.1.
+2. Prepare the drawer only after recording any withdrawal and syncing this PC.
+3. Validate actor, PC and session again after async calls, inside LocalWriteSession.
+4. Require refreshed till_expected and detect intervening writes before accepting denominations.
+5. Persist counted, expected and variance together. Only F6 columns may leave the PC.
+6. Read authoritative F8 results for closed sessions. Never substitute a local estimate at close.
+7. Guard approval of open sessions and allow F7 from another branch-authorized PC.
+8. Harden PATCH against races in fields outside guard_till_session, including approval and denominations.
+9. Exercise replay, changed close, K4 no reopening, 5800 and a new session. Mutate variance and lock.
+10. Run serial verification and record budget. Reserve FIN-08, remaining role matrix and full E1 for 7.3 if necessary.
+
+### 7.2 verification and separate critic pass
+
+Switched to critic role without delegation. First Till run 21/21. Reproduced the following issues before refinement. See TEST_EVIDENCE.md from line 12575. Final targeted run 22/22.
+
+| ID | Severity | Location and reproduction | Evidence and fix |
+|---|---|---|---|
+| C72-1 | HIGH | TillViewModel.cs:58 D4 on a clock nine ticks past a whole second | redrole replay sent zero of two. Emit new till timestamps at microsecond resolution. FIN07_TillStale passed. |
+| C72-2 | CRITICAL | TillViewModel.cs:39 1.5 change a manager or owner to helper after viewing variance | redrole2 retained 4,800/4,700 despite denied refresh. Fail clears result, prepared count and open state. FIN07_TillStale passed. |
+| C72-3 | HIGH | TillPatch.cs:36 D4 older payload has seven-digit fractions | full failed PatchUpdateHarnessTests:185 with 640/641. Compare timestamp through PostgREST using PostgreSQL precision. FIN07_TillLocked adds a deterministic rounding boundary. It and SYN02_TillClose passed. |
+| C72-4 | MEDIUM | TillCloseTests.cs:104 FIN-04/05 movement syncs during count | try3 lacked this interleaving. FIN07_TillStale inserts and pushes a payout after prepare. Refreshed amount and outbox sequence invalidate the count. |
+| C72-5 | MEDIUM | TillCloseTests.cs:124 D4 approval issued before close sync | Added pending dependency and double replay proof to FIN07_TillStale. Both records replayed in order. |
+| C72-6 | MEDIUM | GOLDEN.md:46 FIN-05 E1 trial target omitted package and separate fifth sale | C71-5 resolved for the test design. Separate five-sale fixture sums independently to 32,900 gross and 19,300 net on each side. Execution is item 11 in 7.3. |
+
+Checklist 3.2. YES for spec fidelity of items 7 and 8, SQL 02:523..560, 995..1147 and 2096..2105, 04 F6..8. YES for D1, D4 and D7 counts, cash, 5800, immutable money and approval replay under real harness RLS. Conflict retains the server rejection for a changed count. SQL permits changed denominations and approval metadata so the client guards these atomically. Rechecked stale roles, locked count and a second-PC manager approval. YES for targeted quality and mutation checks, K4 and local atomicity. NO for complete FIN-08 and full E1 until 7.3. NO configured WPF yet. N/A for unrelated checkout maths, PIN elevation, encryption, licensing changes, restore, staff, portal, attendance and performance. No new package or protected-file change.
+
+Scope handoff under the owner's 450-line split. 7.2 uses 447 touched desktop lines. Items 9..11 need new server status and late-result reads, logged warnings, owner notifications and a five-bill two-PC fixture. The two-database approval test proves only the approval path. 73/250 used, 177 left. No independent review or exit claim.

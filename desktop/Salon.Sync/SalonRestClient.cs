@@ -142,13 +142,35 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
         ArgumentException.ThrowIfNullOrWhiteSpace(table);
         if (id == Guid.Empty) throw new ArgumentException("Update id is required.", nameof(id));
         ArgumentNullException.ThrowIfNull(session);
-        using var request = new HttpRequestMessage(HttpMethod.Patch, new Uri(_restBaseUri, $"{table}?id=eq.{id}"));
+        var guard = table == "till_sessions" ? TillPatch.Guard(payload) : "";
+        using var request = new HttpRequestMessage(HttpMethod.Patch, new Uri(_restBaseUri, $"{table}?id=eq.{id}{guard}"));
         Authorize(request, session);
-        request.Headers.TryAddWithoutValidation("Prefer", "return=minimal");
+        request.Headers.TryAddWithoutValidation("Prefer", guard == "" ? "return=minimal" : "return=representation");
         request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
         using var response = await _http.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
             throw await ErrorAsync(table, response, session, cancellationToken, "Update to");
+        if (guard == "") return;
+        try
+        {
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+            if (body.RootElement.ValueKind != JsonValueKind.Array || body.RootElement.GetArrayLength() > 1)
+                throw new HttpRequestException("Unexpected till update response.");
+            if (body.RootElement.GetArrayLength() == 0)
+            {
+                using var retry = new HttpRequestMessage(HttpMethod.Get,
+                    new Uri(_restBaseUri, $"till_sessions?id=eq.{id}{TillPatch.ReplayTime(payload)}"));
+                Authorize(retry, session);
+                using var check = await _http.SendAsync(retry, cancellationToken);
+                if (!check.IsSuccessStatusCode)
+                    throw await ErrorAsync(table, check, session, cancellationToken, "Fetch from");
+                TillPatch.CheckReplay(payload, await check.Content.ReadAsStringAsync(cancellationToken));
+            }
+        }
+        catch (Exception error) when (error is JsonException or FormatException or InvalidOperationException)
+        {
+            throw new HttpRequestException("Invalid till update response.", error);
+        }
     }
 
     /// <summary>Fetches exactly one server row by primary key (void idempotency comparison). No network I/O inside local transactions.</summary>
@@ -261,6 +283,18 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
         using var response = await _http.SendAsync(request, token);
         response.EnsureSuccessStatusCode();
         return JsonSerializer.Deserialize<decimal>(await response.Content.ReadAsStringAsync(token));
+    }
+
+    public async Task<(decimal Expected, decimal Variance)> TillResultAsync(Guid id, ActorSession session, CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get,
+            new Uri(_restBaseUri, $"till_session_results?session_id=eq.{id}&select=expected_cash,variance"));
+        Authorize(request, session);
+        using var response = await _http.SendAsync(request, token);
+        response.EnsureSuccessStatusCode();
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
+        var row = body.RootElement.EnumerateArray().Single();
+        return (row.GetProperty("expected_cash").GetDecimal(), row.GetProperty("variance").GetDecimal());
     }
 
     private void Authorize(HttpRequestMessage request, ActorSession session)
