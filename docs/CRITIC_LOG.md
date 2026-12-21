@@ -4551,3 +4551,29 @@ Switched to critic role for a separate diff review without delegation. Evidence 
 E1 passed without a change to the five-sale figures. Each event checks cash, cumulative debit and cumulative credit. Gross 32,900 and net 19,300 per side. Dues 1,500. SQL alone posted the 500 shortfall. The changed count was rejected after approval. The other three recheck mutations each failed exactly one case. Their restored file hashes appear with the output.
 
 Checklist 3.2 for this increment. YES for FIN-05/07/08/19 service and ViewModel coverage, SQL 02 and 04 identifiers in sql73, F6 through F8, L7, D4, D7, ADR-016 and K4. YES for immutable counts, server cash and variance, void reversal, separate top-up, split tender, credit, owner and manager authorization, helper denial and working staff checks. YES for real mock-JWT PostgREST push, two SQLite stores, retry ordering, replay, late pull, restart and both signs of measured skew. The 7.2 secondary approval path remains covered. NO for unmeasured clock accuracy, WPF interaction, production identity or a full project exit. N/A for changes to core arithmetic, pay, backup, staff management, attendance, licensing, admin, mobile, performance targets and external services. No dependency or SQL change. No independent review. See the final build, suite, scan, hash and trace outputs in TEST_EVIDENCE.md.
+
+## Iteration 75 plan (7.4), 2026-12-17
+
+1. Start with FIN07_TillRoute in TillRouteTests.cs using the real composition and existing local setup doubles.
+2. Check active staff, device, licence, role changes and sign-out before exposing a checkout Till tab.
+3. Compose the till with actor sessions, the authenticated salon endpoint and ADR-016 TransactionTime.
+4. Exercise FIN-01..06 denomination entry, discrepancy reason, withdrawal confirmation and separate cash movements.
+5. Bind FIN-07 F6..8 approval, K4 lock, history and variance with a distinct pending estimate.
+6. Show FIN-08 per-PC status, explicit offline handling, audited warnings and persistent owner alerts on pull.
+7. Apply UXX-01..03 money, Karachi times, keyboard access, loading, empty, failure and confirmation states.
+8. Run a local isolated WPF smoke test, mutate a permission guard, restore and verify the Windows solution.
+9. Run serial .NET and Deno tests, filtered scan, SQL hashes and trace. Record real output.
+10. Perform a separate critic pass, refine, refresh graphify and commit explicitly. Leave independent review and tagging to the owner.
+
+### 7.4 verification, critique and refinement (iteration 75)
+
+Switched to critic role after verification, without delegation or an in-session independent reviewer. Compared the staged 7.4 diff to FIN-01..08 and FIN-19, UXX-01..04, LIC-08, D4/D7, K4 and contract F1..8/L7. Reused the slice's service guards and result models. The ViewModel retains count validation, permission checks, async state and confirmation; Salon.App adds bindings and event/focus forwarding only. The per-PC main-till setting comes from the locally registered device row.
+
+| ID | Severity | Reproduction and reference | Evidence and disposition |
+|---|---|---|---|
+| C74-1 | HIGH | FIN-07 and 1.5. Change the current actor to helper or sign out while the till view is open. The earlier staged revision still held cached form state. | revoke74 failed five cases. Role and main-PC rechecks now replace the view on access changes, cancel drafts and clear history. FIN07_TillRoute passed on target74 and the December 21 rerun; allowing helpers again failed five cases including initial helper visibility. CLOSED. |
+| C74-2 | MEDIUM | FIN-01/03/04/05 and UXX-02/03. The initially staged screen showed expected cash only, with no opening date, opening cash or movement summary, and omitted explicit action shortcut commands. | Added current session and local movement totals plus F2–F6 ViewModel commands and XAML key bindings. The updated FIN06_TillScreen asserts each summary and exercises the commands. The final WPF smoke displayed all status fields. CLOSED. |
+
+Checklist 3.2 for this increment. YES scoped trace for FIN-01..08/19, UXX-01..04 and LIC-08. YES contract F1..8/L7 and D4/D7, K4. The underlying SQL and integration parity are unchanged and covered by the 7.1–7.3 evidence. YES denomination equality, visible expected/count/variance, separate owner cash and non-cash, lock, review, logged warning and late result. YES helper denial, owner alert, role-loss and sign-out draft cancellation, main-device guard, secondary approval and licence modes. YES successful focused regression, both failing mutation probes restored by SHA-256, full .NET 662/662, Deno 43/43 and fixture content unchanged 18/18, scan, hashes and Windows zero-warning build. YES local mock-JWT WPF setup, workflow, and final opening status smoke; the UI automation retry corrected an older script's tab lookup. NO human keyboard focus, touch, scaling, configured two-PC GUI/physical devices, hosted identity, or whole-project trace exit. N/A new arithmetic/ledger rules, encryption, staff, payroll, attendance, restore, reports, portal, mobile, dependencies and performance changes. Earlier five-sale and sync verification remains applicable. No tag or independent review in this session.
+
+Actual code/test diff from 86db85e is +723/-6 (729 touched). Checkpoints 8b80faa and a2b097a. Budget 75/250 used (175 remaining). Open defects remain 0 CRITICAL, 0 HIGH, 5 MEDIUM and 23 LOW from prior backlog. NEXT ACTION is the independent slice-7 end-of-slice review in a separate DeepSeek session.

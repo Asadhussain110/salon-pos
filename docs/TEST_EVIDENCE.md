@@ -14110,3 +14110,975 @@ Re-extracting code files in . (no LLM needed)...
 Code graph updated. For doc/paper/image changes run /graphify --update in your AI assistant.
 Tip: set GEMINI_API_KEY or GOOGLE_API_KEY to use Gemini for semantic extraction.
 ```
+
+## Slice 7.4, iteration 75, 2026-12-17
+
+Started at 86db85e. Windows PowerShell 5.1 with process-local SDK 10.0.400. Serial runs against local fixtures only. Output below has ANSI controls and trailing spaces removed.
+
+- red74, first74 and second74 used dotnet test Salon.slnx --no-restore with the route and screen filters in desktop. Missing types before implementation, then an incorrect Karachi fixture expectation. till74 used --filter Till and caught a trailing decimal in the editable prefill. The build logs use dotnet build Salon.slnx --no-restore.
+- wpf74a through wpf74g used Windows UI Automation in a temporary PowerShell script. Each launched the actual Salon.App executable with isolated local storage, synthetic activation, an ephemeral loopback server and mock identity. Fixtures do not model hosted identity, physical hardware or real remote sync. The first attempts failed at automation control selection, sign-in or a cancelled loopback response. Used exact control IDs, explicit focus, waited for bindings and matched the helper request to its own subject. Mock diagnostics contain match booleans only.
+- revoke74 added role change, sign-out, late restart and variance assertions before refinement. target74 reran --filter Till. wpf74g repeated the desktop path. The final access check shares the service guard and runs on shell refresh instead of querying staff on every cart edit.
+- recheckrole74 temporarily allowed helpers in RequireRole. recheckcounts74 replaced the denomination equality check with a sign check. Ran dotnet test Salon.slnx --no-restore with --filter FIN07_TillRoute and --filter FIN06_TillScreen respectively. Required nonzero test failures and restored the exact file bytes in finally before the next run.
+
+### red74
+
+```text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs(38,38): error CS1061: 'CheckoutScreenViewModel' does not contain a definition for 'ShowTill' and no accessible extension method 'ShowTill' accepting a first argument of type 'CheckoutScreenViewModel' could be found (are you missing a using directive or an assembly reference?) [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs(39,44): error CS1061: 'CheckoutScreenViewModel' does not contain a definition for 'CashTill' and no accessible extension method 'CashTill' accepting a first argument of type 'CheckoutScreenViewModel' could be found (are you missing a using directive or an assembly reference?) [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs(40,34): error CS0246: The type or namespace name 'TillScreenViewModel' could not be found (are you missing a using directive or an assembly reference?) [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs(40,62): error CS1061: 'CheckoutScreenViewModel' does not contain a definition for 'CashTill' and no accessible extension method 'CashTill' accepting a first argument of type 'CheckoutScreenViewModel' could be found (are you missing a using directive or an assembly reference?) [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs(43,31): error CS0103: The name 'TillAction' does not exist in the current context [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs(47,28): error CS1061: 'CheckoutScreenViewModel' does not contain a definition for 'CashTill' and no accessible extension method 'CashTill' accepting a first argument of type 'CheckoutScreenViewModel' could be found (are you missing a using directive or an assembly reference?) [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs(52,28): error CS1061: 'CheckoutScreenViewModel' does not contain a definition for 'ShowTill' and no accessible extension method 'ShowTill' accepting a first argument of type 'CheckoutScreenViewModel' could be found (are you missing a using directive or an assembly reference?) [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs(54,28): error CS1061: 'CheckoutScreenViewModel' does not contain a definition for 'CashTill' and no accessible extension method 'CashTill' accepting a first argument of type 'CheckoutScreenViewModel' could be found (are you missing a using directive or an assembly reference?) [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs(66,24): error CS0246: The type or namespace name 'TillScreenViewModel' could not be found (are you missing a using directive or an assembly reference?) [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs(70,31): error CS0103: The name 'TillAction' does not exist in the current context [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs(78,25): error CS0246: The type or namespace name 'TillAction' could not be found (are you missing a using directive or an assembly reference?) [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs(85,20): error CS0103: The name 'TillAction' does not exist in the current context [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs(86,20): error CS0103: The name 'TillAction' does not exist in the current context [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs(87,20): error CS0103: The name 'TillAction' does not exist in the current context [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs(92,31): error CS0103: The name 'TillAction' does not exist in the current context [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs(95,20): error CS0103: The name 'TillAction' does not exist in the current context [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs(99,31): error CS0103: The name 'TillAction' does not exist in the current context [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs(102,31): error CS0103: The name 'TillAction' does not exist in the current context [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs(117,28): error CS0246: The type or namespace name 'TillScreenViewModel' could not be found (are you missing a using directive or an assembly reference?) [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs(121,35): error CS0103: The name 'TillAction' does not exist in the current context [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs(134,35): error CS0103: The name 'TillAction' does not exist in the current context [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+```
+
+### first74
+
+```text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:03.56]     FIN-01/FIN-02/FIN-03/FIN-04/FIN-05/FIN-06/FIN-07: drawer workflow, count and review [FAIL]
+  Failed FIN-01/FIN-02/FIN-03/FIN-04/FIN-05/FIN-06/FIN-07: drawer workflow, count and review [2 s]
+  Error Message:
+   Assert.Contains() Failure: Sub-string not found
+String:    "15/12/2026 04:00 PM   Rs 5,000   Awaiting"···
+Not found: "03:00 PM"
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.FIN06_TillScreen() in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs:line 98
+--- End of stack trace from previous location ---
+
+Failed!  - Failed:     1, Passed:     7, Skipped:     0, Total:     8, Duration: 4 s - Salon.Tests.dll (net10.0)
+```
+
+### till74build
+
+```text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+  Salon.App -> C:\Users\Asad\Salon POS\desktop\Salon.App\bin\Debug\net10.0-windows\Salon.App.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:05.91
+```
+
+### till74
+
+```text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:33.29]     FIN-01/FIN-02/FIN-03/FIN-04/FIN-05/FIN-06/FIN-07: drawer workflow, count and review [FAIL]
+  Failed FIN-01/FIN-02/FIN-03/FIN-04/FIN-05/FIN-06/FIN-07: drawer workflow, count and review [293 ms]
+  Error Message:
+   Assert.Equal() Failure: Strings differ
+Expected: "5000"
+Actual:   "5000.0"
+               ↑ (pos 4)
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.FIN06_TillScreen() in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs:line 103
+--- End of stack trace from previous location ---
+
+Failed!  - Failed:     1, Passed:    42, Skipped:     0, Total:    43, Duration: 40 s - Salon.Tests.dll (net10.0)
+```
+
+### second74build
+
+```text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+  Salon.App -> C:\Users\Asad\Salon POS\desktop\Salon.App\bin\Debug\net10.0-windows\Salon.App.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:04.12
+```
+
+### second74
+
+```text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     8, Skipped:     0, Total:     8, Duration: 3 s - Salon.Tests.dll (net10.0)
+```
+
+### wpf74a
+
+```text
+WPF: activated fresh local profile and opened Finish setup
+WPF: authenticated setup loaded the branch, suggested D2 and reached Staff sign-in
+WPF: closing the configured app
+WPF: configured app closed with exit code 0
+WPF: relaunch retained the configured PC
+WPF matched *Expected cash*5,000*
+WPF matched *Expected cash*7,000*
+WPF matched *Expected cash*6,000*
+WPF matched *A sync warning will be recorded*
+WPF matched *ESTIMATE*Variance*Rs -1,000*
+WPF matched *Approved*Variance*Rs -1,000*
+WPF owner verified mismatch, open, top-up, withdrawal, offline close, warning and approval
+Smoke failed at line 127: WPF control missing: Recent bills
+```
+
+### wpf74b
+
+```text
+WPF: activated fresh local profile and opened Finish setup
+WPF: authenticated setup loaded the branch, suggested D2 and reached Staff sign-in
+WPF: closing the configured app
+WPF: configured app closed with exit code 0
+WPF: relaunch retained the configured PC
+Smoke failed at line 127: WPF control missing: Till
+```
+
+### wpf74c
+
+```text
+WPF: activated fresh local profile and opened Finish setup
+WPF: authenticated setup loaded the branch, suggested D2 and reached Staff sign-in
+WPF: closing the configured app
+WPF: configured app closed with exit code 0
+WPF: relaunch retained the configured PC
+Smoke failed at line 222: Exception calling "GetCurrentPattern" with "1" argument(s): "Unsupported Pattern."
+```
+
+### wpf74d
+
+```text
+WPF: activated fresh local profile and opened Finish setup
+WPF: authenticated setup loaded the branch, suggested D2 and reached Staff sign-in
+WPF: closing the configured app
+WPF: configured app closed with exit code 0
+WPF: relaunch retained the configured PC
+Smoke failed at line 225: Exception calling "SetFocus" with "0" argument(s): "Target element cannot receive focus."
+```
+
+### wpf74e
+
+```text
+WPF: activated fresh local profile and opened Finish setup
+WPF: authenticated setup loaded the branch, suggested D2 and reached Staff sign-in
+WPF: closing the configured app
+WPF: configured app closed with exit code 0
+WPF: relaunch retained the configured PC
+WPF owner at checkout
+WPF matched *Expected cash*5,000*
+WPF matched *Expected cash*7,000*
+WPF matched *Expected cash*6,000*
+WPF matched *A sync warning will be recorded*
+WPF matched *ESTIMATE*Variance*Rs -1,000*
+WPF matched *Approved*Variance*Rs -1,000*
+WPF owner verified mismatch, open, top-up, withdrawal, offline close, warning and approval
+WPF still at sign-in
+Visible: Actor sign-in failed. Check credentials and try again.
+Visible: Staff sign-in
+Mock issued owner session
+Mock issued owner session
+Mock issued owner session
+Smoke failed at line 135: Exception calling "Write" with "3" argument(s): "Unable to write data to the transport connection: An established connection was aborted by the software in your host machine."
+```
+
+### wpf74f
+
+```text
+WPF: activated fresh local profile and opened Finish setup
+WPF: authenticated setup loaded the branch, suggested D2 and reached Staff sign-in
+WPF: closing the configured app
+WPF: configured app closed with exit code 0
+WPF: relaunch retained the configured PC
+WPF owner at checkout
+WPF matched *Expected cash*5,000*
+WPF matched *Expected cash*7,000*
+WPF matched *Expected cash*6,000*
+WPF matched *A sync warning will be recorded*
+WPF matched *ESTIMATE*Variance*Rs -1,000*
+WPF matched *Approved*Variance*Rs -1,000*
+WPF owner verified mismatch, open, top-up, withdrawal, offline close, warning and approval
+Mock helper email matched False, helper password matched False
+Mock issued owner session
+Loopback request cancelled by client
+Mock helper email matched False, helper password matched False
+Mock issued owner session
+Mock helper email matched False, helper password matched False
+Mock issued owner session
+Loopback request cancelled by client
+Mock helper email matched True, helper password matched True
+Mock issued helper session
+WPF verified sign-out and no Till tab for helper
+WPF closed with exit code 0
+```
+
+### revoke74
+
+```text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:02.14]     FIN-07/LIC-03/UXX-03: till route requires current staff, branch, device and licence(role: "owner", state: ReadOnly, visible: True, writable: False) [FAIL]
+[xUnit.net 00:00:02.36]     FIN-07/LIC-03/UXX-03: till route requires current staff, branch, device and licence(role: "manager", state: DueSoon, visible: True, writable: True) [FAIL]
+[xUnit.net 00:00:02.59]     FIN-07/LIC-03/UXX-03: till route requires current staff, branch, device and licence(role: "owner", state: Active, visible: True, writable: True) [FAIL]
+[xUnit.net 00:00:02.83]     FIN-07/LIC-03/UXX-03: till route requires current staff, branch, device and licence(role: "manager", state: Grace, visible: True, writable: False) [FAIL]
+  Failed FIN-07/LIC-03/UXX-03: till route requires current staff, branch, device and licence(role: "owner", state: ReadOnly, visible: True, writable: False) [1 s]
+  Error Message:
+   Assert.NotSame() Failure: Values are the same instance
+  Stack Trace:
+     at Salon.Tests.AppCompositionTests.FIN07_TillRoute(String role, LicenseState state, Boolean visible, Boolean writable) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs:line 57
+   at Salon.Tests.AppCompositionTests.FIN07_TillRoute(String role, LicenseState state, Boolean visible, Boolean writable) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs:line 69
+--- End of stack trace from previous location ---
+  Failed FIN-07/LIC-03/UXX-03: till route requires current staff, branch, device and licence(role: "manager", state: DueSoon, visible: True, writable: True) [213 ms]
+  Error Message:
+   Assert.NotSame() Failure: Values are the same instance
+  Stack Trace:
+     at Salon.Tests.AppCompositionTests.FIN07_TillRoute(String role, LicenseState state, Boolean visible, Boolean writable) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs:line 57
+   at Salon.Tests.AppCompositionTests.FIN07_TillRoute(String role, LicenseState state, Boolean visible, Boolean writable) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs:line 69
+--- End of stack trace from previous location ---
+  Failed FIN-07/LIC-03/UXX-03: till route requires current staff, branch, device and licence(role: "owner", state: Active, visible: True, writable: True) [236 ms]
+  Error Message:
+   Assert.NotSame() Failure: Values are the same instance
+  Stack Trace:
+     at Salon.Tests.AppCompositionTests.FIN07_TillRoute(String role, LicenseState state, Boolean visible, Boolean writable) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs:line 57
+   at Salon.Tests.AppCompositionTests.FIN07_TillRoute(String role, LicenseState state, Boolean visible, Boolean writable) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs:line 69
+--- End of stack trace from previous location ---
+  Failed FIN-07/LIC-03/UXX-03: till route requires current staff, branch, device and licence(role: "manager", state: Grace, visible: True, writable: False) [233 ms]
+  Error Message:
+   Assert.NotSame() Failure: Values are the same instance
+  Stack Trace:
+     at Salon.Tests.AppCompositionTests.FIN07_TillRoute(String role, LicenseState state, Boolean visible, Boolean writable) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs:line 57
+   at Salon.Tests.AppCompositionTests.FIN07_TillRoute(String role, LicenseState state, Boolean visible, Boolean writable) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs:line 69
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:06.25]     FIN-08/FIN-07: server status, withdrawal gate and review on another PC [FAIL]
+  Failed FIN-08/FIN-07: server status, withdrawal gate and review on another PC [586 ms]
+  Error Message:
+   Assert.Contains() Failure: Sub-string not found
+String:    "Close till · Expected  Rs 5,000\nConfirm R"···
+Not found: "Variance  Rs 0"
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.<>c.<<FIN08_TillScreenOnline>b__87_0>d.MoveNext() in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs:line 139
+--- End of stack trace from previous location ---
+   at Salon.Tests.CheckoutSaveTests.WithTill(Func`7 test) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillTests.cs:line 192
+   at Salon.Tests.CheckoutSaveTests.WithTill(Func`7 test) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillTests.cs:line 211
+   at Salon.Tests.CheckoutSaveTests.FIN08_TillScreenOnline() in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs:line 127
+--- End of stack trace from previous location ---
+
+Failed!  - Failed:     5, Passed:     5, Skipped:     0, Total:    10, Duration: 5 s - Salon.Tests.dll (net10.0)
+```
+
+### target74build
+
+```text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+  Salon.App -> C:\Users\Asad\Salon POS\desktop\Salon.App\bin\Debug\net10.0-windows\Salon.App.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:03.72
+```
+
+### target74
+
+```text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    43, Skipped:     0, Total:    43, Duration: 20 s - Salon.Tests.dll (net10.0)
+```
+
+### wpf74g
+
+```text
+WPF: activated fresh local profile and opened Finish setup
+WPF: authenticated setup loaded the branch, suggested D2 and reached Staff sign-in
+WPF: closing the configured app
+WPF: configured app closed with exit code 0
+WPF: relaunch retained the configured PC
+WPF owner at checkout
+WPF matched *Expected cash*5,000*
+WPF matched *Expected cash*7,000*
+WPF matched *Expected cash*6,000*
+WPF matched *A sync warning will be recorded*
+WPF matched *ESTIMATE*Variance*Rs -1,000*
+WPF matched *Approved*Variance*Rs -1,000*
+WPF owner verified mismatch, open, top-up, withdrawal, offline close, warning and approval
+Mock helper email matched False, helper password matched False
+Mock issued owner session
+Loopback request cancelled by client
+Mock helper email matched False, helper password matched False
+Mock issued owner session
+Mock helper email matched False, helper password matched False
+Mock issued owner session
+Loopback request cancelled by client
+Mock helper email matched True, helper password matched True
+Mock issued helper session
+WPF verified sign-out and no Till tab for helper
+WPF closed with exit code 0
+```
+
+### recheckrole74
+
+```text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:02.13]     FIN-07/LIC-03/UXX-03: till route requires current staff, branch, device and licence(role: "owner", state: ReadOnly, visible: True, writable: False) [FAIL]
+[xUnit.net 00:00:02.32]     FIN-07/LIC-03/UXX-03: till route requires current staff, branch, device and licence(role: "manager", state: DueSoon, visible: True, writable: True) [FAIL]
+[xUnit.net 00:00:02.50]     FIN-07/LIC-03/UXX-03: till route requires current staff, branch, device and licence(role: "owner", state: Active, visible: True, writable: True) [FAIL]
+[xUnit.net 00:00:02.70]     FIN-07/LIC-03/UXX-03: till route requires current staff, branch, device and licence(role: "manager", state: Grace, visible: True, writable: False) [FAIL]
+  Failed FIN-07/LIC-03/UXX-03: till route requires current staff, branch, device and licence(role: "owner", state: ReadOnly, visible: True, writable: False) [1 s]
+  Error Message:
+   Assert.Null() Failure: Value is not null
+Expected: null
+Actual:   TillScreenViewModel { Alert = null, AlertCount = 0, Amount = "", Browsing = True, Busy = False, ··· }
+  Stack Trace:
+     at Salon.Tests.AppCompositionTests.FIN07_TillRoute(String role, LicenseState state, Boolean visible, Boolean writable) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs:line 47
+   at Salon.Tests.AppCompositionTests.FIN07_TillRoute(String role, LicenseState state, Boolean visible, Boolean writable) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs:line 69
+--- End of stack trace from previous location ---
+  Failed FIN-07/LIC-03/UXX-03: till route requires current staff, branch, device and licence(role: "manager", state: DueSoon, visible: True, writable: True) [192 ms]
+  Error Message:
+   Assert.Null() Failure: Value is not null
+Expected: null
+Actual:   TillScreenViewModel { Alert = null, AlertCount = 0, Amount = "", Browsing = True, Busy = False, ··· }
+  Stack Trace:
+     at Salon.Tests.AppCompositionTests.FIN07_TillRoute(String role, LicenseState state, Boolean visible, Boolean writable) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs:line 47
+   at Salon.Tests.AppCompositionTests.FIN07_TillRoute(String role, LicenseState state, Boolean visible, Boolean writable) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs:line 69
+--- End of stack trace from previous location ---
+  Failed FIN-07/LIC-03/UXX-03: till route requires current staff, branch, device and licence(role: "owner", state: Active, visible: True, writable: True) [176 ms]
+  Error Message:
+   Assert.Null() Failure: Value is not null
+Expected: null
+Actual:   TillScreenViewModel { Alert = null, AlertCount = 0, Amount = "", Browsing = True, Busy = False, ··· }
+  Stack Trace:
+     at Salon.Tests.AppCompositionTests.FIN07_TillRoute(String role, LicenseState state, Boolean visible, Boolean writable) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs:line 47
+   at Salon.Tests.AppCompositionTests.FIN07_TillRoute(String role, LicenseState state, Boolean visible, Boolean writable) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs:line 69
+--- End of stack trace from previous location ---
+  Failed FIN-07/LIC-03/UXX-03: till route requires current staff, branch, device and licence(role: "manager", state: Grace, visible: True, writable: False) [200 ms]
+  Error Message:
+   Assert.Null() Failure: Value is not null
+Expected: null
+Actual:   TillScreenViewModel { Alert = null, AlertCount = 0, Amount = "", Browsing = True, Busy = False, ··· }
+  Stack Trace:
+     at Salon.Tests.AppCompositionTests.FIN07_TillRoute(String role, LicenseState state, Boolean visible, Boolean writable) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs:line 47
+   at Salon.Tests.AppCompositionTests.FIN07_TillRoute(String role, LicenseState state, Boolean visible, Boolean writable) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs:line 69
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:03.06]     FIN-07/LIC-03/UXX-03: till route requires current staff, branch, device and licence(role: "helper", state: Active, visible: False, writable: False) [FAIL]
+  Failed FIN-07/LIC-03/UXX-03: till route requires current staff, branch, device and licence(role: "helper", state: Active, visible: False, writable: False) [183 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: False
+Actual:   True
+  Stack Trace:
+     at Salon.Tests.AppCompositionTests.FIN07_TillRoute(String role, LicenseState state, Boolean visible, Boolean writable) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs:line 38
+   at Salon.Tests.AppCompositionTests.FIN07_TillRoute(String role, LicenseState state, Boolean visible, Boolean writable) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs:line 69
+--- End of stack trace from previous location ---
+
+Failed!  - Failed:     5, Passed:     1, Skipped:     0, Total:     6, Duration: 2 s - Salon.Tests.dll (net10.0)
+role74 restored SHA256 BD1AFCD2892BDB6F5EF1D7A8BEEAB8B64B50470AB5E45C125D9D207E4A13D9D1
+```
+
+### recheckcounts74
+
+```text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:01.86]     FIN-01/FIN-02/FIN-03/FIN-04/FIN-05/FIN-06/FIN-07/UXX-01/UXX-02: drawer workflow, count and review [FAIL]
+  Failed FIN-01/FIN-02/FIN-03/FIN-04/FIN-05/FIN-06/FIN-07/UXX-01/UXX-02: drawer workflow, count and review [1 s]
+  Error Message:
+   Assert.False() Failure
+Expected: False
+Actual:   True
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.FIN06_TillScreen() in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRouteTests.cs:line 88
+--- End of stack trace from previous location ---
+
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 1 s - Salon.Tests.dll (net10.0)
+counts74 restored SHA256 D19F33FB829169457D1CFA11F6273ACE34F2D1B2D02FFD7E8EF898E51346B8B6
+```
+
+### Regression and final desktop run
+
+On December 17 the final build and tests completed serially. In desktop, dotnet build Salon.slnx --no-restore then dotnet test Salon.slnx --no-restore. In the repository root, tools\test_functions.ps1. On resuming December 21 the saved logs showed both suites had completed. The staged code remained unchanged and both mutation restoration hashes matched. wpf74h reran the final .NET 10 Windows build via dotnet Salon.App.dll and the same local UI Automation script with a fresh profile.
+
+### full74build
+
+```text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+  Salon.App -> C:\Users\Asad\Salon POS\desktop\Salon.App\bin\Debug\net10.0-windows\Salon.App.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:02.39
+```
+
+### full74net
+
+```text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:   662, Skipped:     0, Total:   662, Duration: 2 m 2 s - Salon.Tests.dll (net10.0)
+```
+
+### full74deno
+
+```text
+Built: sql\build\02_salon_template.full.sql
+Migrations included: ['000_schema_migrations.sql', '005_bill_void_guard.sql']
+Built: sql\build\02_salon_template.full.sql
+Migrations included: ['000_schema_migrations.sql', '005_bill_void_guard.sql']
+Salon SQL build twice unchanged: E209EC41E44C66813CB86E8B2880583E53A0A510379B5B2F41AEB15E6DDCFA9A
+running 7 tests from ./supabase/functions/create-staff-login/mod_test.ts
+STF-01 SEC-05 CNIC TypeScript parity with Salon.Core Normalization.Cnic vectors ... ok (844µs)
+STF-06 SEC-01 SEC-06 SEC-07 owner creates manager once and repeat conflicts without credential leakage ... ok (20ms)
+STF-06 SEC-07 R4S-2 final audit outage cannot strand a linked account ... ok (1ms)
+STF-06 SEC-02 R4S-8 duplicate Auth email is a conflict not an internal error ... ok (1ms)
+STF-06 SEC-02 SEC-07 manager creates helpers only and forged cross salon or helper callers refuse ... ok (10ms)
+STF-06 SEC-05 SEC-06 bounded input and injection strings fail before Auth creation ... ok (1ms)
+STF-06 SEC-01 SEC-02 SEC-06 SEC-07 real harness owner manager helper conflict forged and cross salon ... ok (1s)
+running 4 tests from ./supabase/functions/support-grant/mod_test.ts
+ADM-13 SEC-07 owner creates exactly 24h reads status and revokes with named count-only audit ... ok (19ms)
+ADM-13 SEC-02 manager helper cross salon forged and malformed callers refuse before grants ... ok (6ms)
+ADM-13 SEC-01 SEC-02 SEC-07 real grant heartbeat revoke expiry and audit safety ... ok (1s)
+K12 ADM-15 SEC-02 migration 000 twice is unchanged and salon clients cannot read or write it ... ok (541ms)
+running 6 tests from ./supabase/functions/heartbeat/mod_test.ts
+LIC-02 LIC-06 heartbeat refreshes valid and 59-day tokens and fails every 61-day or forged token identically ... ok (22ms)
+LIC-10 revoked or unknown device is refused before health writes and suspended salon locks now ... ok (3ms)
+SEC-06 heartbeat validates counts and stores numeric drift and backup status only ... ok (2ms)
+LIC-09 rollout buckets filter newest releases and stored signature fields pass through ... ok (2ms)
+LIC-09 R4S-14 announcements adapter returns at most newest fifty ... ok (466µs)
+LIC-02 LIC-06 LIC-09 LIC-10 ADM-13 SEC-06 real PostgREST heartbeat health rollout suspension and expiry ... ok (1s)
+running 4 tests from ./supabase/functions/templates/mod_test.ts
+ADM-11 D15 SEC-01 owner and manager receive the vendor master with the admin import contract ... ok (18ms)
+ADM-11 SEC-02 SEC-07 denied callers refuse identically and the vendor list is never read ... ok (8ms)
+ADM-11 SEC-01 bounded input rejects wrong method malformed values and extra fields ... ok (952µs)
+ADM-11 D15 SEC-02 real harness returns only active vendor rows and no salon business data ... ok (374ms)
+running 12 tests from ./supabase/functions/activate/mod_test.ts
+LIC-01 LIC-02 activate returns config and a handler-signed token without secrets ... ok (17ms)
+LIC-01 LIC-10 failures are generic except device limit and never log activation inputs ... ok (2ms)
+SEC-09 eleventh failed activation is 429 before the code table is touched ... ok (3ms)
+SEC-01 activation transport and configuration failures return fixed safe errors ... ok (1ms)
+SEC-09 R4S-10 limiter infrastructure failure is 500 with a count-only error ... ok (637µs)
+SEC-09 R4S-3 twenty parallel failures reserve exactly ten hourly attempts ... ok (1s)
+SEC-09 R4S-4 IPv4 and IPv4-mapped IPv6 share one real hourly bucket ... ok (422ms)
+LIC-01 LIC-02 SEC-09 real PostgREST redeems once verifies token and limits failures ... ok (714ms)
+LIC-01 LIC-02 R4S-1 signing failure leaves code retryable and lost response recovers one device ... ok (647ms)
+LIC-10 ADM-08 R4S-6 fresh code cannot clear portal revocation ... ok (409ms)
+LIC-10 R4C-3 uppercase and case-variant revoked fingerprints cannot be bypassed ... ok (762ms)
+LIC-10 R4S-5 ten parallel activations leave one active device on a one-device plan ... ok (891ms)
+running 4 tests from ./supabase/functions/shared/mod_test.ts
+LIC-02 Deno Ed25519 round trip preserves the signed UTC payload ... ok (2ms)
+LIC-02 tamper wrong kid expired and wrong algorithm fail closed ... ok (10ms)
+SEC-01 ADM-16 salon secret AES-GCM rejects tamper and wrong key without plaintext leakage ... ok (7ms)
+SEC-09 activation failures are IP-hashed and the eleventh hourly attempt is blocked ... ok (1ms)
+running 6 tests from ./supabase/functions/e2e/mod_test.ts
+LIC-01 LIC-02 LIC-06 STF-06 ADM-11 ADM-13 SEC-01 all five functions share one real activation chain ... ok (1s)
+LIC-03 LIC-06 ADM-05 ADM-06 E3 real heartbeat lifecycle block unblock and payment restoration ... ok (1s)
+ADM-13 SEC-07 E8 no grant grant logged expiry and revoke control real diagnostics gate ... ok (1s)
+LIC-02 LIC-10 SEC-01 SEC-02 every authenticated function has a generic adversarial-token matrix ... ok (1s)
+SEC-09 ten failed activations per IP hash hold across the chain and the eleventh is 429 ... ok (1s)
+ADM-13 A45-8 ten parallel creates produce exactly one active support grant ... ok (1s)
+
+ok | 43 passed | 0 failed (18s)
+
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+```
+
+### wpf74h
+
+```text
+WPF: activated fresh local profile and opened Finish setup
+WPF: authenticated setup loaded the branch, suggested D2 and reached Staff sign-in
+WPF: closing the configured app
+WPF: configured app closed with exit code 0
+WPF: relaunch retained the configured PC
+WPF owner at checkout
+WPF matched *Expected cash*5,000*
+WPF matched *Expected cash*7,000*
+WPF matched *Expected cash*6,000*
+WPF matched *A sync warning will be recorded*
+WPF matched *ESTIMATE*Variance*Rs -1,000*
+WPF matched *Approved*Variance*Rs -1,000*
+WPF owner verified mismatch, open, top-up, withdrawal, offline close, warning and approval
+Mock helper email matched False, helper password matched False
+Mock issued owner session
+Loopback request cancelled by client
+Mock helper email matched False, helper password matched False
+Mock issued owner session
+Mock helper email matched False, helper password matched False
+Mock issued owner session
+Mock helper email matched True, helper password matched True
+Mock issued helper session
+WPF verified sign-out and no Till tab for helper
+WPF closed with exit code 0
+```
+
+### Repository checks on December 21
+
+Windows PowerShell 5.1. tools\scan_secrets.ps1 ran with the same filtered enumeration as 7.3. Excluded environment paths and reparse points before opening files. Standard scanner exclusions include bin and obj. tools\check_sql_hashes.ps1 ran from the root. Python 3.13 ran tools/trace.py and -m graphify update . on the filtered source snapshot described in PROGRESS.md. The previous graph query precedes the update in the log. Trace still exits 1 on 50 uncovered requirements. All FIN-01 through FIN-08, FIN-19, LIC-03 and UXX-01 through UXX-03 are AUTO.
+
+```text
+SECRET SCAN: clean (592 files scanned, 15 rules)
+scan exit 0
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+hashes exit 0
+```
+
+### trace
+
+```text
+Found 131 requirement IDs
+  ADM-01: UNCOVERED
+  ADM-02: UNCOVERED
+  ADM-03: UNCOVERED
+  ADM-04: UNCOVERED
+  ADM-05: AUTO test in supabase\functions\e2e\mod_test.ts
+  ADM-06: AUTO test in supabase\functions\e2e\mod_test.ts
+  ADM-07: UNCOVERED
+  ADM-08: AUTO test in supabase\functions\activate\mod_test.ts
+  ADM-09: UNCOVERED
+  ADM-10: UNCOVERED
+  ADM-11: AUTO test in supabase\functions\e2e\mod_test.ts
+  ADM-12: UNCOVERED
+  ADM-13: AUTO test in supabase\functions\e2e\mod_test.ts
+  ADM-14: UNCOVERED
+  ADM-15: AUTO test in supabase\functions\support-grant\mod_test.ts
+  ADM-16: AUTO test in supabase\functions\shared\mod_test.ts
+  ADM-17: UNCOVERED
+  ADM-18: UNCOVERED
+  ATT-01: AUTO test in desktop\Salon.Tests\AttendanceAccessTests.cs
+  ATT-02: UNCOVERED
+  ATT-03: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  ATT-04: AUTO test in desktop\Salon.Tests\AttendanceAccessTests.cs
+  ATT-05: UNCOVERED
+  ATT-06: AUTO test in desktop\Salon.Tests\OfflinePinTests.cs
+  ATT-07: UNCOVERED
+  ATT-08: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  ATT-09: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  ATT-10: UNCOVERED
+  ATT-11: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  ATT-12: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  BAK-01: UNCOVERED
+  BAK-02: UNCOVERED
+  BAK-03: UNCOVERED
+  BIL-01: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+  BIL-02: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+  BIL-03: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+  BIL-04: AUTO test in desktop\Salon.Tests\BillMathPropertyTests.cs
+  BIL-05: AUTO test in desktop\Salon.Tests\BillMathTests.cs
+  BIL-06: AUTO test in desktop\Salon.Tests\CheckoutDiscountTests.cs
+  BIL-07: AUTO test in desktop\Salon.Tests\CheckoutActionTests.cs
+  BIL-08: AUTO test in desktop\Salon.Tests\BillMathPropertyTests.cs
+  BIL-09: AUTO test in desktop\Salon.Tests\CheckoutPaymentTests.cs
+  BIL-10: AUTO test in desktop\Salon.Tests\CheckoutPaymentTests.cs
+  BIL-11: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  BIL-12: AUTO test in desktop\Salon.Tests\CheckoutActionTests.cs
+  BIL-13: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  BIL-14: AUTO test in desktop\Salon.Tests\ReceiptTests.cs
+  BIL-15: AUTO test in desktop\Salon.Tests\CheckoutActionTests.cs
+  BIL-16: AUTO test in desktop\Salon.Tests\CheckoutProductTests.cs
+  BIL-17: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  BIL-18: AUTO test in desktop\Salon.Tests\BillMathPropertyTests.cs
+  BIL-19: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  BIL-20: AUTO test in desktop\Salon.Tests\CheckoutViewTests.cs
+  FIN-01: AUTO test in desktop\Salon.Tests\TillRouteTests.cs
+  FIN-02: AUTO test in desktop\Salon.Tests\TillRouteTests.cs
+  FIN-03: AUTO test in desktop\Salon.Tests\TillRouteTests.cs
+  FIN-04: AUTO test in desktop\Salon.Tests\TillRouteTests.cs
+  FIN-05: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  FIN-06: AUTO test in desktop\Salon.Tests\DenominationTests.cs
+  FIN-07: AUTO test in desktop\Salon.Tests\TillCloseTests.cs
+  FIN-08: AUTO test in desktop\Salon.Tests\TillMultiPcTests.cs
+  FIN-09: UNCOVERED
+  FIN-10: UNCOVERED
+  FIN-11: UNCOVERED
+  FIN-12: UNCOVERED
+  FIN-13: UNCOVERED
+  FIN-14: AUTO test in desktop\Salon.Tests\CheckoutPaymentTests.cs
+  FIN-15: AUTO test in desktop\Salon.Tests\LocalMirrorParityTests.cs
+  FIN-16: UNCOVERED
+  FIN-17: UNCOVERED
+  FIN-18: UNCOVERED
+  FIN-19: AUTO test in desktop\Salon.Tests\TillDayTests.cs
+  FIN-20: UNCOVERED
+  LIC-01: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  LIC-02: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  LIC-03: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  LIC-04: UNCOVERED
+  LIC-05: AUTO test in desktop\Salon.Tests\AppCompositionTests.cs
+  LIC-06: AUTO test in desktop\Salon.Tests\AppCompositionTests.cs
+  LIC-07: AUTO test in desktop\Salon.Tests\BrandingFeatureTests.cs
+  LIC-08: AUTO test in desktop\Salon.Tests\BrandingFeatureTests.cs
+  LIC-09: AUTO test in desktop\Salon.Tests\HeartbeatNoticesTests.cs
+  LIC-10: AUTO test in desktop\Salon.Tests\Slice5FaultTests.cs
+  MOB-01: UNCOVERED
+  MOB-02: UNCOVERED
+  MOB-03: UNCOVERED
+  MOB-04: UNCOVERED
+  MOB-05: UNCOVERED
+  MOB-06: UNCOVERED
+  REP-01: UNCOVERED
+  REP-02: UNCOVERED
+  REP-03: UNCOVERED
+  REP-04: UNCOVERED
+  REP-05: UNCOVERED
+  REP-06: UNCOVERED
+  REP-07: UNCOVERED
+  REP-08: AUTO test in desktop\Salon.Tests\AttendanceSqlParityTests.cs
+  REP-09: UNCOVERED
+  REP-10: UNCOVERED
+  REP-11: UNCOVERED
+  SEC-01: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  SEC-02: AUTO test in desktop\Salon.Tests\CustomerDirectoryTests.cs
+  SEC-03: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  SEC-04: AUTO test in desktop\Salon.Tests\ActorSessionTests.cs
+  SEC-05: AUTO test in desktop\Salon.Tests\CheckoutActionTests.cs
+  SEC-06: AUTO test in desktop\Salon.Tests\CheckoutSaveTests.cs
+  SEC-07: AUTO test in desktop\Salon.Tests\CheckoutVoidTests.cs
+  SEC-08: UNCOVERED
+  SEC-09: AUTO test in supabase\functions\activate\mod_test.ts
+  SEC-10: UNCOVERED
+  STF-01: AUTO test in desktop\Salon.Tests\NormalizationTests.cs
+  STF-02: UNCOVERED
+  STF-03: UNCOVERED
+  STF-04: UNCOVERED
+  STF-05: AUTO test in desktop\Salon.Tests\LocalDataSchemaTests.cs
+  STF-06: AUTO test in supabase\functions\create-staff-login\mod_test.ts
+  STF-07: UNCOVERED
+  SYN-01: AUTO test in desktop\Salon.Tests\AppCompositionTests.cs
+  SYN-02: AUTO test in desktop\Salon.Tests\CheckoutSaveTests.cs
+  SYN-03: AUTO test in desktop\Salon.Tests\AppCompositionTests.cs
+  SYN-04: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  SYN-05: AUTO test in desktop\Salon.Tests\ActorSessionTests.cs
+  SYN-06: AUTO test in desktop\Salon.Tests\EntityRoundTripTests.cs
+  SYN-07: AUTO test in desktop\Salon.Tests\HeartbeatSchedulerTests.cs
+  SYN-08: AUTO test in desktop\Salon.Tests\DeviceAndBillNumberTests.cs
+  SYN-09: AUTO test in desktop\Salon.Tests\CheckoutProductTests.cs
+  SYN-10: AUTO test in desktop\Salon.Tests\CheckoutSaveTests.cs
+  UXX-01: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+  UXX-02: AUTO test in desktop\Salon.Tests\ReceiptTests.cs
+  UXX-03: AUTO test in desktop\Salon.Tests\BrandingFeatureTests.cs
+  UXX-04: AUTO test in desktop\Salon.Tests\HeartbeatNoticesTests.cs
+
+FAIL: 50 requirement(s) not covered by any test:
+  ADM-01
+  ADM-02
+  ADM-03
+  ADM-04
+  ADM-07
+  ADM-09
+  ADM-10
+  ADM-12
+  ADM-14
+  ADM-17
+  ADM-18
+  ATT-02
+  ATT-05
+  ATT-07
+  ATT-10
+  BAK-01
+  BAK-02
+  BAK-03
+  FIN-09
+  FIN-10
+  FIN-11
+  FIN-12
+  FIN-13
+  FIN-16
+  FIN-17
+  FIN-18
+  FIN-20
+  LIC-04
+  MOB-01
+  MOB-02
+  MOB-03
+  MOB-04
+  MOB-05
+  MOB-06
+  REP-01
+  REP-02
+  REP-03
+  REP-04
+  REP-05
+  REP-06
+  REP-07
+  REP-09
+  REP-10
+  REP-11
+  SEC-08
+  SEC-10
+  STF-02
+  STF-03
+  STF-04
+  STF-07
+```
+
+### graph
+
+```text
+Graph: graphify-out/graph.json (4770 nodes) | Traversal: BFS depth=2 | Start: ['LocalMirrors', 'OutboxUpdates', 'TillViewModel', 'TillSession'] | 235 nodes found
+
+[!] TRUNCATED: showing 12 of 235 nodes (~400-token budget). The answer may be among the 223 cut nodes — raise the token budget (CLI: --budget) or narrow the query (e.g. context_filter=['call'], or get_node for a specific symbol).
+
+NODE LocalMirrors [src=desktop/Salon.Data/LocalMirrors.cs loc=L19 community=.CustomerDues]
+NODE OutboxUpdates [src=desktop/Salon.Sync/OutboxUpdates.cs loc=L12 community=SyncUpdateTests]
+NODE TillViewModel [src=desktop/Salon.ViewModels/TillClose.cs loc=L12 community=TillViewModel]
+NODE TillSession [src=desktop/Salon.Data/Entities/CoreEntities.cs loc=L77 community=.ConfigureForeignKeys]
+NODE SalonDbContext [src=desktop/Salon.Data/SalonDbContext.cs loc=L5 community=SalonDbContext]
+NODE LocalDatabase [src=desktop/Salon.Data/LocalDatabase.cs loc=L26 community=LocalDatabase]
+NODE SalonRestClient [src=desktop/Salon.Sync/SalonRestClient.cs loc=L41 community=SalonRestClient]
+NODE .ConfigureForeignKeys() [src=desktop/Salon.Data/SalonDbContext.cs loc=L133 community=.ConfigureForeignKeys]
+NODE .WithTill() [src=desktop/Salon.Tests/TillTests.cs loc=L174 community=FixedTimeProvider]
+NODE CoreEntities.cs [src=desktop/Salon.Data/Entities/CoreEntities.cs loc=L1 community=.ConfigureForeignKeys]
+NODE .CustomerDues() [src=desktop/Salon.Data/LocalMirrors.cs loc=L21 community=.CustomerDues]
+NODE DateTimeOffset [src= loc= community=.ConfigureForeignKeys]
+... (truncated — 223 more nodes cut by ~400-token budget. Narrow with context_filter=['call'] or use get_node for a specific symbol)
+
+Found 131 requirement IDs
+  FIN-08: AUTO test in desktop\Salon.Tests\TillMultiPcTests.cs
+FAIL: 50 requirement(s) not covered by any test:
+Trace exit 1
+Re-extracting code files in . (no LLM needed)...
+  AST extraction: 100/282 uncached files (35%) [12 workers]
+  AST extraction: 200/282 uncached files (70%) [12 workers]
+  AST extraction: 282/282 uncached files (100%) [12 workers]
+[graphify] backed up curated graph (3 files) -> 2026-12-21/
+[graphify watch] Rebuilt: 4921 nodes, 13280 edges, 234 communities
+[graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+Code graph updated. For doc/paper/image changes run /graphify --update in your AI assistant.
+Tip: set GEMINI_API_KEY or GOOGLE_API_KEY to use Gemini for semantic extraction.
+```
+
+Graphify warnings and exit status
+
+```text
+  warning: 1 file(s) had syntax errors and may be partially extracted: mobile/linux/runner/my_application.h (first error at line 18, no symbols extracted)
+[graphify watch] community set changed since labeling (238 saved labels, 234 communities now; renamed 109 community(ies) by their hub). Run `graphify label` to refresh names with the LLM.
+Update exit 0
+```
+
+### December 21 resumed verification of status and keyboard commands
+
+The resumed checkout was already staged at 86db85e, with the prior 7.4 run and both prior mutations recorded above. The last clean baseline is the 7.3 record (654 .NET and 43 Deno). A fresh pre-change 7.4 baseline could not be repeated in chronological order because the code was staged before this resume. The harness was reinitialized and all current gates ran against local fixtures, using Windows PowerShell 5.1 and the process-local SDK 10.0.400. The WPF final build included the new F2–F6 bindings. No .opencodeignore exists in this checkout; the scanner and graph snapshot excluded environment filenames before opening any source.
+
+Local setup and Deno rerun (real completion output):
+
+```text
+central schema already loaded - skipping 01
+salon schema already loaded - skipping 02 and seed
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+Salon SQL build twice unchanged: E209EC41E44C66813CB86E8B2880583E53A0A510379B5B2F41AEB15E6DDCFA9A
+ok | 43 passed | 0 failed (18s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+```
+
+The focused filter was FIN06_TillScreen, FIN07_TillRoute and FIN08_TillScreenOnline. It exercised keyboard commands in the offline workflow and the formatted opening time, opening cash and movement totals. Real output:
+
+```text
+10.0.400
+Passed!  - Failed:     0, Passed:     8, Skipped:     0, Total:     8, Duration: 7 s - Salon.Tests.dll (net10.0)
+Mutation FullyQualifiedName~FIN07_TillRoute
+  Failed FIN-07/LIC-03/UXX-03: till route requires current staff, branch, device and licence(role: "helper", state: Active, visible: False, writable: False) [339 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: False
+Actual:   True
+Failed!  - Failed:     5, Passed:     1, Skipped:     0, Total:     6, Duration: 12 s - Salon.Tests.dll (net10.0)
+Restored SHA256 CBBFCFAB67CDAB301A9B67CEA95FF1C2A73BDCF2DDED18F294C4F291A25287F1
+Mutation FullyQualifiedName~FIN06_TillScreen
+  Failed FIN-01/FIN-02/FIN-03/FIN-04/FIN-05/FIN-06/FIN-07/UXX-01/UXX-02: drawer workflow, count and review [4 s]
+  Error Message:
+   Assert.False() Failure
+Expected: False
+Actual:   True
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 4 s - Salon.Tests.dll (net10.0)
+Restored SHA256 A7B51320DF3BEA2813F230C22A79377B876B05600B2ABB6D8073B4657F1BABB5
+Final build Salon.App
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+Time Elapsed 00:00:14.12
+```
+
+Repository checks after restoration (scanner retained its rules and filtered environment paths before source access; trace and graph ran on a filtered source snapshot):
+
+```text
+SECRET SCAN: clean (592 files scanned, 15 rules)
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+Found 131 requirement IDs
+  FIN-01: AUTO test in desktop\Salon.Tests\TillRouteTests.cs
+  FIN-02: AUTO test in desktop\Salon.Tests\TillRouteTests.cs
+  FIN-03: AUTO test in desktop\Salon.Tests\TillRouteTests.cs
+  FIN-04: AUTO test in desktop\Salon.Tests\TillRouteTests.cs
+  FIN-05: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  FIN-06: AUTO test in desktop\Salon.Tests\DenominationTests.cs
+  FIN-07: AUTO test in desktop\Salon.Tests\TillCloseTests.cs
+  FIN-08: AUTO test in desktop\Salon.Tests\TillMultiPcTests.cs
+  FIN-19: AUTO test in desktop\Salon.Tests\TillDayTests.cs
+  UXX-01: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+  UXX-02: AUTO test in desktop\Salon.Tests\ReceiptTests.cs
+  UXX-03: AUTO test in desktop\Salon.Tests\BrandingFeatureTests.cs
+  UXX-04: AUTO test in desktop\Salon.Tests\HeartbeatNoticesTests.cs
+FAIL: 50 requirement(s) not covered by any test:
+Auto rows: 81
+Manual rows: 0
+Trace exit 1
+[graphify watch] Rebuilt: 4932 nodes, 13293 edges, 241 communities
+[graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+Code graph updated.
+Graph update exit 0
+```
+
+Graphify retained its existing mobile/linux/runner/my_application.h parser warning and renamed 101 communities.
+
+
+Final full desktop test after both restored mutations:
+
+```text
+Final full desktop suite
+Passed!  - Failed:     0, Passed:   662, Skipped:     0, Total:     662, Duration: 2 m 47 s - Salon.Tests.dll (net10.0)
+```
+
+Final Windows smoke on the rebuilt app. Reused the earlier isolated synthetic loopback setup script and adapted it for till status. The first attempt reached configured relaunch but its generic automation lookup could not locate Till. The retry handled cancelled mock responses and selected the named CheckoutTabs control and its Till tab.
+
+```text
+WPF: activated fresh local profile and opened Finish setup
+WPF: authenticated setup loaded the branch, suggested D2 and reached Staff sign-in
+WPF: closing the configured app
+WPF: configured app closed with exit code 0
+WPF: relaunch retained the configured PC
+WPF control missing: Till
+```
+
+Retry:
+
+```text
+WPF: activated fresh local profile and opened Finish setup
+WPF: authenticated setup loaded the branch, suggested D2 and reached Staff sign-in
+WPF: closing the configured app
+WPF: configured app closed with exit code 0
+WPF: relaunch retained the configured PC
+WPF owner at checkout
+WPF status matched: Offline · ESTIMATE · Main till PC
+Expected cash  Rs 5,000
+Open since 21/12/2026 09:04 PM
+Opening cash  Rs 5,000
+Top-ups  Rs 0
+Withdrawals  Rs 0
+WPF closed with exit code 0
+```
+
+The test used the form and buttons, so physical keyboard, focus, touch and scaling remain unverified by a human. Previous 7.4 WPF automation exercised movements, close, approval and helper visibility. The two-PC human workflow is still pending in MANUAL_TESTS.md.
