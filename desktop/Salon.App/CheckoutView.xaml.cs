@@ -12,6 +12,7 @@ public partial class CheckoutView : UserControl
 
     private void BindCheckout(object sender, DependencyPropertyChangedEventArgs e)
     {
+        CheckoutTabs.SelectedIndex = 0;
         if (e.OldValue is CheckoutScreenViewModel old)
         {
             old.FocusRequested -= FocusInput;
@@ -22,6 +23,11 @@ public partial class CheckoutView : UserControl
             next.FocusRequested += FocusInput;
             next.CancelRequested += AskDiscard;
         }
+    }
+
+    private void TillVisibility(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (sender is TabItem { IsSelected: true, Visibility: Visibility.Collapsed }) CheckoutTabs.SelectedIndex = 0;
     }
 
     private void FocusInput(CheckoutTarget target) => (target switch

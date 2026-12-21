@@ -105,6 +105,10 @@
             <TabItem Header="Recent bills">
                 <local:RecentBillsView DataContext="{Binding Recent}"/>
             </TabItem>
+            <TabItem Header="{Binding TillHeader}" Visibility="{Binding ShowTill, Converter={StaticResource Visible}, FallbackValue=Collapsed}"
+                     IsVisibleChanged="TillVisibility" MinHeight="44">
+                <local:TillView DataContext="{Binding CashTill}"/>
+            </TabItem>
         </TabControl>
     </DockPanel>
 </UserControl>
