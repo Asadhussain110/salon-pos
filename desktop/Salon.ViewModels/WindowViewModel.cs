@@ -47,7 +47,7 @@ public sealed class ShellViewModel(AppComposition app, Func<StaffActor, Checkout
     public ICommand SignOut => Command(() =>
     {
         if (Till?.HasOpenBill == true) Message = "Finish or discard the current bill before signing out.";
-        else { _actor = null; Till = null; Message = null; }
+        else { Till?.EndSession(); _actor = null; Till = null; Message = null; }
         Update();
     });
     public Task ActivateAsync(string code) => Run(async () =>
@@ -117,6 +117,7 @@ public sealed class ShellViewModel(AppComposition app, Func<StaffActor, Checkout
         if (app.Activation is not null) await app.Licenses.RefreshAsync(default);
         LoadStaff();
         Till?.Refresh();
+        if (Till != null) await Till.RefreshTillAsync();
     }, clearMessage: false);
 
     private void LoadStaff()

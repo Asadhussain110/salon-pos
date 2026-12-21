@@ -131,6 +131,28 @@ public sealed class AppComposition : IAsyncDisposable
     }
 
     internal TimeProvider Clock => _clock;
+    private SalonRestClient? _tillRest;
+    internal SyncActivitySnapshot TillActivity => _activity.Snapshot();
+    internal (string Role, bool Main)? TillAccess(Guid actor)
+    {
+        if (!BillAccess.Saved || ActorSessions == null || _tillRest == null) return null;
+        try
+        {
+            using var db = new SalonDbContext(_database.CreateContextOptions<SalonDbContext>());
+            var pc = DeviceIdentityStore.GetRequired(db);
+            var role = TillViewModel.RequireRole(db, actor, pc.BranchId);
+            return (role, db.Devices.Any(x => x.Id == pc.DeviceId && x.IsMainTillPc));
+        }
+        catch (Exception) { return null; }
+    }
+
+    internal TillScreenViewModel CreateTill(Guid actor, Func<bool> active)
+    {
+        bool Writable() => active() && BillAccess.Writable;
+        var service = new TillViewModel(_database, actor, TransactionTime, Writable, ActorSessions!, _tillRest!);
+        return new(service, Writable, () => Licenses.RefreshAsync(default));
+    }
+
     public TimeProvider TransactionTime => new TransactionClock(_clock, () => Heartbeat?.ServerMinusLocal);
     internal BillAccess BillAccess => BillAccess.For(Licenses.Current);
     internal IReadOnlyList<StaffActor> ReadStaff()
@@ -191,6 +213,8 @@ public sealed class AppComposition : IAsyncDisposable
             pull ??= real;
             status ??= real;
         }
+        _tillRest = rest as SalonRestClient ?? new SalonRestClient(
+            new Uri(activation.SalonUrl.TrimEnd('/') + "/rest/v1/"), _options.CentralHttp, _clock, activation.AnonKey);
         var actors = new SalonAuthSessionProvider(_options.CentralHttp,
             new DpapiRefreshTokenStore(Path.Combine(_options.DataDirectory, "refresh"), _protector),
             activation.AnonKey, new LocalStaffAuthBinding(_database), new Uri(activation.SalonUrl.TrimEnd('/') + "/"));

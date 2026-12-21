@@ -157,6 +157,7 @@ public sealed partial class CheckoutScreenViewModel : WindowViewModel
         var tax = new LocalTaxSettings(_app.Database).Read();
         if (tax.IsValid) _cart.SetTaxRate(tax.RatePct);
         await _catalogue.LoadAsync();
+        CheckTillAccess();
         Update();
     }
 
@@ -189,6 +190,7 @@ public sealed partial class CheckoutScreenViewModel : WindowViewModel
             nameof(ShowShare), nameof(ShowDrawer) }) Update(property);
         ((CheckoutCommand)Shortcuts.Save).Refresh();
         Recent.Refresh();
+        CashTill?.CheckWriteAccess();
     }
 
     private ICommand Edit(Action action) => Command(() => { if (CanEdit) Perform(action); });

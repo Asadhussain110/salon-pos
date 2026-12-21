@@ -7,7 +7,7 @@ using Salon.Sync;
 namespace Salon.ViewModels;
 
 public sealed record TillState(Guid? SessionId, decimal? Prefill, decimal? Expected, bool Offline,
-    bool Overdue, IReadOnlyDictionary<string, decimal> NonCash);
+    bool Overdue, IReadOnlyDictionary<string, decimal> NonCash, DateTimeOffset? OpenedAt = null, decimal Opening = 0, decimal TopUps = 0, decimal Withdrawals = 0);
 
 public sealed partial class TillViewModel(LocalDatabase database, Guid actor, TimeProvider clock,
     Func<bool> canWrite, IActorSessionProvider sessions, SalonRestClient server)
@@ -26,11 +26,16 @@ public sealed partial class TillViewModel(LocalDatabase database, Guid actor, Ti
     private const string Failure = "Till operation failed. Check sync and try again.";
     private sealed class Refusal(string message) : Exception(message);
 
+    internal static string RequireRole(SalonDbContext db, Guid actor, Guid branch)
+    {
+        var role = CheckoutActor.Require(db, actor, branch);
+        return role is "manager" or "owner" ? role : throw new Refusal("Manager or owner required.");
+    }
+
     private DeviceIdentity Require(SalonDbContext db, bool main)
     {
         var pc = DeviceIdentityStore.GetRequired(db);
-        if (CheckoutActor.Require(db, actor, pc.BranchId) is not ("manager" or "owner"))
-            throw new Refusal("Manager or owner required.");
+        RequireRole(db, actor, pc.BranchId);
         if (main && !db.Devices.Any(d => d.Id == pc.DeviceId && d.IsMainTillPc))
             throw new Refusal("Use the main till PC.");
         return pc;
@@ -167,8 +172,12 @@ public sealed partial class TillViewModel(LocalDatabase database, Guid actor, Ti
                 var nonCash = db.BillPayments.Where(p => p.BranchId == pc.BranchId && p.Method != "cash")
                     .AsEnumerable().Where(p => p.CreatedAt >= row.OpenedAt)
                     .GroupBy(p => p.Method).ToDictionary(g => g.Key, g => g.Sum(p => p.Amount));
+                var movements = db.TillEntries.Where(e => e.BranchId == pc.BranchId).AsEnumerable()
+                    .Where(e => e.CreatedAt >= row.OpenedAt).ToArray();
                 return new TillState(row.Id, null, expected ?? LocalMirrors.TillExpected(database, row.Id).ExpectedCash,
-                    !online, clock.GetUtcNow() - row.OpenedAt > TimeSpan.FromHours(24), nonCash);
+                    !online, clock.GetUtcNow() - row.OpenedAt > TimeSpan.FromHours(24), nonCash,
+                    row.OpenedAt, row.OpeningCash, movements.Where(e => e.Kind == "owner_cash_in").Sum(e => e.Amount),
+                    movements.Where(e => e.Kind == "owner_withdrawal").Sum(e => e.Amount));
             });
             return true;
         }

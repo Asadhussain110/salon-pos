@@ -11,7 +11,7 @@ using Salon.ViewModels;
 
 namespace Salon.Tests;
 
-public sealed class AppCompositionTests : IDisposable
+public sealed partial class AppCompositionTests : IDisposable
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
     private static readonly Guid DeviceId = Guid.Parse("22222222-2222-2222-2222-222222222222");

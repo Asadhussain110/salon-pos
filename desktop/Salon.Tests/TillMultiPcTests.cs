@@ -117,6 +117,11 @@ public sealed partial class CheckoutSaveTests
             Assert.True(await resumed.LoadResultAsync(id, false));
             Assert.Equal(-owner.ServicePrice, resumed.Result!.Variance);
             Assert.False(resumed.Result.IsSnapshot);
+            var screen = new TillScreenViewModel(resumed, () => true, () => Task.CompletedTask);
+            await screen.ReloadAsync(false);
+            Assert.Equal(1, screen.AlertCount);
+            Assert.Contains("Late records", Assert.Single(screen.History).Label);
+            Assert.Contains("Variance  Rs -" + Salon.Core.MoneyFormatter.Format(owner.ServicePrice), screen.ResultText);
         });
     }
 
