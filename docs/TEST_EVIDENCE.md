@@ -15357,3 +15357,139 @@ A total of 1 test files matched the specified pattern.
 
 Passed!  - Failed:     0, Passed:    56, Skipped:     0, Total:    56, Duration: 41 s - Salon.Tests.dll (net10.0)
 ~~~
+
+R7-3 through R7-6 before product changes, filter TillDemotion|TillReadFailure|TillRemoteResult|TillVoid|TillCoins. The unmodified coin math passes. For R7-7 RED, the reviewer M5 loop stops at Denoms.Length - 3, filter TillCoins. Source search before fixes follows.
+### 7.5 grep
+
+~~~text
+desktop\Salon.Sync\SalonRestClient.cs:305:        response.EnsureSuccessStatusCode();
+desktop\Salon.Sync\SalonRestClient.cs:321:        response.EnsureSuccessStatusCode();
+~~~
+
+### 7.5 red36
+
+~~~text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+dotnet : [xUnit.net 00:00:03.08]     Salon.Tests.CheckoutSaveTests.FIN19_TillVoid [FAIL]
+At C:\Users\Asad\AppData\Local\Temp\salon75-35bf58dd-cbc1-4424-83d4-1630b0f0dae4.ps1:15 char:2
++  dotnet @argsList *> "$log-$name.log"
++  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([xUnit.net 00:0...TillVoid [FAIL]:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+  Failed Salon.Tests.CheckoutSaveTests.FIN19_TillVoid [2 s]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: [["easypaisa"] = 50.0]
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.FIN19_TillVoid() in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillReviewTests.cs:line 60
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:03.44]     Salon.Tests.CheckoutSaveTests.SYN07_TillReadFailure(code: 403, locked: True, message:
+"License") [FAIL]
+[xUnit.net 00:00:03.63]     Salon.Tests.CheckoutSaveTests.SYN07_TillReadFailure(code: 403, locked: False, message:
+"Sign in") [FAIL]
+[xUnit.net 00:00:03.89]     Salon.Tests.CheckoutSaveTests.SYN07_TillReadFailure(code: 500, locked: False, message:
+"connection") [FAIL]
+[xUnit.net 00:00:04.24]     Salon.Tests.CheckoutSaveTests.SYN07_TillReadFailure(code: 401, locked: False, message:
+"Sign in") [FAIL]
+  Failed Salon.Tests.CheckoutSaveTests.SYN07_TillReadFailure(code: 403, locked: True, message: "License") [357 ms]
+  Error Message:
+   Assert.Contains() Failure: Sub-string not found
+String:    "Till operation failed. Check sync and try"···
+Not found: "License"
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.SYN07_TillReadFailure(Int32 code, Boolean locked, String message) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillReviewTests.cs:line 118
+--- End of stack trace from previous location ---
+  Failed Salon.Tests.CheckoutSaveTests.SYN07_TillReadFailure(code: 403, locked: False, message: "Sign in") [191 ms]
+  Error Message:
+   Assert.Contains() Failure: Sub-string not found
+String:    "Till operation failed. Check sync and try"···
+Not found: "Sign in"
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.SYN07_TillReadFailure(Int32 code, Boolean locked, String message) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillReviewTests.cs:line 118
+--- End of stack trace from previous location ---
+  Failed Salon.Tests.CheckoutSaveTests.SYN07_TillReadFailure(code: 500, locked: False, message: "connection") [254 ms]
+  Error Message:
+   Assert.Contains() Failure: Sub-string not found
+String:    "Till operation failed. Check sync and try"···
+Not found: "connection"
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.SYN07_TillReadFailure(Int32 code, Boolean locked, String message) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillReviewTests.cs:line 118
+--- End of stack trace from previous location ---
+  Failed Salon.Tests.CheckoutSaveTests.SYN07_TillReadFailure(code: 401, locked: False, message: "Sign in") [351 ms]
+  Error Message:
+   Assert.Contains() Failure: Sub-string not found
+String:    "Till operation failed. Check sync and try"···
+Not found: "Sign in"
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.SYN07_TillReadFailure(Int32 code, Boolean locked, String message) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillReviewTests.cs:line 118
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:06.70]     Salon.Tests.CheckoutSaveTests.FIN05_TillRemoteResult [FAIL]
+  Failed Salon.Tests.CheckoutSaveTests.FIN05_TillRemoteResult [2 s]
+  Error Message:
+   Connect to load the closing result.
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.<FIN05_TillRemoteResult>b__90_0(LocalDatabase db, HarnessOwner owner, Guid device, TillViewModel vm, OutboxPushWorker worker, FixedTimeProvider clock) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillReviewTests.cs:line 84
+   at Salon.Tests.CheckoutSaveTests.WithTill(Func`7 test) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillTests.cs:line 192
+   at Salon.Tests.CheckoutSaveTests.WithTill(Func`7 test) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillTests.cs:line 211
+   at Salon.Tests.CheckoutSaveTests.FIN05_TillRemoteResult() in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillReviewTests.cs:line 67
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:07.69]     Salon.Tests.CheckoutSaveTests.FIN07_TillDemotion [FAIL]
+  Failed Salon.Tests.CheckoutSaveTests.FIN07_TillDemotion [988 ms]
+  Error Message:
+   Assert.Equal() Failure: Strings differ
+           ↓ (pos 0)
+Expected: "auth"
+Actual:   "network"
+           ↑ (pos 0)
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.<>c__DisplayClass88_0.<<FIN07_TillDemotion>b__0>d.MoveNext() in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillReviewTests.cs:line 38
+--- End of stack trace from previous location ---
+   at Salon.Tests.CheckoutSaveTests.WithTill(Func`7 test) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillTests.cs:line 192
+   at Salon.Tests.CheckoutSaveTests.WithTill(Func`7 test) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillTests.cs:line 211
+   at Salon.Tests.CheckoutSaveTests.FIN07_TillDemotion() in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillReviewTests.cs:line 16
+   at Salon.Tests.CheckoutSaveTests.FIN07_TillDemotion() in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillReviewTests.cs:line 47
+--- End of stack trace from previous location ---
+
+Failed!  - Failed:     7, Passed:     1, Skipped:     0, Total:     8, Duration: 7 s - Salon.Tests.dll (net10.0)
+~~~
+
+### 7.5 red7
+
+~~~text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+dotnet : [xUnit.net 00:00:05.57]     Salon.Tests.CheckoutSaveTests.FIN06_TillCoins [FAIL]
+At C:\Users\Asad\AppData\Local\Temp\salon75-35bf58dd-cbc1-4424-83d4-1630b0f0dae4.ps1:15 char:2
++  dotnet @argsList *> "$log-$name.log"
++  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([xUnit.net 00:0...illCoins [FAIL]:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+  Failed Salon.Tests.CheckoutSaveTests.FIN06_TillCoins [3 s]
+  Error Message:
+   Assert.True() Failure
+Expected: True
+Actual:   False
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.FIN06_TillCoins() in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillReviewTests.cs:line 127
+--- End of stack trace from previous location ---
+
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 3 s - Salon.Tests.dll (net10.0)
+Restored desktop/Salon.Core/Denominations.cs SHA256 BBCC1F5CFD8633A89EBD8E6285552F836C5416D70B7C230B7F8D537872475317
+~~~
