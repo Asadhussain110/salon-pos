@@ -67,6 +67,8 @@
                     <ListBox ItemsSource="{Binding History}" SelectedItem="{Binding Selected, Mode=OneWay}" DisplayMemberPath="Label"
                              SelectionChanged="SelectSession" MaxHeight="210" AutomationProperties.Name="Closed sessions"/>
                     <TextBlock Text="{Binding ResultText}" TextWrapping="Wrap" Margin="0,12" FontSize="16" LineHeight="26"/>
+                    <Button Content="Complete paused close" Click="Begin" Tag="{x:Static vm:TillAction.Complete}"
+                            Visibility="{Binding CanComplete, Converter={StaticResource Visible}}"/>
                     <Button Content="Approve count" ToolTip="F6" Click="Begin" Tag="{x:Static vm:TillAction.Approve}"
                             Visibility="{Binding CanApprove, Converter={StaticResource Visible}}"/>
                 </StackPanel>

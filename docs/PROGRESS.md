@@ -12,7 +12,7 @@
 | 4 | Edge Functions + central migrations 000/001/002/003/004 | done (tag slice-4-done at 44552bd, created once 2026-11-29) | 14 | 2026-11-29 |
 | 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | done (tag slice-5-done, created once 2026-12-12) | 16 | 2026-12-12 |
 | 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | done (tag slice-6-done) | 19 (through close-out 71) | 2026-12-17 |
-| 7 | Desktop till (open/close/approve, top-up, withdrawal, multi-PC late records) | in_progress | 4 | 2026-12-21 |
+| 7 | Desktop till (open/close/approve, top-up, withdrawal, multi-PC late records) | in_progress, pending independent re-check | 6 | 2026-12-26 |
 | 8 | Desktop money screens (payouts, expenses, payables, suppliers/purchases, dues, write-off, advances, salary/commission, void) | todo | 0 | - |
 | 9 | Desktop staff, commission rules, schedules, leaves, PIN/fingerprint attendance, enrolment | todo | 0 | - |
 | 10 | Desktop owner reports + data export | todo | 0 | - |
@@ -22,7 +22,8 @@
 | 14 | Hardening (E1-E8, perf, a11y, installer, docs) | todo | 0 | - |
 
 ## Iteration Counter
-- Total iterations used: 75 of 250 (175 remaining).
+- Total iterations used: 77 of 250 (173 remaining).
+- Slice 7 review 5a99763 is iteration 76 and remediation 7.5 is 77. Desktop from 5a99763 is +555/-48 across 15 files, 603 touched. Excluding only the 10-line external crash fixture in Salon.SyncFaultWorker leaves 593. Checkpoints 5bb2015 (RED), 7cd9d64 (branch cash and competing opens) and f6105c2 (remaining RED).
 - Slice 7.4 from 86db85e: desktop +723/-6, 729 touched code/test lines including fixtures and XAML (ViewModel/navigation and tests +534/-6 at 8b80faa, views +189/-0 at a2b097a). Within the approximate 700-line scope.
 - Slice 7.3 from e1a2e04, desktop +548/-43 across 17 files. 591 touched including fixtures. Checkpoints 1bb7938 and aca820b. The final record includes access rechecks and schema 12 regression assertions.
 - Slice 7.2 desktop +438/-9, 447 touched including fixtures. TillCloseTests +185, TillClose +141, TillPatch +60, SalonRestClient +36/-2, TillViewModel +16/-7. Items 9..11 handed off at the requested split.
@@ -39,19 +40,23 @@
 - 6.10 from cb8751b: desktop +333/-70, 403 touched including XAML and tests. Checkpoints 12d56e0 (local write and remap) and 752f601 (Windows dialog and delayed sync regression).
 - Forward estimate recorded at 6.9 (owner-directed, 2026-12-08 amendment): 69 used + ~138 remaining = ~207/250, ~43 headroom. Remaining breakdown is the envelope in BUDGET_AMENDMENT.md (6=18; 7=10; 8=18; 9=14; 10=10; 11=12; 12=16; 13=12; 14=14; remediation/regression 25). This replaces the old 56-remaining / 101-of-100 estimate, which the owner judged too low for slices 6-14. Planning figures, not commitments; the cap is a ceiling, not a target. Estimates do not permit skipped verification or weakened tests.
 
-## Requirement Coverage (trace.py, 2026-12-21, 7.4)
+## Requirement Coverage (trace.py, 2026-12-26, 7.5)
 131 requirements, 81 AUTO, 0 manual, 50 uncovered. Exit 1. FIN-01 through FIN-08, FIN-19, LIC-08 and UXX-01 through UXX-04 retain scoped AUTO coverage.
 
-## Defect Counts by Severity (2026-12-21 slice 7 iteration 7.4, see CRITIC_LOG.md)
+## Defect Counts by Severity (2026-12-26 slice 7 iteration 7.5, see CRITIC_LOG.md)
 | Severity | Open | Closed in remediation |
 |----------|------|-----------------------|
 | CRITICAL/BLOCKER | 0 | C73-3 |
-| HIGH/MAJOR | 0 | C74-1, C73-2, C73-4, REV6-1, REV6-2, R68B-1, R68B-2, R64-2, R5-1, R5-2, R5-3 |
-| MEDIUM | 5 | C74-2, C73-1, C73-5 and C73-6 closed. F29, R3RR-5, X3-4, C63B-1, C61-3 remain for slice 14. |
-| LOW/MINOR | 23 | REV6-17 closed at close-out; previous dispositions in CRITIC_LOG.md |
+| HIGH/MAJOR | 0 | R7-1, R7-2, C74-1, C73-2, C73-4, REV6-1, REV6-2, R68B-1, R68B-2, R64-2, R5-1, R5-2, R5-3 |
+| MEDIUM | 5 | R7-3 through R7-7, C74-2, C73-1, C73-5 and C73-6 closed. F29, R3RR-5, X3-4, C63B-1, C61-3 remain for slice 14. |
+| LOW/MINOR | 28 | R7-8..11 and R7-15 closed. Prior 23 plus R7-12 (slice 9), R7-13/14/16/17 (slice 14). Reasons in CRITIC_LOG.md. |
 | UNTRIAGED | 0 | none |
 
-## Last Verification Summary (2026-12-21, 7.4)
+## Last verification summary (2026-12-26, 7.5)
+
+Local mock-JWT stack only. Baseline 662 .NET and 43 Deno. Final .NET 676/676, Deno 43/43, central fixtures unchanged 18/18, restored Till|Denomination 65/65. Mutations 1, 2, 3 and 7 failed 2, 3, 1 and 1 tests. Original SYN-05 guard plus race cases 4/4 after refinement. Salon.App build with SDK 10.0.400 had zero warnings and errors. The filtered secret scan passed (375 files, 15 rules) and all five protected hashes matched. WPF smoke reached activation using temporary storage. Configured two-PC UI, keyboard, touch, focus and scaling still need the manual checklist. See TEST_EVIDENCE.md at iteration 77.
+
+## Prior verification (2026-12-21, 7.4)
 
 Local harness setup succeeded. Deno 43/43 with 18/18 central fixture tables unchanged and .NET 662/662. Focused till filter 8/8. Helper-menu and mismatched-denominations mutations failed five and one tests respectively, then restored by SHA-256. Salon.App .NET 10.0.400 build: 0 warnings, 0 errors. Secret scan clean, protected hashes verified; trace 81 AUTO and 50 outstanding. WPF mock-identity automation exercised the till and helper route. The rebuilt app also passed a fresh setup, relaunch and opening-status smoke test. The human checklist remains not yet run. See TEST_EVIDENCE.md from the iteration-75 section.
 
@@ -157,16 +162,15 @@ if ($LASTEXITCODE -eq 0) {
     }
 }
 ```
-Iteration 75 rebuilt the filtered source snapshot with 4932 nodes, 13293 edges and 241 communities. Graphify renamed 101 communities from hub nodes. The existing mobile/linux/runner/my_application.h parser warning remains.
+Iteration 77 rebuilt the filtered source snapshot with 4974 nodes, 13466 edges and 225 communities. Graphify renamed 98 communities from hub nodes. The existing mobile/linux/runner/my_application.h parser warning remains.
 
 ## NEXT ACTION
-slice 7 independent end-of-slice review (DeepSeek, own session)
+slice 7 re-check (DeepSeek, own session)
 
-Start the independent review from 86db85e through the 7.4 checkpoints 8b80faa and a2b097a, together with the 7.1–7.3 commits and evidence. Read FIN-01..08, FIN-19, LIC-08, UXX-01..04, D4/D7, K4, ADR-016, CONTRACT F1..8/L7 and master section 3. Reproduce the local serial gates and inspect the till views, ViewModel commands and guards, count confirmation, multiple PCs, offline estimates and late results. Review the manual checklist and all open defect owners. Record verdict and any required remediation in the critic log. No tag until the owner approves slice exit.
+Start with docs/CRITIC_LOG.md at the independent review and iteration 77 dispositions. Inspect git diff 5a99763..HEAD and run the TillRecoveryTests.cs and TillReviewTests.cs methods using the Till filter. Reproduce the four mutations and verify the competing-open rollback, actor handover, regular-to-late result transition and moment-of-close boundary against SQL 02 and ADR-016. Check all LOW owners and manual test limits. Verify the serial gates in TEST_EVIDENCE.md from line 15086. No tag or slice 8 work without owner direction.
 
 ## How to Resume (fresh session)
-Read PROGRESS.md, CRITIC_LOG.md and the relevant master sections. Review 7.1–7.4 and the new tests, then use the NEXT ACTION above in the independent session. Use Windows PowerShell 5.1, SDK 10.0.400 and the serial local harness suites. Use the graph commands above with explicit Python 3.13 path if LOCALAPPDATA is sandboxed. Exclude environment paths before inspection. The next iteration, if needed, starts at 76/250.
-
+Read AGENTS.md, PROGRESS.md, CRITIC_LOG.md and the required MASTER_PROMPT sections. Use Windows PowerShell 5.1, process-local SDK 10.0.400, and the local serial harness with mock JWTs. Use the filtered graph commands above. Keep environment files excluded. The next iteration starts at 78/250.
 
 ## Slice 6 close-out — iteration 71
 
@@ -178,4 +182,4 @@ Read PROGRESS.md, CRITIC_LOG.md and the relevant master sections. Review 7.1–7
 | C63B-1 | Slice 14 | Customer search materializes active customers before filtering; measure and bound for large salons. |
 | C61-3 | Slice 14 | Push/pull serialization can delay pull behind a long push on the shared SQLite connection. Measure network wait and separate network I/O from local write gating where safe. |
 
-REV6-17 closed after the independent re-check and close-out verification. See TEST_EVIDENCE.md and CRITIC_LOG.md. Open defects are 0 CRITICAL, 0 HIGH, 5 MEDIUM and 23 LOW. Hardware, configured WPF and hosted-service checks remain with the owner in MANUAL_TESTS.md.
+REV6-17 closed after the independent re-check and close-out verification. See TEST_EVIDENCE.md and CRITIC_LOG.md. At slice 6 close-out there were 0 CRITICAL, 0 HIGH, 5 MEDIUM and 23 LOW. Hardware, configured WPF and hosted-service checks remain with the owner in MANUAL_TESTS.md.

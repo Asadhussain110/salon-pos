@@ -4,7 +4,7 @@ using System.Windows.Input;
 
 namespace Salon.ViewModels;
 
-public enum TillAction { Open, TopUp, Withdraw, Close, Approve }
+public enum TillAction { Open, TopUp, Withdraw, Close, Approve, Complete }
 
 public sealed class TillPieces(decimal value, Action changed)
 {
@@ -25,7 +25,7 @@ public sealed class TillScreenViewModel : WindowViewModel
     private TillAction? _action;
     private record Submission(TillAction Action, Guid? Id, decimal Amount, int[] Notes, string Reason);
     private Submission? _review;
-    private bool _main;
+    private bool _main, _pausedClose;
 
     public TillScreenViewModel(TillViewModel service, Func<bool> writable, Func<Task> refreshLicense)
     {
@@ -53,6 +53,7 @@ public sealed class TillScreenViewModel : WindowViewModel
     public bool CanOpen => Write && _main && _session == null;
     public bool CanWithdraw => Write && _session != null;
     public bool CanClose => CanWithdraw && _main;
+    public bool CanComplete => Write && Online && _main && _pausedClose && Selected != null;
     public bool CanApprove => Write && Selected is { Approved: false } row && _resultId == row.Id;
     public bool WithdrawalsComplete { get => field; set { field = value; Update(nameof(WithdrawalsComplete)); } }
     public string Amount { get; set; } = "";
@@ -77,7 +78,7 @@ public sealed class TillScreenViewModel : WindowViewModel
     internal void CheckWriteAccess()
     {
         if (!_writable() && !Browsing) Cancel();
-        foreach (var name in new[] { nameof(CanOpen), nameof(CanWithdraw), nameof(CanClose), nameof(CanApprove) }) Update(name);
+        foreach (var name in new[] { nameof(CanOpen), nameof(CanWithdraw), nameof(CanClose), nameof(CanComplete), nameof(CanApprove) }) Update(name);
     }
 
     internal void RefreshAlerts()
@@ -119,7 +120,7 @@ public sealed class TillScreenViewModel : WindowViewModel
     private async Task Load(bool online, Guid? selected)
     {
         Loaded = false; Online = online; _resultId = null; ResultText = null; Status = "";
-        var (main, pending, history) = _service.Overview();
+        var (main, pending, dead, history) = _service.Overview();
         _main = main; History = history;
         Selected = history.FirstOrDefault(s => s.Id == selected) ?? history.FirstOrDefault();
         RefreshAlerts();
@@ -138,6 +139,7 @@ public sealed class TillScreenViewModel : WindowViewModel
             (state.OpenedAt is { } opened ? $"\nOpen since {Karachi(opened)}\nOpening cash  {Rs(state.Opening)}\nTop-ups  {Rs(state.TopUps)}\nWithdrawals  {Rs(state.Withdrawals)}" : "") +
             (_service.SupersededOpening(_session ?? history.FirstOrDefault()?.Id)
                 ? "\nAnother PC opened first. This PC's opening count was not used. Check the drawer and any unsent close." : "") +
+            (dead > 0 ? $"\nFailed money records on this PC: {dead}. Resolve sync errors before closing." : "") +
             (state.Overdue ? "\nOpen for over 24 hours. Review this session." : "") +
             string.Concat(state.NonCash.Select(x => $"\n{x.Key}  {Rs(x.Value)}  (outside drawer)"));
         if (Selected != null) await ReadResult(Selected);
@@ -148,12 +150,13 @@ public sealed class TillScreenViewModel : WindowViewModel
 
     private async Task ReadResult(TillHistory row)
     {
-        Selected = row; _resultId = null; ResultText = null;
+        Selected = row; _pausedClose = false; _resultId = null; ResultText = null;
         if (!await _service.LoadResultAsync(row.Id, Online, _lifetime.Token) || _service.Result is not { } result)
         { ResultText = _service.Error ?? "Result unavailable."; return; }
         ResultText = (result.IsSnapshot ? "ESTIMATE · " : "Server result · ") +
             (result.Late ? "Late records · " : "") + (row.Approved ? "Approved" : "Awaiting approval") +
             $"\nExpected  {Rs(result.Expected)}     Counted  {Rs(result.Counted)}\nVariance  {Rs(result.Variance)}";
+        _pausedClose = _service.PausedClose;
         if (_service.Error == null) _resultId = row.Id;
         else Error = _service.Error;
     }
@@ -162,8 +165,8 @@ public sealed class TillScreenViewModel : WindowViewModel
     {
         if (!Browsing || !(action switch
         {
-            TillAction.Open => CanOpen, TillAction.Close => CanClose,
-            TillAction.TopUp or TillAction.Withdraw => CanWithdraw, TillAction.Approve => CanApprove, _ => false
+            TillAction.Open => CanOpen, TillAction.Close => CanClose && WithdrawalsComplete,
+            TillAction.TopUp or TillAction.Withdraw => CanWithdraw, TillAction.Complete => CanComplete, TillAction.Approve => CanApprove, _ => false
         })) return Task.CompletedTask;
         return Run(async () =>
         {
@@ -172,17 +175,23 @@ public sealed class TillScreenViewModel : WindowViewModel
                 if (!await _service.PrepareCloseAsync(_session!.Value, WithdrawalsComplete, _lifetime.Token, Online))
                 { Error = _service.Error; return; }
                 PcRows = Online ? _service.Pcs.Select(p => $"{p.Prefix} · " +
-                    (p.Pending is int n ? $"{n} records not synced" : "unknown")).ToArray() : ["unknown, this PC is offline"];
+                    (p.Pending is int n ? $"{n} records not synced at last report" : "unknown")).ToArray() : ["unknown, this PC is offline"];
             }
             if (!_writable()) return;
             _action = action;
             Heading = action switch
             {
+                TillAction.Complete => "Complete paused close",
                 TillAction.Open => "Open till", TillAction.TopUp => "Add owner cash",
                 TillAction.Withdraw => "Owner withdrawal", TillAction.Approve => "Approve count",
                 _ => $"Close till · {(Online ? "Expected" : "ESTIMATE")}  {Rs(_service.ExpectedBeforeCount!.Value)}"
             };
             if (Opening) Amount = _service.State?.Prefill?.ToString("0.##", CultureInfo.InvariantCulture) ?? "";
+            if (action == TillAction.Complete)
+            {
+                _review = new(action, Selected!.Id, 0, [], "");
+                Confirmation = $"Complete this close under your sign-in?\n{Selected.Label}\n{ResultText}";
+            }
             if (action == TillAction.Approve)
             {
                 _review = new(action, _resultId, 0, [], "");
@@ -230,6 +239,7 @@ public sealed class TillScreenViewModel : WindowViewModel
                 TillAction.TopUp => _service.TopUp(item.Id!.Value, item.Amount, item.Notes),
                 TillAction.Withdraw => _service.Withdraw(item.Id!.Value, item.Amount),
                 TillAction.Close => await _service.CloseAsync(item.Id!.Value, item.Amount, item.Notes, _lifetime.Token),
+                TillAction.Complete => await _service.CompleteAsync(item.Id!.Value, _lifetime.Token),
                 TillAction.Approve => _service.Approve(item.Id!.Value),
                 _ => false
             };
@@ -237,7 +247,7 @@ public sealed class TillScreenViewModel : WindowViewModel
             {
                 Error = _service.Error;
                 _review = null;
-                if (item.Action is TillAction.Close or TillAction.Approve) Cancel();
+                if (item.Action is TillAction.Close or TillAction.Approve or TillAction.Complete) Cancel();
                 return;
             }
             Cancel();

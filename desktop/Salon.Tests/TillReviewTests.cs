@@ -39,6 +39,20 @@ public sealed partial class CheckoutSaveTests
                 Assert.True(push.IsActorPaused(actor)); Assert.Equal(1, sessions.RefreshCount);
                 Assert.True(await vm.LoadResultAsync(id, false));
                 Assert.Contains("access", vm.Error);
+                Assert.False(vm.Approve(id));
+                var (valid, token) = await BranchActor(db, owner.Branch, "manager");
+                sessions.Add(valid, token);
+                var replacement = Till(db, valid, clock, new SalonRestClient(Rest), token);
+                var screen = new TillScreenViewModel(replacement, () => true, () => Task.CompletedTask);
+                await screen.ReloadAsync(true);
+                Assert.True(screen.CanComplete); Assert.False(screen.CanApprove);
+                await screen.BeginAsync(TillAction.Complete);
+                Assert.True(screen.Confirming); await screen.ConfirmAsync();
+                Assert.Equal(1, await push.PushPendingAsync());
+                Assert.True(await ScalarAsync<bool>("select closed_by=@a and closing_cash_counted=4900 from till_sessions where id=@s",
+                    ("a", valid), ("s", id)));
+                Assert.True(await vm.LoadResultAsync(id, true));
+                Assert.Equal(-100, vm.Result!.Variance);
             });
         }
         finally
@@ -84,6 +98,36 @@ public sealed partial class CheckoutSaveTests
             Assert.True(await second.LoadResultAsync(id, false), second.Error);
             Assert.Equal(new TillResult(id, 4900, 5000, -100, false, false), second.Result);
             Assert.Empty(second.OwnerAlerts);
+            Payout(db, owner, device, Now);
+            Assert.Equal(1, await worker.PushPendingAsync());
+            await pull.PullAsync(); Assert.Null(pull.FailureKind);
+            Assert.Equal(new TillResult(id, 4900, 4700, 200, false, true), second.Result);
+            Assert.Equal(id, Assert.Single(second.OwnerAlerts));
+        });
+    }
+
+    [Fact]
+    public async Task FIN05_TillVoidNextSession()
+    {
+        await WithTill(async (db, owner, device, vm, worker, clock) =>
+        {
+            Assert.True(vm.Open(5000, Notes(5000)));
+            var bill = new CheckoutSaveService(db, clock).Save(Pay(db, Make(owner),
+                new PaymentLine("cash", owner.ServicePrice)), owner.Staff);
+            Assert.Equal(4, await worker.PushPendingAsync());
+            using var c = Context(db); var first = c.TillSessions.Single().Id;
+            clock.Now = Now.AddMinutes(10);
+            Assert.True(await vm.PrepareCloseAsync(first, true));
+            Assert.True(await vm.CloseAsync(first, 5000, Notes(5000)));
+            Assert.Equal(1, await worker.PushPendingAsync());
+            clock.Now = Now.AddMinutes(11);
+            Assert.True(vm.Open(5000, Notes(5000)));
+            await new ReceiptActions(db, () => false, clock).VoidAsync(bill.BillId, owner.Staff, "wrong");
+            Assert.Equal(2, await worker.PushPendingAsync());
+            Assert.True(await vm.RefreshAsync(true));
+            Assert.Equal(5000 - owner.ServicePrice, vm.State!.Expected);
+            Assert.Equal(vm.State.Expected, LocalMirrors.TillExpected(db, vm.State.SessionId!.Value).ExpectedCash);
+            Assert.Equal(5000 + owner.ServicePrice, LocalMirrors.TillExpected(db, first).ExpectedCash);
         });
     }
 
@@ -124,6 +168,7 @@ public sealed partial class CheckoutSaveTests
         using var db = Open("coins"); var f = Seed(db); var clock = new FixedTimeProvider(Now);
         var vm = Till(db, f.Actor, clock);
         int[] coins = [0, 0, 0, 0, 0, 0, 0, 1, 2, 3];
+        Assert.False(vm.Open(12, [1])); Assert.Contains("denomination", vm.Error);
         Assert.False(vm.Open(12.01m, coins)); Assert.True(vm.Open(12, coins));
         using var c = Context(db); var id = c.TillSessions.Single().Id;
         Assert.False(vm.TopUp(id, 0.01m, coins)); Assert.True(vm.TopUp(id, 12, coins));

@@ -21,6 +21,11 @@ public sealed partial class TillViewModel
             string.Join(", ", pcs.Where(p => p.Pending != 0).Select(p => $"{p.Prefix}: {p.Pending?.ToString() ?? "unknown"}"));
     }
 
+    private static Guid[] LateSessions(SalonDbContext db, Guid branch) => db.Database.SqlQuery<Guid>($"""
+        select session_id as Value from late_till_results join till_sessions on id=session_id
+        where branch_id={branch} and closed_at is not null order by closed_at desc
+        """).ToArray();
+
     public IReadOnlyList<Guid> OwnerAlerts
     {
         get
@@ -28,10 +33,7 @@ public sealed partial class TillViewModel
             try
             {
                 return Read((db, pc) => CheckoutActor.Require(db, actor, pc.BranchId) != "owner" ? Array.Empty<Guid>() :
-                    db.Database.SqlQuery<Guid>($"""
-                        select session_id as Value from late_till_results join till_sessions on id=session_id
-                        where branch_id={pc.BranchId} and closed_at is not null order by closed_at desc
-                        """).ToArray());
+                    LateSessions(db, pc.BranchId));
             }
             catch (Exception) { Fail(Failure); return []; }
         }
@@ -42,8 +44,9 @@ public sealed partial class TillViewModel
     private TillResult? displayed;
     private DateTimeOffset displayedAt;
     private LateCash? Cached(Guid id) => Read((db, pc) => db.Database.SqlQuery<LateCash>($"""
-        select expected_cash as Expected, variance, reconciled_at as ReconciledAt from late_till_results
-        join till_sessions on id=session_id where session_id={id} and branch_id={pc.BranchId}
+        select expected_cash as Expected, variance, reconciled_at as ReconciledAt, session_id=id as Late from late_till_results
+        join till_sessions on (id=session_id or 'regular/'||id=session_id)
+        where id={id} and branch_id={pc.BranchId} order by Late desc limit 1
         """).SingleOrDefault());
     public TillResult? Result
     {
@@ -53,7 +56,7 @@ public sealed partial class TillViewModel
             try
             {
                 return Cached(current.SessionId) is { } late && late.ReconciledAt > displayedAt
-                    ? new(current.SessionId, current.Counted, late.Expected, late.Variance, false, true) : current;
+                    ? new(current.SessionId, current.Counted, late.Expected, late.Variance, false, late.Late) : current;
             }
             catch (Exception) { Fail(Failure); return null; }
         }
@@ -80,6 +83,15 @@ public sealed partial class TillViewModel
         return db.Outbox.Max(x => (long?)x.Seq) ?? 0;
     }
 
+    private bool ReadError(SalonRestException error) =>
+        Fail(SyncFailureClassifier.Classify(error, error.Table, error.LicenseLocked) switch
+        {
+            SyncFailureKind.Auth => "Sign in with branch manager or owner access.",
+            SyncFailureKind.License => "License locked. Check the license status.",
+            SyncFailureKind.Network => "Check the connection and try again.",
+            _ => "The server refused the till request. Refresh the session."
+        });
+
     private async Task<bool> RunAsync(Func<Task<bool>> run)
     {
         if (IsLoading) return false;
@@ -88,6 +100,7 @@ public sealed partial class TillViewModel
         Result = null;
         try { return await run(); }
         catch (Refusal error) { return Fail(error.Message); }
+        catch (SalonRestException error) { return ReadError(error); }
         catch (Exception) { return Fail(Failure); }
         finally { IsLoading = false; }
     }
@@ -161,6 +174,7 @@ public sealed partial class TillViewModel
             var counted = Read((db, pc) => Find(db, pc, id).ClosingCashCounted)
                 ?? throw new Refusal("Close the session first.");
             var local = Read((db, pc) => CloseMessage(db, id));
+            PausedClose = local is { ErrorClass: "auth", Status: "pending" } && local.ActorStaffId != actor;
             if (online && (local == null || local.Status == "done"))
             {
                 var result = await server.TillResultAsync(id, await Session(token), token);
@@ -169,19 +183,50 @@ public sealed partial class TillViewModel
                 displayedAt = result.At;
             }
             else if (Cached(id) is { } late)
-                Result = new(id, counted, late.Expected, late.Variance, false, true);
+                Result = new(id, counted, late.Expected, late.Variance, false, late.Late);
             else if (local != null)
             {
                 using var doc = JsonDocument.Parse(local.Payload);
                 decimal Value(string name) => decimal.Parse(doc.RootElement.GetProperty(name).GetString()!, CultureInfo.InvariantCulture);
                 Result = new(id, counted, Value("local_expected"), Value("local_variance"), true);
-                if (local.Status == "dead") Error = "Close sync failed. Resolve the conflict.";
             }
             else throw new Refusal("Connect to load the closing result.");
+            if (local?.ErrorClass == "auth") Error = AccessLost;
+            if (local?.Status == "dead") Error = "Close sync failed. Resolve the conflict.";
             return true;
         });
 
-    private sealed record LateCash(decimal Expected, decimal Variance, DateTimeOffset ReconciledAt);
+    internal bool PausedClose { get; private set; }
+    private const string AccessLost = "Close paused. Check branch access or have another manager complete this count on the main PC.";
+
+    internal Task<bool> CompleteAsync(Guid id, CancellationToken token) => RunAsync(async () =>
+    {
+        var session = await Session(token);
+        using var saved = JsonDocument.Parse(await server.FetchRowAsync("till_sessions", id, session, token));
+        if (saved.RootElement.GetProperty("closed_at").ValueKind != JsonValueKind.Null)
+            throw new Refusal("Already closed on the server. Check the saved count before resolving.");
+        await server.TillExpectedAsync(id, session, token);
+        token.ThrowIfCancellationRequested();
+        return Write(true, (tx, pc, _) =>
+        {
+            var db = tx.Context;
+            var row = Find(db, pc, id);
+            if (CloseMessage(db, id) is not { Status: "pending", ErrorClass: "auth" } prior ||
+                row.ClosedBy != prior.ActorStaffId || actor == prior.ActorStaffId)
+                throw new Refusal("Close changed or needs another manager. Refresh the till.");
+            var body = System.Text.Json.Nodes.JsonNode.Parse(prior.Payload)!;
+            body["closed_by"] = actor;
+            var next = OutboxMessage.Create("till_sessions", "update", id, body.ToJsonString(), actor, prior.DependsOn);
+            db.Outbox.Add(next);
+            db.Entry(row).Property(x => x.ClosedBy).CurrentValue = actor;
+            db.Entry(prior).CurrentValues.SetValues(prior with { Status = "done", ErrorClass = "superseded",
+                ErrorMessage = next.Id.ToString() });
+            db.Outbox.Where(x => x.DependsOn == prior.Id && x.Status == "pending")
+                .ExecuteUpdate(s => s.SetProperty(x => x.DependsOn, next.Id));
+        });
+    });
+
+    private sealed record LateCash(decimal Expected, decimal Variance, DateTimeOffset ReconciledAt, bool Late);
 
     public bool Approve(Guid id) => Write(false, (tx, pc, at) =>
     {
@@ -189,6 +234,7 @@ public sealed partial class TillViewModel
         var row = Find(db, pc, id);
         if (row.ClosedAt == null || row.ClosedAt > at) throw new Refusal("Check the closing time before approval.");
         var parent = CloseMessage(db, id);
+        if (parent?.ErrorClass == "auth") throw new Refusal(AccessLost);
         if (parent?.Status == "dead" || db.Outbox.Any(x => x.Table == "till_sessions" &&
             x.RecordId == id && x.Status == "dead")) throw new Refusal("Resolve the session sync error first.");
         if (row.ApprovedAt != null)

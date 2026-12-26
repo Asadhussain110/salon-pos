@@ -222,3 +222,5 @@ These decisions supersede the corresponding 6.4 review assumptions.
 
 ## 7.5, 2026-12-26
 - Which count wins if two PCs think they are main? Assume the server-accepted session controls the drawer. See ADR-016. Confirm any duplicate physical count and pre-window cash with the manager. The app cannot tell whether two people entered the same physical movement under distinct IDs.
+- R7-12, slice 9 role and elevation review. Does D9 envisage a separate manager-approved opening adjustment? Until clarified, section 1.5 controls the till. Helpers cannot open or adjust it and the enum grants no access. If the owner wants an elevated adjustment, specify the actor and audit trail before exposing any command.
+- R7-13, slice 14 multi-PC hardening. Other PCs report on heartbeat and may accrue new work before close. Treat displayed counts as last reported and preserve unknown status and warnings. A fresh local report cannot prove another offline PC is current. Decide whether to add an on-demand branch-wide check before release.

@@ -4576,7 +4576,7 @@ Switched to critic role after verification, without delegation or an in-session 
 
 Checklist 3.2 for this increment. YES scoped trace for FIN-01..08/19, UXX-01..04 and LIC-08. YES contract F1..8/L7 and D4/D7, K4. The underlying SQL and integration parity are unchanged and covered by the 7.1–7.3 evidence. YES denomination equality, visible expected/count/variance, separate owner cash and non-cash, lock, review, logged warning and late result. YES helper denial, owner alert, role-loss and sign-out draft cancellation, main-device guard, secondary approval and licence modes. YES successful focused regression, both failing mutation probes restored by SHA-256, full .NET 662/662, Deno 43/43 and fixture content unchanged 18/18, scan, hashes and Windows zero-warning build. YES local mock-JWT WPF setup, workflow, and final opening status smoke; the UI automation retry corrected an older script's tab lookup. NO human keyboard focus, touch, scaling, configured two-PC GUI/physical devices, hosted identity, or whole-project trace exit. N/A new arithmetic/ledger rules, encryption, staff, payroll, attendance, restore, reports, portal, mobile, dependencies and performance changes. Earlier five-sale and sync verification remains applicable. No tag or independent review in this session.
 
-Actual code/test diff from 86db85e is +723/-6 (729 touched). Checkpoints 8b80faa and a2b097a. Budget 75/250 used (175 remaining). Open defects remain 0 CRITICAL, 0 HIGH, 5 MEDIUM and 23 LOW from prior backlog. NEXT ACTION is the independent slice-7 end-of-slice review in a separate DeepSeek session.
+Actual code/test diff from 86db85e is +723/-6 (729 touched). Checkpoints 8b80faa and a2b097a. Budget 75/250 used (175 remaining). Before the independent review, the 7.4 backlog was 0 CRITICAL, 0 HIGH, 5 MEDIUM and 23 LOW. The review below supersedes those counts. NEXT ACTION is the independent slice-7 end-of-slice review in a separate DeepSeek session.
 
 ---
 
@@ -4665,3 +4665,41 @@ Actual code/test diff from 86db85e is +723/-6 (729 touched). Checkpoints 8b80faa
 - TillMultiPcTests.FIN07_TillRoles previously expected false from a valid secondary top-up. FIN-03 and D7 require true. Its final Assert.Single(outbox) becomes an exact count of two for the opening plus that top-up. All later inactive, departed and helper denials still have to leave the queue unchanged.
 - MANUAL_TESTS slice 7 step 3 previously grouped Add owner cash with hidden Open and Count and close. Keep those two hidden. Require working F3 and F4 on PC2 for both allowed roles and cancel the probes to preserve the golden amounts.
 - The FIN-03 status, F3 visibility, action guard, service guard and secondary-PC status now follow ADR-016. No owner override of D7 is needed. R7-1/2 RED at 5bb2015.
+### 7.5 verification and dispositions
+
+Review 5a99763 is iteration 76. Remediation is iteration 77. Starting open counts after review were 0 critical, 2 high, 10 medium and 33 low. This record supersedes the 7.4 baseline and the review's verdict counts. No independent reviewer ran here.
+
+| Finding | Status | Check or remaining owner |
+|---|---|---|
+| R7-1 HIGH | Closed | FIN03_TillSecondaryEntries, FIN07_TillRoles, FIN07_TillOtherPC. Both permitted roles enter cash in either direction. Main-only mutation fails both cases. |
+| R7-2 HIGH | Closed | FIN01_TillOpenRace. One server opening wins, the unused count stays local with a visible warning. SQLite rollback, child-process kill, pre-window correction, legacy dead row, both orders, device and actor, three movements, four journals, correct expected cash and balanced trial. Disabling 23P01 recovery fails all three cases. |
+| R7-3 MEDIUM | Closed | FIN07_TillDemotion. Server role loss used to yield pending/network. Null now follows D4 auth after the license check. One refresh, actor pause, blocked approval, explicit confirmation under a different manager and unchanged Rs 4,900 count with Rs -100 variance. Removing the classification fails the test. |
+| R7-4 MEDIUM | Closed | FIN19_TillVoid first sees Rs 50, then no wallet collection after void. Cash returns to Rs 5,000. |
+| R7-5 MEDIUM | Closed | FIN05_TillRemoteResult pulls a close to a second store. The cash mirror deliberately disagrees. The result remains the server count, expected, variance and flag offline. A later payout promotes the same cached result to late. This follows the owner's stored-result instruction over the review's estimate suggestion. |
+| R7-6 MEDIUM | Closed | SYN07_TillReadFailure exercises both endpoints with 401, 403, license-denied 403 and 500. Fixed messages, no raw body. Desktop source search has no remaining EnsureSuccessStatusCode calls. |
+| R7-7 MEDIUM | Closed | FIN06_TillCoins verifies Rs 12 in 5/2/1 coins for all three counts, one-paisa mismatches and variance. Skipping the last three denominations now fails M5. |
+| R7-8 LOW | Closed | The probes above plus FIN05_TillVoidNextSession and FIN08_TillLateRecords test cross-session refund parity, an actual sale exactly at close and a second late entry with one owner alert. |
+| R7-9 LOW | Closed | FIN08_TillLateRecords verifies manager history matches both flag states while manager alerts stay empty. |
+| R7-10 LOW | Closed | FIN06_TillScreen verifies calling Close before the checkbox opens no editor and sets no error. F5 and the button both use BeginAsync. |
+| R7-11 LOW | Closed | Count checks length and negative values before Matches. FIN06_TillCoins checks the denomination refusal on a malformed array. |
+| R7-12 LOW | Open, slice 9 | Reconcile D9 with section 1.5 during staff permissions work. No helper elevation into the till. See OPEN_QUESTIONS. |
+| R7-13 LOW | Open, slice 14 | UI identifies last-reported counts. Verify heartbeat freshness and disconnected peers under hardening. No owner acceptance presumed. |
+| R7-14 LOW | Open, slice 14 | Keyboard, focus, touch, DPI and physical two-PC acceptance need human Windows checks. See MANUAL_TESTS. |
+| R7-15 LOW | Closed | Corrected budget, review delta, requirement text, exact diff and open defect counts. |
+| R7-16 LOW | Open, slice 14 | The till now shows failed money count and directs staff to resolve sync errors. A general audited retry and resolution screen must cover all money tables. Keep the fail-closed rule until that work. |
+| R7-17 LOW | Open, slice 14 | Coordinate a visible stale-result warning with sync-down identity and roster refresh. The pull still waits for a working manager or owner. Do not relax access or claim skipped results are current. |
+
+Open after remediation: 0 critical, 0 high, 5 medium and 28 low. All five medium and 23 of the low findings predate this review. Slice 7 awaits an independent re-check.
+### Step 4 self-critique and Step 5 refinement
+
+The owner excluded in-session reviewers. I switched to the critic role against the diff, SQL grep, checklist and serial evidence. Independent acceptance is still pending. Reproduction details for the seven review defects are in the independent review and the failing probes above.
+
+| ID | Severity and source | Reproduction, evidence and finding | Disposition |
+|---|---|---|---|
+| C75-1 | HIGH, TillAdoption.Recover, D7/BIL-19 | Open PC2 one minute after PC1 but push PC2 first. Simply releasing dependencies would leave PC1 cash before session_for's inclusive start (SQL 02:934). | FIN01_TillOpenRace(false, false) verifies an auditable replacement, the local expected total, three remote movements and four postings. Closed. |
+| C75-2 | HIGH, OutboxPushWorker.PushPendingAsync, D4 | The original dead exclusion in R7-2 cannot reach a pending-only sender. A resolution note must not be overridden. | Restrict requeue to the known validation/exclusion and exclude reviewed rows. FIN01_TillOpenRace(false, true) and SYN-05 guard pass. Closed. |
+| C75-3 | MEDIUM, TillScreenViewModel.BeginAsync, FIN-07 | Select completion after the server demotion. The first version tried to format a drawer count that had never been prepared. cp2try failed FIN07_TillDemotion at confirmation. | Separate heading, explicit confirmation and actor recheck. cp2retry passed. Closed. |
+| C75-4 | MEDIUM, PullWorker.PullTillResults, FIN-05/08 | Reusing a late-only cursor would omit ordinary results older than the overlap. Refreshing a cached ordinary result after a late payout must produce one alert. | Distinct backfill cursor. FIN05_TillRemoteResult verifies a disagreement with local cash and an exact ordinary-to-late transition. Closed. |
+| C75-5 | MEDIUM, OutboxPushWorker, SYN-05 | The first full run flagged the raw EF outbox UPDATE as a forbidden bulk command. See DeadLetterTests.cs:137 and 675/676. | Switched to a typed update. The original source guard and all three recovery cases passed 4/4. Closed. |
+
+Section 3.2, scoped to this remediation. YES for FIN-01..08/19 trace coverage, SQL 02/04 fields and grants, contract F1–F8/L7, D4/D7 and K4, with no new dependency or server migration. YES for actor/device, opening count separation, locked count, denominations, non-cash exclusion, time boundaries, mirror and ledger parity, restart and rollback, idempotency, auth and license distinctions, role and main-PC guards, owner-only alerts, fixed errors, serial tests, mutations and zero-warning build. The full suite includes external sync kills, duplicate replay, clock offsets and permission loss (3.3). No delete path or guard relaxation. YES for filtered source scan and protected hashes. NO for project-wide trace, a human two-PC UI run, keyboard focus, scaling, touch and hosted identity. N/A for new bill calculations, staff pay, enrollment, restore, portal, mobile, hardware, installer, performance targets and changes to encryption or licensing. No slice exit claimed.

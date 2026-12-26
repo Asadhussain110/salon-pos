@@ -114,6 +114,7 @@ public sealed partial class CheckoutSaveTests
         Assert.Contains("24 hours", view.Status);
         await view.BeginAsync(TillAction.Close);
         Assert.False(view.Editing);
+        Assert.Null(view.Error);
         view.WithdrawalsComplete = true;
         await Save(TillAction.Close, "5000", "5");
         Assert.Contains("-1,000", view.ResultText);

@@ -78,7 +78,8 @@ public sealed partial class TillViewModel(LocalDatabase database, Guid actor, Ti
 
     private static Dictionary<int, int> Count(decimal amount, int[] notes)
     {
-        if (amount is < 0 or >= 10000000000m || !Denominations.Matches(amount, notes))
+        if (amount is < 0 or >= 10000000000m || notes is null ||
+            notes.Length != Denominations.Denoms.Length || notes.Any(n => n < 0) || !Denominations.Matches(amount, notes))
             throw new Refusal("Check the amount and denomination totals.");
         return Denominations.Denoms.Select((value, i) => ((int)value, notes[i]))
             .Where(pair => pair.Item2 > 0).ToDictionary();
@@ -173,7 +174,8 @@ public sealed partial class TillViewModel(LocalDatabase database, Guid actor, Ti
                 if (row == null)
                     return new TillState(null, Previous(db, pc.BranchId)?.ClosingCashCounted, null, !online, false,
                         new Dictionary<string, decimal>());
-                var nonCash = db.BillPayments.Where(p => p.BranchId == pc.BranchId && p.Method != "cash")
+                var nonCash = db.BillPayments.Where(p => p.BranchId == pc.BranchId && p.Method != "cash" &&
+                    !db.Bills.Any(b => b.Id == p.BillId && b.Status == "void"))
                     .AsEnumerable().Where(p => p.CreatedAt >= row.OpenedAt)
                     .GroupBy(p => p.Method).ToDictionary(g => g.Key, g => g.Sum(p => p.Amount));
                 var movements = db.TillEntries.Where(e => e.BranchId == pc.BranchId).AsEnumerable()
@@ -186,6 +188,7 @@ public sealed partial class TillViewModel(LocalDatabase database, Guid actor, Ti
             return true;
         }
         catch (Refusal error) { return Fail(error.Message); }
+        catch (SalonRestException error) { return ReadError(error); }
         catch (Exception) { return Fail(Failure); }
         finally { IsLoading = false; }
     }

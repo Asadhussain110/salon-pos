@@ -15,6 +15,7 @@ public sealed class OutboxPushWorker : IOutboxPushRunner
     private readonly TimeProvider _time;
     private readonly Random _random;
     private readonly SyncActivity? _activity;
+    private bool _checkedExclusions;
     private readonly HashSet<Guid> _pausedActors = [];
 
     public OutboxPushWorker(LocalDatabase database, IActorSessionProvider sessions, ISalonRestClient rest,
@@ -46,15 +47,16 @@ public sealed class OutboxPushWorker : IOutboxPushRunner
     public async Task<int> PushPendingAsync(CancellationToken cancellationToken = default)
     {
         // Recover unreviewed exclusions left dead by pre-7.5 installations.
-        if (!LicensePaused)
+        if (!LicensePaused && !_checkedExclusions)
         {
             using var db = new SalonDbContext(_database.CreateContextOptions<SalonDbContext>());
-            db.Database.ExecuteSqlRaw("""
-                update outbox set status='pending', error_class=null, error_message=null
-                where "table"='till_sessions' and op='insert' and status='dead' and error_class='validation'
-                  and instr(error_message,'till_sessions_branch_id_tstzrange_excl')>0
-                  and not exists(select 1 from dead_letter_resolutions where outbox_seq=outbox.seq)
-                """);
+            var reviewed = db.Database.SqlQuery<long>($"select outbox_seq as Value from dead_letter_resolutions");
+            db.Outbox.Where(x => x.Table == "till_sessions" && x.Op == "insert" && x.Status == "dead" &&
+                x.ErrorClass == "validation" && x.ErrorMessage != null &&
+                x.ErrorMessage.Contains("till_sessions_branch_id_tstzrange_excl") && !reviewed.Contains(x.Seq))
+                .ExecuteUpdate(s => s.SetProperty(x => x.Status, "pending")
+                    .SetProperty(x => x.ErrorClass, (string?)null).SetProperty(x => x.ErrorMessage, (string?)null));
+            _checkedExclusions = true;
         }
         var sent = 0; var refreshedSessions = new Dictionary<Guid, ActorSession>();
         while (!LicensePaused)

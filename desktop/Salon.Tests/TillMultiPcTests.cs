@@ -89,6 +89,11 @@ public sealed partial class CheckoutSaveTests
             Assert.True(await ScalarAsync<bool>("select bool_and(occurred_at=@at) from journal_entries where bill_id=@b",
                 ("at", actual), ("b", sale.BillId)));
             Assert.False(await ScalarAsync<bool>("select session_for(@b,@at) is not null", ("b", owner.Branch), ("at", clock.Now)));
+            var boundary = new CheckoutSaveService(other, clock).Save(Pay(other, Make(owner),
+                new PaymentLine("cash", owner.ServicePrice)), owner.Staff);
+            Assert.Equal(3, await second.PushPendingAsync());
+            Assert.True(await ScalarAsync<bool>("select bool_and(till_session_id is null) from journal_entries where bill_id=@b",
+                ("b", boundary.BillId)));
             var pull = new PullWorker(db, sessions, rest);
             await pull.PullAsync();
             Assert.Null(pull.FailureKind);
@@ -107,6 +112,9 @@ public sealed partial class CheckoutSaveTests
             Assert.Equal(closed, c.TillSessions.AsNoTracking().Single(x => x.Id == id));
             Assert.True(await manager.LoadResultAsync(id, true));
             Assert.Empty(manager.OwnerAlerts);
+            var history = new TillScreenViewModel(manager, () => true, () => Task.CompletedTask);
+            await history.ReloadAsync(false);
+            Assert.Equal(late, Assert.Single(history.History).Late);
             Assert.Equal(late ? new[] { id } : [], vm.OwnerAlerts);
             Assert.Equal(2, c.Outbox.Count());
             if (!late) return;
@@ -122,6 +130,12 @@ public sealed partial class CheckoutSaveTests
             Assert.Equal(1, screen.AlertCount);
             Assert.Contains("Late records", Assert.Single(screen.History).Label);
             Assert.Contains("Variance  Rs -" + Salon.Core.MoneyFormatter.Format(owner.ServicePrice), screen.ResultText);
+            Payout(other, owner, pc2, Now.AddMinutes(2));
+            Assert.Equal(1, await second.PushPendingAsync());
+            var again = new PullWorker(reopened, sessions, rest);
+            await again.PullAsync(); Assert.Null(again.FailureKind);
+            Assert.Equal(id, Assert.Single(resumed.OwnerAlerts));
+            Assert.Equal(300 - owner.ServicePrice, resumed.Result!.Variance);
         });
     }
 

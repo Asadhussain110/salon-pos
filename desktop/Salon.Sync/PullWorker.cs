@@ -100,7 +100,7 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
                         afterKey = Key(rows[^1], entity);
                     }
                 }
-            await PullLateResults(session, cancellationToken);
+            await PullTillResults(session, cancellationToken);
             activity?.NotePull(_time.GetUtcNow());
             _attempts = 0; return new PullResult(_applied, _pages);
         }
@@ -125,13 +125,13 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
     }
 
     // Read-only F8 projection. A late payment changes reconciled_at, not till_sessions.updated_at.
-    private async Task PullLateResults(ActorSession session, CancellationToken token)
+    private async Task PullTillResults(ActorSession session, CancellationToken token)
     {
         using var db = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
         if (!db.TillSessions.Any(s => s.ClosedAt != null) ||
             !db.WorkingStaff().Any(s => s.Id == session.ActorStaffId &&
                 (s.Role == "owner" || s.Role == "manager"))) return;
-        const string table = "till_session_results", column = "reconciled_at";
+        const string table = "all_till_results", column = "reconciled_at"; // separate cursor backfills pre-7.5 history
         var since = ReadCursor(table, column)?.Value - TimeSpan.FromMinutes(10);
         string? cursor = null, key = null;
         do
@@ -146,7 +146,15 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
                 var id = row.GetProperty("session_id").GetGuid();
                 using var command = database.Connection.CreateCommand();
                 command.Transaction = pull.Transaction;
-                command.CommandText = "insert or replace into late_till_results values ($id,$expected,$variance,$at)";
+                // Schema 12 uses the bare session GUID for owner alerts. Namespace ordinary
+                // results separately so older clients never treat them as late.
+                command.CommandText = """
+                    update late_till_results set session_id=$id where session_id=$regular and $late=1;
+                    insert or replace into late_till_results values (
+                        case when $late then $id else $regular end,$expected,$variance,$at);
+                    """;
+                command.Parameters.AddWithValue("$regular", "regular/" + id.ToString().ToUpperInvariant());
+                command.Parameters.AddWithValue("$late", row.GetProperty("late_records_flag").GetBoolean());
                 command.Parameters.AddWithValue("$at", row.GetProperty(column).GetDateTimeOffset());
                 command.Parameters.AddWithValue("$id", id);
                 command.Parameters.AddWithValue("$expected", row.GetProperty("expected_cash").GetDecimal());

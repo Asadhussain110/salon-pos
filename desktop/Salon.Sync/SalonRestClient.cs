@@ -247,7 +247,7 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
     {
         var order = (page.CursorColumn is null ? page.KeyColumns : page.KeyColumns.Prepend(page.CursorColumn)).Select(column => column + ".asc");
         var query = new List<string> { "order=" + string.Join(",", order), "limit=" + page.Limit };
-        if (page.Table == "till_session_results") query.Add("late_records_flag=is.true&select=session_id,expected_cash,variance,reconciled_at");
+        if (page.Table == "till_session_results") query.Add("select=session_id,expected_cash,variance,reconciled_at,late_records_flag");
         if (page.CursorColumn is not null)
             query.Add(page.CursorColumn + (page.Since is null ? "=not.is.null" : "=gte." + Uri.EscapeDataString(page.Since.Value.ToString("O"))));
         if (page.AfterKey is not null)
@@ -290,7 +290,11 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
         Authorize(request, session);
         using var response = await _http.SendAsync(request, token);
         if (!response.IsSuccessStatusCode) throw await ErrorAsync("till_sessions", response, session, token, "Refresh");
-        if (!decimal.TryParse(await response.Content.ReadAsStringAsync(token), System.Globalization.NumberStyles.Number,
+        var text = (await response.Content.ReadAsStringAsync(token)).Trim();
+        if (text is "" or "null")
+            throw new SalonRestException("till_sessions", HttpStatusCode.Forbidden,
+                licenseLocked: await IsLicenseLockedAsync(session, token));
+        if (!decimal.TryParse(text, System.Globalization.NumberStyles.Number,
             System.Globalization.CultureInfo.InvariantCulture, out var amount)) throw new HttpRequestException("Till amount unavailable.");
         return amount;
     }
@@ -302,7 +306,7 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
             "&select=bill_prefix,device_sync_status(pending_sync_count)"));
         Authorize(request, session);
         using var response = await _http.SendAsync(request, token);
-        response.EnsureSuccessStatusCode();
+        if (!response.IsSuccessStatusCode) throw await ErrorAsync("till_sessions", response, session, token, "Read");
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
         return body.RootElement.EnumerateArray().Select(row =>
         {
@@ -318,7 +322,7 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
             new Uri(_restBaseUri, $"till_session_results?session_id=eq.{id}&select=expected_cash,variance,late_records_flag,reconciled_at"));
         Authorize(request, session);
         using var response = await _http.SendAsync(request, token);
-        response.EnsureSuccessStatusCode();
+        if (!response.IsSuccessStatusCode) throw await ErrorAsync("till_sessions", response, session, token, "Read");
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
         var row = body.RootElement.EnumerateArray().Single();
         return (row.GetProperty("expected_cash").GetDecimal(), row.GetProperty("variance").GetDecimal(), row.GetProperty("late_records_flag").GetBoolean(),
