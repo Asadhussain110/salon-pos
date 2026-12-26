@@ -4649,3 +4649,15 @@ Actual code/test diff from 86db85e is +723/-6 (729 touched). Checkpoints 8b80faa
 | R7-17 | LOW | `desktop/Salon.Sync/PullWorker.cs:128-133` | `PullLateResults` silently returns when the local DB has no closed session or when the sync-down actor is not currently a working owner/manager (`!db.WorkingStaff().Any(...)`). If an owner is inactive/departed locally, no failure/banner is raised for skipped late results; there is no retry marker beyond next pull, and late results for other branches are stored locally then filtered out by `OwnerAlerts`. This is conservative but can hide late owner alerts if roster changes. | FIN-08, ADR-016, D4 | Code inspection of `PullLateResults` return conditions and `OwnerAlerts` branch filter. | Lines cited. Fix: expose a visible pull failure/banner when late-result pull is skipped due to missing authorized sync-down actor, or ensure sync-down session remains authorized. |
 
 **Final note:** All temporary probes and mutations were deleted/restored; `git diff slice-6-done..HEAD -- desktop sql` is empty and both suites reran green before this report was appended. No `slice-7-done` tag was created.
+
+## Slice 7.5 remediation, iteration 77 — plan
+1. Reproduce serial gates at 5a99763 and count review iteration 76.
+2. Commit failing FIN-03/04 secondary-PC service and screen probes before R7-1.
+3. Commit failing FIN-01/02/05 race probes on two stores in both orders before R7-2.
+4. Correct D7 in TillViewModel, TillScreenViewModel, TillView, ADR and manual steps (F1–F8).
+5. Implement atomic D4 recovery in push using the real branch/time contract and preserve K4.
+6. Verify rollback, restart, actor, device, ledger, manager warning and mutations before checkpoint 1.
+7. Assess remaining ~600-line envelope before R7-3…7 and defer checkpoint 2 as 7.5b if needed.
+8. If it fits, commit failing demotion, non-cash, offline result, error and coin probes before fixes.
+9. Run full serial gates, build, filtered scan, protected hashes, trace and graph update.
+10. Record self-critique, owners, changes and exact next action. No in-session reviewer, tag or push.

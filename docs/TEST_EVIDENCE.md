@@ -15082,3 +15082,146 @@ WPF closed with exit code 0
 ```
 
 The test used the form and buttons, so physical keyboard, focus, touch and scaling remain unverified by a human. Previous 7.4 WPF automation exercised movements, close, approval and helper visibility. The two-PC human workflow is still pending in MANUAL_TESTS.md.
+
+## Slice 7.5, iteration 77, 2026-12-26
+
+Clean 5a99763, Windows PowerShell 5.1, process-local SDK 10.0.400. Serial tools/harness/setup_harness.ps1, tools/test_functions.ps1 and desktop dotnet test Salon.slnx --no-restore on the local mock-JWT stack. A wrapper Select-String path/pattern argument error after setup did not affect the suites. Setup tail and baseline counts follow.
+~~~text
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+ok | 43 passed | 0 failed (23s)
+
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+
+Test Run Successful.
+Total tests: 662
+     Passed: 662
+ Total time: 2.5967 Minutes
+~~~
+
+The first run stopped making progress at 647 and I ended the test host. The optional blame collector could not start. The successful 662 count above used the baseline binaries with --no-build --logger console;verbosity=normal. No tests filtered. The following are the two incomplete attempts and then the pre-fix RED filter TillSecondaryEntries|TillOpenRace.
+### 7.5 stalled
+
+~~~text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+dotnet : The active test run was aborted. Reason: Test host process crashed
+At C:\Users\Asad\AppData\Local\Temp\salon75-688ad47c-cf20-4289-92a1-07a8ade8fc78.ps1:18 char:1
++ dotnet test Salon.slnx --no-restore *> "$log-base.log"
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (The active test...process crashed:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+
+Passed!  - Failed:     0, Passed:   647, Skipped:     0, Total:   647, Duration: 2 m 55 s - Salon.Tests.dll (net10.0)
+Test Run Aborted.
+~~~
+
+### 7.5 verbose
+
+~~~text
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+dotnet : The application to execute does not exist:
+'C:\Users\Asad\AppData\Local\Temp\salon64-751603c2-2403-4f14-aff1-8d3e14ba69c9\sdk\sdk\10.0.400\datacollector.dll'
+At C:\Users\Asad\AppData\Local\Temp\salon75-ae8bdc85-875f-4f8f-9fb2-aa13325aeb4a.ps1:32 char:1
++ dotnet test Salon.slnx --no-restore --no-build --blame-hang-timeout 8 ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (The application...acollector.dll':String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+
+System.AggregateException: One or more errors occurred. (vstest.console process failed to connect to datacollector
+process after 90 seconds. This may occur due to machine slowness, please set environment variable
+VSTEST_CONNECTION_TIMEOUT to increase timeout.)
+ ---> Microsoft.VisualStudio.TestPlatform.ObjectModel.TestPlatformException: vstest.console process failed to connect
+to datacollector process after 90 seconds. This may occur due to machine slowness, please set environment variable
+VSTEST_CONNECTION_TIMEOUT to increase timeout.
+   at Microsoft.VisualStudio.TestPlatform.CrossPlatEngine.DataCollection.ProxyDataCollectionManager.Initialize() in
+/_/src/vstest/src/Microsoft.TestPlatform.CrossPlatEngine/DataCollection/ProxyDataCollectionManager.cs:line 250
+   at
+Microsoft.VisualStudio.TestPlatform.CrossPlatEngine.Client.ProxyExecutionManagerWithDataCollection.Initialize(Boolean
+skipDefaultAdapters) in
+/_/src/vstest/src/Microsoft.TestPlatform.CrossPlatEngine/Client/ProxyExecutionManagerWithDataCollection.cs:line 95
+   at Microsoft.VisualStudio.TestPlatform.CrossPlatEngine.Client.Parallel.ParallelProxyExecutionManager.<>c__DisplayCla
+ss29_0.<StartTestRunOnConcurrentManager>b__0() in
+/_/src/vstest/src/Microsoft.TestPlatform.CrossPlatEngine/Client/Parallel/ParallelProxyExecutionManager.cs:line 442
+   at System.Threading.ExecutionContext.RunFromThreadPoolDispatchLoop(Thread threadPoolThread, ExecutionContext
+executionContext, ContextCallback callback, Object state)
+--- End of stack trace from previous location ---
+   at System.Threading.ExecutionContext.RunFromThreadPoolDispatchLoop(Thread threadPoolThread, ExecutionContext
+executionContext, ContextCallback callback, Object state)
+   at System.Threading.Tasks.Task.ExecuteWithThreadLocal(Task& currentTaskSlot, Thread threadPoolThread)
+   --- End of inner exception stack trace ---
+
+Test Run Aborted.
+~~~
+
+### 7.5 red12
+
+~~~text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+dotnet : [xUnit.net 00:00:06.64]     Salon.Tests.CheckoutSaveTests.FIN01_TillOpenRace(firstWins: False) [FAIL]
+At C:\Users\Asad\AppData\Local\Temp\salon75-da97a45a-12ce-485a-983f-b7a3bdc90cb3.ps1:15 char:2
++  dotnet @argsList *> "$log-$name.log"
++  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([xUnit.net 00:0...: False) [FAIL]:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+  Failed Salon.Tests.CheckoutSaveTests.FIN01_TillOpenRace(firstWins: False) [6 s]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 01a2b088-84c2-7d7b-9db8-003eedbe5a18
+Actual:   01a2b088-83fb-7f85-a86e-c595e9d131b0
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.<>c__DisplayClass87_0.<<FIN01_TillOpenRace>b__0>d.MoveNext() in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRecoveryTests.cs:line 75
+--- End of stack trace from previous location ---
+   at Salon.Tests.CheckoutSaveTests.WithTill(Func`7 test) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillTests.cs:line 192
+   at Salon.Tests.CheckoutSaveTests.WithTill(Func`7 test) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillTests.cs:line 211
+   at Salon.Tests.CheckoutSaveTests.FIN01_TillOpenRace(Boolean firstWins) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRecoveryTests.cs:line 36
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:08.64]     Salon.Tests.CheckoutSaveTests.FIN01_TillOpenRace(firstWins: True) [FAIL]
+  Failed Salon.Tests.CheckoutSaveTests.FIN01_TillOpenRace(firstWins: True) [1 s]
+  Error Message:
+   Assert.Throws() Failure: No exception was thrown
+Expected: typeof(Microsoft.Data.Sqlite.SqliteException)
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.<>c__DisplayClass87_0.<<FIN01_TillOpenRace>b__0>d.MoveNext() in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRecoveryTests.cs:line 64
+--- End of stack trace from previous location ---
+   at Salon.Tests.CheckoutSaveTests.WithTill(Func`7 test) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillTests.cs:line 192
+   at Salon.Tests.CheckoutSaveTests.WithTill(Func`7 test) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillTests.cs:line 211
+   at Salon.Tests.CheckoutSaveTests.FIN01_TillOpenRace(Boolean firstWins) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRecoveryTests.cs:line 36
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:09.00]     Salon.Tests.CheckoutSaveTests.FIN03_TillSecondaryEntries(role: "manager") [FAIL]
+[xUnit.net 00:00:09.37]     Salon.Tests.CheckoutSaveTests.FIN03_TillSecondaryEntries(role: "owner") [FAIL]
+  Failed Salon.Tests.CheckoutSaveTests.FIN03_TillSecondaryEntries(role: "manager") [359 ms]
+  Error Message:
+   Use the main till PC.
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.FIN03_TillSecondaryEntries(String role) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRecoveryTests.cs:line 22
+--- End of stack trace from previous location ---
+  Failed Salon.Tests.CheckoutSaveTests.FIN03_TillSecondaryEntries(role: "owner") [363 ms]
+  Error Message:
+   Use the main till PC.
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.FIN03_TillSecondaryEntries(String role) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRecoveryTests.cs:line 22
+--- End of stack trace from previous location ---
+
+Failed!  - Failed:     4, Passed:     0, Skipped:     0, Total:     4, Duration: 8 s - Salon.Tests.dll (net10.0)
+~~~
