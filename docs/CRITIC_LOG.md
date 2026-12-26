@@ -4703,3 +4703,77 @@ The owner excluded in-session reviewers. I switched to the critic role against t
 | C75-5 | MEDIUM, OutboxPushWorker, SYN-05 | The first full run flagged the raw EF outbox UPDATE as a forbidden bulk command. See DeadLetterTests.cs:137 and 675/676. | Switched to a typed update. The original source guard and all three recovery cases passed 4/4. Closed. |
 
 Section 3.2, scoped to this remediation. YES for FIN-01..08/19 trace coverage, SQL 02/04 fields and grants, contract F1–F8/L7, D4/D7 and K4, with no new dependency or server migration. YES for actor/device, opening count separation, locked count, denominations, non-cash exclusion, time boundaries, mirror and ledger parity, restart and rollback, idempotency, auth and license distinctions, role and main-PC guards, owner-only alerts, fixed errors, serial tests, mutations and zero-warning build. The full suite includes external sync kills, duplicate replay, clock offsets and permission loss (3.3). No delete path or guard relaxation. YES for filtered source scan and protected hashes. NO for project-wide trace, a human two-PC UI run, keyboard focus, scaling, touch and hosted identity. N/A for new bill calculations, staff pay, enrollment, restore, portal, mobile, hardware, installer, performance targets and changes to encryption or licensing. No slice exit claimed.
+
+## Independent re-check, slice 7 remediation
+
+Scope: independent verification of remediation 7.5, diff `5a99763..HEAD` (commits `5bb2015` RED, `7cd9d64` checkpoint 1, `f6105c2` RED, `808e290` final). Findings only: no product/test changes, no tag, no push. Only this section is committed.
+
+### Serial gates (STEP 0)
+
+- `tools\harness\setup_harness.ps1` ran twice: both exit 0, `PostgREST :3000 -> HTTP 200`, `PostgREST :3001 -> HTTP 200`, `Harness setup complete` (second run idempotent).
+- `tools\test_functions.ps1` ran three times at baseline: each `ok | 43 passed | 0 failed`, `Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).`, exit 0.
+- Full .NET baseline at HEAD with SDK 10.0.400: `Passed! - Failed: 0, Passed: 676, Skipped: 0, Total: 676` (4 min 4 s). The `--blame-hang-timeout` variant failed inside the process-local SDK with the same missing `datacollector.dll` environment error already recorded in TEST_EVIDENCE 7.5; the ordinary run is green.
+
+### Verdict for R7-1..R7-17
+
+| Finding | Verdict | Independent evidence |
+|---|---|---|
+| R7-1 HIGH | PASS, closed | Code now routes both directions through `Write(false, ...)`; `Add owner cash` binds `CanWithdraw`. `FIN03_TillSecondaryEntries` (manager, owner), `FIN07_TillRoles`, `FIN07_TillOtherPC` pass. M7 restored main-only top-up and failed 5 tests. Probe P1 passed. |
+| R7-2 HIGH | PASS, closed | `FIN01_TillOpenRace` 3 data rows pass. M6 forcing the replacement path failed `(firstWins: True, legacy: False)`. Probe P2 passed 10/10 crash-step cases in both push orders. |
+| R7-3 MEDIUM | PASS, closed | Null/empty `till_expected` becomes `SalonRestException` after the license check. `FIN07_TillDemotion` passes. M8 failed it plus the auth SYN07 rows. Probe P4 verified demotion classification, paused close, owner completion, closed_by and -100 variance. |
+| R7-4 MEDIUM | PASS, closed | Non-cash query excludes voided bills. `FIN19_TillVoid` passes; probe P5 verified one void leaves 75 and both voids empty the list while expected stays 5000. |
+| R7-5 MEDIUM | PASS, closed | `FIN05_TillRemoteResult` passes; probe P6 passed. Offline result stays the pulled server result (`IsSnapshot=false`) even when local cash differs; later payout + pull promotes the same cached result to late (4700 / variance 200) with one owner alert. This follows the owner's stored-result instruction over the review's estimate suggestion, recorded in ADR-016. |
+| R7-6 MEDIUM | PASS, closed | `SYN07_TillReadFailure` 4 cases (401, 403, license 403, 500) pass with fixed messages and no raw body. M8 failed all four. No `EnsureSuccessStatusCode` remains in desktop source. |
+| R7-7 MEDIUM | PASS, closed | `FIN06_TillCoins` exercises 5/2/1 coins in opening/top-up/closing, one-paisa mismatch and variance; malformed array yields the denomination refusal. M5 ignoring the last three denominations failed `FIN06_TillCoins` under the `FIN06_TillCoins|DenominationTests` filter (8 other tests passed). |
+| R7-8 LOW | PASS, closed | Permanent tests added for open race, secondary entries, non-cash void, cross-session void parity (`FIN05_TillVoidNextSession`) and boundary sale at close / manager history late / second late payout (`FIN08_TillLateRecords`). |
+| R7-9 LOW | PASS, closed | `FIN08_TillLateRecords` asserts manager `History` late flag in both states while manager `OwnerAlerts` stays empty and the owner alert path shows the label. |
+| R7-10 LOW | PASS, closed | `BeginAsync(Close)` checks `CanClose && WithdrawalsComplete`; `TillRouteTests` asserts no error and no editor before the checkbox, then closes after. |
+| R7-11 LOW | PASS, closed | `Count` rejects null, wrong length and negative values with the fixed refusal before `Denominations.Matches`; `FIN06_TillCoins` checks `[1]` malformed array. |
+| R7-12 LOW | PASS, open by owner | Owner: slice 9 (staff permissions). D9/1.5 contradiction recorded in OPEN_QUESTIONS; no helper elevation into the till. |
+| R7-13 LOW | PASS, open by owner | Owner: slice 14 (hardening). UI labels last-reported counts; heartbeat freshness/disconnected peers to be verified there; no owner acceptance presumed. |
+| R7-14 LOW | PASS, open by owner | Owner: slice 14 / owner handoff. Keyboard, focus, touch, DPI and physical two-PC checks remain on MANUAL_TESTS; not claimed verified. |
+| R7-15 LOW | PASS, closed | PROGRESS/REQUIREMENTS corrected: iteration 77/250, review 76, desktop diff +555/-48 across 15 files (603 touched; 593 excluding the 10-line crash fixture), open counts 0/0/5/28, requirement note no longer encodes the removed restriction. |
+| R7-16 LOW | PASS, open by owner | Owner: slice 14. Till screen now shows the failed-money count and directs staff to resolve sync errors; general audited retry/resolution UI deferred, fail-closed retained. |
+| R7-17 LOW | PASS, open by owner | Owner: slice 14. Pull still requires a working manager/owner; visible stale-result warning to be coordinated with sync-down identity/roster refresh; no relaxation claimed. |
+
+No FAIL verdict and no new finding.
+
+### Independent real-harness probes (temporary, deleted before final suites)
+
+`desktop/Salon.Tests/RecheckProbeTests.cs`, 6 scenarios / 15 cases, all passed on the real harness with `--filter FullyQualifiedName~Recheck_`:
+
+- P1 `Recheck_SecondaryPcEveryState`: second PC top-up/withdraw in open, closing and closed states; prepared close invalidated by second-PC top-up; closed state refuses entries; 3 till entries keep actor/device, expected 5400, variance 0, balanced trial.
+- P2 `Recheck_OpenRaceCrashSteps`: 10 cases (firstWins true/false x crash at conflict-fetch, parent-fetch, tx-abort, mark-done, child-push); recovery, pending loser entries, retry, expected cash, entries, journals and balanced trial.
+- P3 `Recheck_CashAndTrialBalance`: open/top-up/withdraw/sale/payout/close exact counts, zero server variance, cash account equals expected, balanced trial and local mirror parity.
+- P4 `Recheck_DemotedActor`: demotion while open -> Refresh/Prepare "Sign in"; restore, offline close, demote -> push auth pending/paused; owner completes paused close; closed_by owner, variance -100, balanced trial.
+- P5 `Recheck_VoidedNonCash`: two easypaisa sales (50/75); void one -> 75 remains; void both -> empty; expected 5000.
+- P6 `Recheck_OfflineRemoteClose`: PC1 close 4900/5000/-100; PC2 pulls; local payout diverges mirror; offline result is server result (`IsSnapshot=false`); "Server result" shown, not ESTIMATE; later payout + pull -> late true, expected 4700, variance 200, owner alert, "Late records" label.
+
+### Mutations (temporary, restored byte-for-byte)
+
+| # | Mutation | Focused filter | Result | Restored SHA-256 |
+|---|---|---|---|---|
+| M5 | `Denominations.Total`: `i < Denoms.Length - 3` | `FIN06_TillCoins|DenominationTests` | 9 tests; FAILED `FIN06_TillCoins` (8 passed) | `BBCC1F5CFD8633A89EBD8E6285552F836C5416D70B7C230B7F8D537872475317` |
+| M6 | `TillAdoption`: re-point `entry.CreatedAt >= start.AddYears(1)` | `FIN01_TillOpenRace` | 3 tests; FAILED `(firstWins: True, legacy: False)` only | `CABBFD7A7136DE73AF1614872C1134086F066B8D811D3943A1BA34DD9BD2CB9C` |
+| M7 | `TillViewModel.Entry`: `Write(false` -> `Write(incoming` | `FIN03_TillSecondaryEntries|FIN07_TillRoles|FIN07_TillOtherPC` | 6 tests; 5 FAILED (FIN03 manager, owner; FIN07 helper, inactive, departed) | `249E93E80D9C5048573DCA8644AF8891EF2C6CBEAA19E86D82CF48BDE076493E` |
+| M8 | `SyncFailures.Classify`: 401/403 -> `Network` | `FIN07_TillDemotion|SYN07_TillReadFailure` | 5 tests; 4 FAILED (FIN07_TillDemotion; SYN07 401, 403 auth, 403 license); 500 passed | `43BD9AE71835AA4764AB0B9FC93A3F7AA50187180EA83904888D4CA6259E4231` |
+
+Each hash matches the pre-mutation file and git has no diff in those files. Probe file was removed; no temporary artifact remains.
+
+### Test and ledger audit
+
+- 14 new test cases: `FIN03_TillSecondaryEntries` (2), `FIN01_TillOpenRace` (3), `FIN07_TillDemotion`, `FIN19_TillVoid`, `FIN05_TillRemoteResult`, `FIN05_TillVoidNextSession`, `SYN07_TillReadFailure` (4), `FIN06_TillCoins`; 662 -> 676. No test deleted, skipped or disabled; no `Skip =` markers in `Salon.Tests`.
+- Existing-test edits: only the two owner-approved `FIN07_TillRoles` contradictions (secondary top-up false -> true; outbox 1 -> 2), plus coverage additions in `FIN08_TillLateRecords` / `TillRouteTests` and the `SyncFaultInjectionTests.KillChild` signature change to `(Guid StaffId, string Token)`; MANUAL_TESTS step 3 updated. No assertion weakened.
+- `git diff --numstat 5a99763..HEAD -- desktop` = 15 files, +555/-48, 603 touched; excluding the 10-line SyncFaultWorker fixture = 14 files, +545/-48, 593 touched. Docs = 7 files, +1113/-23. Whole diff = 22 files, +1668/-72, 1740 touched. Iteration counter 77/250 consistent.
+- Trace: 131 IDs, 81 AUTO, 0 manual, 50 uncovered, exit 1 (same as baseline). Filtered secret scan: clean (598 files, 15 rules; temp copy excluded `.env*` except `.env.example`, repo script unchanged). Protected hashes all 5 OK; `git diff 5a99763..HEAD -- sql docs/MASTER_PROMPT.md` empty. `opencode.json` tracked and untouched/clean. No `slice-7-done` tag exists.
+
+### Open findings after independent re-check
+
+| Severity | Before remediation (post-review) | Closed in 7.5 | Open after re-check |
+|---|---|---|---|
+| CRITICAL | 0 | 0 | **0** |
+| HIGH | 2 | 2 | **0** |
+| MEDIUM | 10 | 5 | **5** (all pre-existing, all slice 14: F29, R3RR-5, X3-4, C63B-1, C61-3) |
+| LOW | 33 | 5 | **28** (prior 23 + R7-12 slice 9; R7-13/14/16/17 slice 14) |
+
+Final serial verification after probes were deleted: full .NET `Failed: 0, Passed: 676, Skipped: 0, Total: 676` (exit 0, 2 min 40 s); `test_functions.ps1` `ok | 43 passed | 0 failed` with `18/18 tables` unchanged (exit 0). Verdict: R7-1 through R7-17 PASS; remediation 7.5 is verified by this independent re-check; slice 7 remains for owner exit decision/tag, which this session did not create.
