@@ -84,11 +84,15 @@ public sealed partial class TillViewModel(LocalDatabase database, Guid actor, Ti
             .Where(pair => pair.Item2 > 0).ToDictionary();
     }
 
+    private static IQueryable<TillSession> Accepted(SalonDbContext db) =>
+        db.TillSessions.Where(s => !db.Outbox.Any(o => o.Table == "till_sessions" && o.Op == "insert" &&
+            o.RecordId == s.Id && o.ErrorClass == "superseded"));
+
     private static TillSession? Current(SalonDbContext db, Guid branch) =>
-        db.TillSessions.SingleOrDefault(s => s.BranchId == branch && s.ClosedAt == null);
+        Accepted(db).SingleOrDefault(s => s.BranchId == branch && s.ClosedAt == null);
 
     private static TillSession? Previous(SalonDbContext db, Guid branch) =>
-        db.TillSessions.Where(s => s.BranchId == branch && s.ClosedAt != null)
+        Accepted(db).Where(s => s.BranchId == branch && s.ClosedAt != null)
             .AsEnumerable().MaxBy(s => s.ClosedAt);
 
     public bool Open(decimal amount, int[] counts, string? reason = null) => Write(true, (tx, pc, at) =>
@@ -119,7 +123,7 @@ public sealed partial class TillViewModel(LocalDatabase database, Guid actor, Ti
     public bool TopUp(Guid session, decimal amount, int[] counts) => Entry(session, amount, true, counts);
     public bool Withdraw(Guid session, decimal amount) => Entry(session, amount, false, []);
 
-    private bool Entry(Guid session, decimal amount, bool incoming, int[] counts) => Write(incoming, (tx, pc, at) =>
+    private bool Entry(Guid session, decimal amount, bool incoming, int[] counts) => Write(false, (tx, pc, at) =>
     {
         var db = tx.Context;
         var current = Current(db, pc.BranchId);

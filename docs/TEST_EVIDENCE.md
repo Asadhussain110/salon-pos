@@ -15225,3 +15225,135 @@ Expected: typeof(Microsoft.Data.Sqlite.SqliteException)
 
 Failed!  - Failed:     4, Passed:     0, Skipped:     0, Total:     4, Duration: 8 s - Salon.Tests.dll (net10.0)
 ~~~
+
+Initial fixed TillSecondaryEntries|TillOpenRace|TillRoles, then legacy coverage. The first mutation wrapper stopped on native stderr and tried restoring relative to desktop. I reversed the one changed expression, corrected the wrapper and reran both from clean sources. Mutation 1 reinstates Write(incoming) and mutation 2 disables the 23P01 handler. The restored run uses Till|Denomination. The recovery test injects SQLite ABORT then kills Salon.SyncFaultWorker after writing the supersession marker inside the transaction.
+### 7.5 cp1try
+
+~~~text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     7, Skipped:     0, Total:     7, Duration: 9 s - Salon.Tests.dll (net10.0)
+~~~
+
+### 7.5 mutation1
+
+~~~text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+dotnet : [xUnit.net 00:00:05.36]     Salon.Tests.CheckoutSaveTests.FIN03_TillSecondaryEntries(role: "manager") [FAIL]
+At C:\Users\Asad\AppData\Local\Temp\salon75-019a02b4-e6b2-4abe-b754-7836d21eda82.ps1:15 char:2
++  dotnet @argsList *> "$log-$name.log"
++  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([xUnit.net 00:0...anager") [FAIL]:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+  Failed Salon.Tests.CheckoutSaveTests.FIN03_TillSecondaryEntries(role: "manager") [4 s]
+  Error Message:
+   Use the main till PC.
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.FIN03_TillSecondaryEntries(String role) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRecoveryTests.cs:line 22
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:05.82]     Salon.Tests.CheckoutSaveTests.FIN03_TillSecondaryEntries(role: "owner") [FAIL]
+  Failed Salon.Tests.CheckoutSaveTests.FIN03_TillSecondaryEntries(role: "owner") [463 ms]
+  Error Message:
+   Use the main till PC.
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.FIN03_TillSecondaryEntries(String role) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRecoveryTests.cs:line 22
+--- End of stack trace from previous location ---
+
+Failed!  - Failed:     2, Passed:     0, Skipped:     0, Total:     2, Duration: 5 s - Salon.Tests.dll (net10.0)
+Restored desktop/Salon.ViewModels/TillViewModel.cs SHA256 483C86F6F08C09CD0E9E7BDB1D2645CDF8681A2F555FA008EF564CF377F0A322
+~~~
+
+### 7.5 mutation2
+
+~~~text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+dotnet : [xUnit.net 00:00:09.49]     Salon.Tests.CheckoutSaveTests.FIN01_TillOpenRace(firstWins: False, legacy: True)
+[FAIL]
+At C:\Users\Asad\AppData\Local\Temp\salon75-019a02b4-e6b2-4abe-b754-7836d21eda82.ps1:15 char:2
++  dotnet @argsList *> "$log-$name.log"
++  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([xUnit.net 00:0...y: True) [FAIL]:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+  Failed Salon.Tests.CheckoutSaveTests.FIN01_TillOpenRace(firstWins: False, legacy: True) [8 s]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 01a2b08c-90ed-754f-b148-05d69bbc1b62
+Actual:   01a2b08c-8fd6-7e4b-8fe4-7d950d5c99e3
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.<>c__DisplayClass87_0.<<FIN01_TillOpenRace>b__0>d.MoveNext() in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRecoveryTests.cs:line 90
+--- End of stack trace from previous location ---
+   at Salon.Tests.CheckoutSaveTests.WithTill(Func`7 test) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillTests.cs:line 192
+   at Salon.Tests.CheckoutSaveTests.WithTill(Func`7 test) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillTests.cs:line 211
+   at Salon.Tests.CheckoutSaveTests.FIN01_TillOpenRace(Boolean firstWins, Boolean legacy) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRecoveryTests.cs:line 36
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:11.52]     Salon.Tests.CheckoutSaveTests.FIN01_TillOpenRace(firstWins: True, legacy: False) [FAIL]
+  Failed Salon.Tests.CheckoutSaveTests.FIN01_TillOpenRace(firstWins: True, legacy: False) [2 s]
+  Error Message:
+   Assert.Throws() Failure: No exception was thrown
+Expected: typeof(Microsoft.Data.Sqlite.SqliteException)
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.<>c__DisplayClass87_0.<<FIN01_TillOpenRace>b__0>d.MoveNext() in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRecoveryTests.cs:line 66
+--- End of stack trace from previous location ---
+   at Salon.Tests.CheckoutSaveTests.WithTill(Func`7 test) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillTests.cs:line 192
+   at Salon.Tests.CheckoutSaveTests.WithTill(Func`7 test) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillTests.cs:line 211
+   at Salon.Tests.CheckoutSaveTests.FIN01_TillOpenRace(Boolean firstWins, Boolean legacy) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRecoveryTests.cs:line 36
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:12.98]     Salon.Tests.CheckoutSaveTests.FIN01_TillOpenRace(firstWins: False, legacy: False) [FAIL]
+  Failed Salon.Tests.CheckoutSaveTests.FIN01_TillOpenRace(firstWins: False, legacy: False) [1 s]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 01a2b08c-a7b9-7b5e-9e50-b73abfc24bbd
+Actual:   01a2b08c-a7b0-7c8d-8ab1-3ae6277c3193
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.<>c__DisplayClass87_0.<<FIN01_TillOpenRace>b__0>d.MoveNext() in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRecoveryTests.cs:line 90
+--- End of stack trace from previous location ---
+   at Salon.Tests.CheckoutSaveTests.WithTill(Func`7 test) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillTests.cs:line 192
+   at Salon.Tests.CheckoutSaveTests.WithTill(Func`7 test) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillTests.cs:line 211
+   at Salon.Tests.CheckoutSaveTests.FIN01_TillOpenRace(Boolean firstWins, Boolean legacy) in C:\Users\Asad\Salon POS\desktop\Salon.Tests\TillRecoveryTests.cs:line 36
+--- End of stack trace from previous location ---
+
+Failed!  - Failed:     3, Passed:     0, Skipped:     0, Total:     3, Duration: 12 s - Salon.Tests.dll (net10.0)
+Restored desktop/Salon.Sync/OutboxPushWorker.cs SHA256 40646C915A5F155D75B3272E6ECD18B0B10E58D4B09394BAE07AD901D02FF437
+~~~
+
+### 7.5 cp1
+
+~~~text
+  Salon.Core -> C:\Users\Asad\Salon POS\desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> C:\Users\Asad\Salon POS\desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> C:\Users\Asad\Salon POS\desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> C:\Users\Asad\Salon POS\desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> C:\Users\Asad\Salon POS\desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> C:\Users\Asad\Salon POS\desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    56, Skipped:     0, Total:    56, Duration: 41 s - Salon.Tests.dll (net10.0)
+~~~

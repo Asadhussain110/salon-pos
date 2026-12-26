@@ -102,7 +102,7 @@ public sealed class SyncFaultInjectionTests : IDisposable
             if (point != "business-outbox") SeedSale(db, owner, fixture);
             if (point == "pull-mid-page") await DrainPush(db, owner);
             db.Dispose();
-            await KillChild(point, _host.DatabasePath(name), _host.KeyPath(name), owner);
+            await KillChild(point, _host.DatabasePath(name), _host.KeyPath(name), (owner.StaffId, owner.Token));
             db = _host.Reopen(name);
             if (point == "business-outbox")
             {
@@ -234,7 +234,7 @@ public sealed class SyncFaultInjectionTests : IDisposable
         finally { db.Dispose(); await Cleanup(fixture); }
     }
 
-    private static async Task KillChild(string point, string database, string key, Owner owner)
+    internal static async Task KillChild(string point, string database, string key, (Guid StaffId, string Token) owner)
     {
         var worker = Path.Combine(AppContext.BaseDirectory, "Salon.SyncFaultWorker.dll"); Assert.True(File.Exists(worker), worker);
         var info = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };

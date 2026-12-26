@@ -11,6 +11,10 @@ public sealed record TillHistory(Guid Id, DateTimeOffset ClosedAt, decimal Count
 
 public sealed partial class TillViewModel
 {
+    internal bool SupersededOpening(Guid? winner) => Read((db, pc) =>
+        db.Outbox.Any(o => o.Table == "till_sessions" && o.Op == "insert" && o.ErrorClass == "superseded" &&
+            o.ErrorMessage == winner.ToString() && db.TillSessions.Any(s => s.Id == o.RecordId && s.BranchId == pc.BranchId)));
+
     internal (bool Main, bool Pending, TillHistory[] History) Overview()
     {
         var alerts = OwnerAlerts.ToHashSet();
@@ -18,7 +22,7 @@ public sealed partial class TillViewModel
         {
             var main = db.Devices.Any(x => x.Id == pc.DeviceId && x.IsMainTillPc);
             var pending = db.Outbox.Any(x => x.Status != "done" && OutboxUpdates.MoneyTables.Contains(x.Table));
-            var rows = db.TillSessions.Where(x => x.BranchId == pc.BranchId && x.ClosedAt != null)
+            var rows = Accepted(db).Where(x => x.BranchId == pc.BranchId && x.ClosedAt != null)
                 .Select(x => new { x.Id, x.ClosedAt, x.ClosingCashCounted, x.ApprovedAt }).AsEnumerable()
                 .OrderByDescending(x => x.ClosedAt)
                 .Select(x => new TillHistory(x.Id, x.ClosedAt!.Value, x.ClosingCashCounted!.Value,

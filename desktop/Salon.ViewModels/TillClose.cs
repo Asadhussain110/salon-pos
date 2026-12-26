@@ -62,7 +62,7 @@ public sealed partial class TillViewModel
     public decimal? ExpectedBeforeCount => prepared != null && CanDisplay() ? prepared?.Expected : null;
 
     private static TillSession Find(SalonDbContext db, DeviceIdentity pc, Guid id) =>
-        db.TillSessions.SingleOrDefault(x => x.BranchId == pc.BranchId && x.Id == id)
+        Accepted(db).SingleOrDefault(x => x.BranchId == pc.BranchId && x.Id == id)
         ?? throw new Refusal("Refresh this branch's till sessions.");
 
     private long CheckDrawer(SalonDbContext db, DeviceIdentity pc, Guid id, bool online)

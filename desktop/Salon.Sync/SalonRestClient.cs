@@ -107,9 +107,11 @@ public sealed class SalonRestClient : ISalonRestClient, ISalonPullClient, IDevic
 
     public async Task<string> FetchConflictRowAsync(string table, string businessKey, string value, ActorSession session, CancellationToken cancellationToken)
     {
-        if (ConflictIdRemapper.BusinessKey(table) != businessKey) throw new ArgumentException("Invalid conflict business key.", nameof(businessKey));
+        var till = table == "till_sessions" && businessKey == "branch_id";
+        var limit = till ? "order=opened_at.desc&limit=1" : "limit=2";
+        if (!till && ConflictIdRemapper.BusinessKey(table) != businessKey) throw new ArgumentException("Invalid conflict business key.", nameof(businessKey));
         using var request = new HttpRequestMessage(HttpMethod.Get,
-            new Uri(_restBaseUri, $"{table}?{businessKey}=eq.{Uri.EscapeDataString(value)}&limit=2"));
+            new Uri(_restBaseUri, $"{table}?{businessKey}=eq.{Uri.EscapeDataString(value)}&{limit}"));
         Authorize(request, session);
         using var response = await _http.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)

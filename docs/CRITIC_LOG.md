@@ -4661,3 +4661,7 @@ Actual code/test diff from 86db85e is +723/-6 (729 touched). Checkpoints 8b80faa
 8. If it fits, commit failing demotion, non-cash, offline result, error and coin probes before fixes.
 9. Run full serial gates, build, filtered scan, protected hashes, trace and graph update.
 10. Record self-critique, owners, changes and exact next action. No in-session reviewer, tag or push.
+### Checkpoint 1 — approved assertion changes
+- TillMultiPcTests.FIN07_TillRoles previously expected false from a valid secondary top-up. FIN-03 and D7 require true. Its final Assert.Single(outbox) becomes an exact count of two for the opening plus that top-up. All later inactive, departed and helper denials still have to leave the queue unchanged.
+- MANUAL_TESTS slice 7 step 3 previously grouped Add owner cash with hidden Open and Count and close. Keep those two hidden. Require working F3 and F4 on PC2 for both allowed roles and cancel the probes to preserve the golden amounts.
+- The FIN-03 status, F3 visibility, action guard, service guard and secondary-PC status now follow ADR-016. No owner override of D7 is needed. R7-1/2 RED at 5bb2015.

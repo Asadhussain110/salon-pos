@@ -19,3 +19,11 @@ Offline preparation is explicit. The main PC locks the count locally with an EST
 ## How does an owner learn about late cash?
 
 F8 results change independently of the session row. A separate read-only, role-filtered pull follows reconciled_at and session_id with the D4 overlap. Local schema 12 keeps one result per late session, outside the writable mirror list. A fresh pull supersedes the displayed snapshot without editing the closed session. The owner sees one persistent alert per affected session in the branch. Managers see reconciled amounts without owner alerts. Screen bindings follow in 7.4.
+
+## Branch cash and competing opens (7.5, 2026-12-26)
+
+FIN-03/04 and D7 reserve opening and closing for the main PC. A working manager or owner on any PC in the branch may add counted cash, withdraw cash or approve a close. Helpers have no till access. Every movement keeps its device and actor.
+
+The server exclusion constraint decides between offline opens. Only a till insert rejected with 23P01 triggers adoption. Retry an older, unresolved validation dead letter only for the named till exclusion. Fetch the branch session and any missing parent rows before taking the SQLite lock. The terminal outbox marker is done/superseded, with the replacement ID. Keep the original count and envelope. Exclude that opening from selection, history, approval and prefills. Never apply its offline close or approval to the winner. The till status warns that the opening count was unused and the drawer needs checking.
+
+SQL 02 lines 733–745, 933–935 and 1390–1407 and SQL 04 F2/F3 assign entries by branch and time. There is no entry session FK to rewrite. In the same transaction, release the dependency of each matching in-window entry. Where the losing PC counted earlier, BIL-19 requires a new correction. Keep the unsent original and its envelope as superseded, and queue a fresh ID at the start of the accepted window with the same amount, denominations, kind, actor and device. This avoids posting into the gap before opening. Never send both. An interrupted transaction rolls back adoption and all child changes. Normal startup retries the insert. No server DDL.

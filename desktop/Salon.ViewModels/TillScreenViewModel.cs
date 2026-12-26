@@ -132,10 +132,12 @@ public sealed class TillScreenViewModel : WindowViewModel
         if (_session != state.SessionId) WithdrawalsComplete = false;
         Loaded = true; _session = state.SessionId;
         var mode = !online ? "Offline · ESTIMATE" : pending ? "Sync pending · ESTIMATE" : "Online";
-        Status = mode + (_main ? " · Main till PC" : " · Secondary PC — opening, top-ups and closing require the main till PC.") + "\n" +
+        Status = mode + (_main ? " · Main till PC" : " · Secondary PC — open and close on the main till PC. Record top-ups and withdrawals here.") + "\n" +
             (state.Expected is decimal expected ? "Expected cash  " + Rs(expected) :
                 "No open session" + (state.Prefill is decimal last ? " · Last count  " + Rs(last) : "")) +
             (state.OpenedAt is { } opened ? $"\nOpen since {Karachi(opened)}\nOpening cash  {Rs(state.Opening)}\nTop-ups  {Rs(state.TopUps)}\nWithdrawals  {Rs(state.Withdrawals)}" : "") +
+            (_service.SupersededOpening(_session ?? history.FirstOrDefault()?.Id)
+                ? "\nAnother PC opened first. This PC's opening count was not used. Check the drawer and any unsent close." : "") +
             (state.Overdue ? "\nOpen for over 24 hours. Review this session." : "") +
             string.Concat(state.NonCash.Select(x => $"\n{x.Key}  {Rs(x.Value)}  (outside drawer)"));
         if (Selected != null) await ReadResult(Selected);
@@ -160,8 +162,8 @@ public sealed class TillScreenViewModel : WindowViewModel
     {
         if (!Browsing || !(action switch
         {
-            TillAction.Open => CanOpen, TillAction.TopUp or TillAction.Close => CanClose,
-            TillAction.Withdraw => CanWithdraw, TillAction.Approve => CanApprove, _ => false
+            TillAction.Open => CanOpen, TillAction.Close => CanClose,
+            TillAction.TopUp or TillAction.Withdraw => CanWithdraw, TillAction.Approve => CanApprove, _ => false
         })) return Task.CompletedTask;
         return Run(async () =>
         {

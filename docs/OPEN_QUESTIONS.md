@@ -219,3 +219,6 @@ These decisions supersede the corresponding 6.4 review assumptions.
 - How should an audit identify a PC without logging a personal device name? Use the unique bill prefix. Unknown means no report. Show the last reported count, which can lag actual work. Changing reports require another review before online close.
 - What survives restart? Each late session has one persistent owner alert keyed by session ID. Further late receipts refresh the same result. No dismissal policy was specified, so it remains visible in history.
 - How can a main PC close while offline under ADR-002? ADR-016 distinguishes the count and lock from server settlement. A pending close can still be rejected by the server. A cold offline clock has no known offset and the previous sample can age. Use measured time where available and keep the existing D2 rollback rules.
+
+## 7.5, 2026-12-26
+- Which count wins if two PCs think they are main? Assume the server-accepted session controls the drawer. See ADR-016. Confirm any duplicate physical count and pre-window cash with the manager. The app cannot tell whether two people entered the same physical movement under distinct IDs.

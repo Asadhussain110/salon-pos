@@ -138,7 +138,7 @@ public sealed partial class CheckoutSaveTests
         var id = c.TillSessions.Single().Id;
         c.Devices.ExecuteUpdate(s => s.SetProperty(x => x.IsMainTillPc, false));
         Assert.True(await vm.RefreshAsync(false));
-        Assert.False(vm.TopUp(id, 100, Notes(100)));
+        Assert.True(vm.TopUp(id, 100, Notes(100)));
         c.Devices.ExecuteUpdate(s => s.SetProperty(x => x.IsMainTillPc, true));
         Assert.True(await vm.RefreshAsync(false));
         c.Staff.ExecuteUpdate(s => s.SetProperty(x => x.Role, role).SetProperty(x => x.IsActive, active)
@@ -151,6 +151,6 @@ public sealed partial class CheckoutSaveTests
         Assert.False(await vm.CloseAsync(id, 1000, Notes(1000)));
         Assert.False(vm.Approve(id)); Assert.False(await vm.LoadResultAsync(id, false));
         Assert.Null(vm.State); Assert.Null(vm.Result); Assert.Null(vm.ExpectedBeforeCount);
-        Assert.Empty(vm.OwnerAlerts); Assert.Empty(vm.Pcs); Assert.Single(c.Outbox);
+        Assert.Empty(vm.OwnerAlerts); Assert.Empty(vm.Pcs); Assert.Equal(2, c.Outbox.Count());
     }
 }

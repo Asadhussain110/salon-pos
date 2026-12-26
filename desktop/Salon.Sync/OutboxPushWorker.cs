@@ -45,6 +45,17 @@ public sealed class OutboxPushWorker : IOutboxPushRunner
 
     public async Task<int> PushPendingAsync(CancellationToken cancellationToken = default)
     {
+        // Recover unreviewed exclusions left dead by pre-7.5 installations.
+        if (!LicensePaused)
+        {
+            using var db = new SalonDbContext(_database.CreateContextOptions<SalonDbContext>());
+            db.Database.ExecuteSqlRaw("""
+                update outbox set status='pending', error_class=null, error_message=null
+                where "table"='till_sessions' and op='insert' and status='dead' and error_class='validation'
+                  and instr(error_message,'till_sessions_branch_id_tstzrange_excl')>0
+                  and not exists(select 1 from dead_letter_resolutions where outbox_seq=outbox.seq)
+                """);
+        }
         var sent = 0; var refreshedSessions = new Dictionary<Guid, ActorSession>();
         while (!LicensePaused)
         {
@@ -118,6 +129,18 @@ public sealed class OutboxPushWorker : IOutboxPushRunner
             }
             Fail(row.Row, error);
             return 0;
+        }
+        catch (SalonRestException error) when (error.PostgresCode == "23P01" &&
+            row.Row is { Table: "till_sessions", Op: "insert" })
+        {
+            try
+            {
+                await TillAdoption.Recover(_database, _rest, row.Row, row.Session, cancellationToken);
+                _activity?.NotePush(_time.GetUtcNow());
+                return 1;
+            }
+            catch (Exception failure) when (IsPushFailure(failure, cancellationToken))
+            { Fail(row.Row, failure); return 0; }
         }
         catch (SalonRestException error) when (IsPushFailure(error, cancellationToken) && error.PostgresCode == "23505" &&
                                                row.Row.Op == "insert" && ConflictIdRemapper.BusinessKey(row.Row.Table) is not null)

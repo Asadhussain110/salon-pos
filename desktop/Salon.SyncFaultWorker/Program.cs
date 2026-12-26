@@ -33,6 +33,16 @@ if (point == "pull-mid-page")
     await pull.PullAsync();
     return 4;
 }
+if (point == "till-adopt")
+{
+    db.Connection.CreateFunction("crash_here", () => { ChildSignal.Halt(point); return 0; });
+    using var cmd = db.Connection.CreateCommand();
+    cmd.CommandText = """
+        create temp trigger crash after update on outbox when new.error_class='superseded'
+        begin select crash_here(); end;
+        """;
+    cmd.ExecuteNonQuery();
+}
 using var proxy = point == "mid-send" ? new RequestObservedProxy(point) : null;
 if (proxy is not null) _ = proxy.Run();
 using var client = new HttpClient();

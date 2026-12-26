@@ -210,17 +210,17 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
         Upsert(entity, row.RootElement, transaction); return true;
     }
 
-    private void Upsert(IEntityType entity, JsonElement row, SqliteTransaction transaction)
+    internal static void Upsert(IEntityType entity, JsonElement row, SqliteTransaction transaction)
     {
         var table = entity.GetTableName()!; var properties = entity.GetProperties().ToArray(); var keys = entity.FindPrimaryKey()!.Properties;
         var changed = properties.Except(keys).ToArray(); var columns = properties.Select(property => '"' + Column(property, table) + '"').ToArray();
-        using var command = database.Connection.CreateCommand(); command.Transaction = transaction;
+        using var command = transaction.Connection!.CreateCommand(); command.Transaction = transaction;
         command.CommandText = $"insert into \"{table}\" ({string.Join(",", columns)}) values ({string.Join(",", properties.Select((_, i) => "$p" + i))}) on conflict ({string.Join(",", keys.Select(property => '"' + Column(property, table) + '"'))}) do " +
             (changed.Length == 0 || OutboxTables.InsertOnly.Contains(table) ? "nothing" : "update set " + string.Join(",", changed.Select(property => '"' + Column(property, table) + "\"=excluded.\"" + Column(property, table) + '"')));
         Bind(command, properties.Select(property => (property, row.GetProperty(Column(property, table)))).ToArray(), table); command.ExecuteNonQuery();
     }
 
-    private void Bind(SqliteCommand command, IReadOnlyList<(IProperty Property, JsonElement Value)> values, string table)
+    private static void Bind(SqliteCommand command, IReadOnlyList<(IProperty Property, JsonElement Value)> values, string table)
     {
         for (var i = 0; i < values.Count; i++)
         {

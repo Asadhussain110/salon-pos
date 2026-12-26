@@ -45,7 +45,7 @@
                         <Button Content="Open till" ToolTip="F2" Click="Begin" Tag="{x:Static vm:TillAction.Open}" Style="{StaticResource Primary}"
                                 Visibility="{Binding CanOpen, Converter={StaticResource Visible}}"/>
                         <Button Content="Add owner cash" ToolTip="F3" Click="Begin" Tag="{x:Static vm:TillAction.TopUp}"
-                                Visibility="{Binding CanClose, Converter={StaticResource Visible}}"/>
+                                Visibility="{Binding CanWithdraw, Converter={StaticResource Visible}}"/>
                         <Button Content="Record withdrawal" ToolTip="F4" Click="Begin" Tag="{x:Static vm:TillAction.Withdraw}"
                                 Visibility="{Binding CanWithdraw, Converter={StaticResource Visible}}"/>
                         <StackPanel Visibility="{Binding CanClose, Converter={StaticResource Visible}}" Margin="0,12,0,0">
