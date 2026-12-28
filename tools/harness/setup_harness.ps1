@@ -141,6 +141,7 @@ if (-not $salonLoaded) {
 
 Invoke-Psql 5433 salon "$repoRoot\sql\migrations\000_schema_migrations.sql"
 Invoke-Psql 5433 salon "$repoRoot\sql\migrations\005_bill_void_guard.sql"
+Invoke-Psql 5433 salon "$repoRoot\sql\migrations\006_helper_payout_guard.sql"
 
 # 3. PostgREST configs (never committed - generated here)
 foreach ($inst in @(

@@ -115,3 +115,7 @@
 ## Slice 6 human review — migration 005 (K9 void check)
 
 Review additive salon migration `005_bill_void_guard.sql` before any hosted deployment. It checks linked receivable payments and write-offs before void and locks the bill on linked inserts. Local harness application passed; human SQL review remains pending. See K9 above.
+
+## FIN-09 helper payouts — migration 006, human review pending
+
+HIGH closed on local harness. The /02 expenses_insert policy accepts paid cash rent from a helper and does not bind created_by (K3). FIN09_ExpenseRls failed before the added check. The additive restrictive policy in 006_helper_payout_guard.sql limits authenticated helpers to the five FIN-09 codes and their own staff ID. Keep the existing branch, role, payment and licence checks. Review before any hosted use.

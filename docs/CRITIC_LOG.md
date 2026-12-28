@@ -4792,3 +4792,16 @@ Independent re-check of remediation passed R7-1 through R7-17. Zero open CRITICA
 Self-critique confirmed the serial gates and protected hashes. Human WPF, two-PC and real drawer checks remain unverified. No code or test changes in this close-out.
 
 Tag `slice-7-done` created once at `89a3e86fec757e3182b3e8af989baf36df673219` after the close-out commit. No push performed.
+
+## Slice 8 plan and iteration 79 (8.1) — 2026-12-28
+
+1. 8.1 tests first in ExpenseTests and PayableTests, using CheckoutSaveTests fixtures and real WithTill. Keep views for 8.4.
+2. FIN-09/1.5 ExpenseViewModel checks paid cash, five codes, own payouts, branch access and working staff. Verify helper RLS through PostgREST.
+3. FIN-10 paid/unpaid expenses and owner-only 5xxx categories. Use /02:481,748,1410,2081,2143 and /04:I1–I4, custom account example at 567.
+4. D1/D3/D4 use LocalWriteSession, identity, licence and insert dependencies. Keep ledger off pull. Schema 13 local category receipts and a typed push only.
+5. Additive local migration 006 restricts helper categories and attribution where /02 permits any paid cash. Verify rollback and replay. Commit items 1–2.
+6. FIN-11 K5 compute unpaid balance inside BEGIN IMMEDIATE before each payable_payments insert (/02:800,1438 and /04:523). Race two submissions.
+7. FIN-19 test 1000 cash vs other methods, 2100 liability, balanced entries, till_expected and repeat pushes. Mutate helper, excess and drawer checks.
+8. 8.2 FIN-12/13 suppliers, purchases, items, K6 client totals, 1500 equipment, 2000 balances and partial payments.
+9. 8.3 FIN-14–17 dues, write-off, reminders, advances, salary and commission. Apply K5, D6 void regression and ADR-002 local cash markers without replicating salary.
+10. 8.4 wire WPF views and permissions. 8.5 review, regression and exit assessment. Run serial suites, scan, hashes, trace and graph at handoff.

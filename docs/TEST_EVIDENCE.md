@@ -16454,3 +16454,48 @@ FAIL: 50 requirement(s) not covered by any test:
   STF-07
 
 ~~~
+
+## Slice 8 iteration 79 (8.1), 2026-12-28
+
+Windows PowerShell 5.1 on 94bf1c6. Local mock JWT harness only. Sandbox localhost:5432 timed out. Local-access retry in order from root tools/harness/setup_harness.ps1, tools/test_functions.ps1, then desktop dotnet --version and dotnet test Salon.slnx --no-restore. Gate excerpts, exits 0.
+
+~~~text
+89a3e86fec757e3182b3e8af989baf36df673219
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+ok | 43 passed | 0 failed (19s)
+
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+10.0.400
+Passed!  - Failed:     0, Passed:   676, Skipped:     0, Total:   676, Duration: 2 m 4 s - Salon.Tests.dll (net10.0)
+~~~
+
+### Items 1–2, tests first
+
+Desktop dotnet test Salon.slnx --no-restore with FullyQualifiedName filters. FIN09_ExpenseRls before 006 failed on a forged helper request. A sandboxed build stalled with orphaned MSBuild nodes, stopped before retry. Local-only setup with 006, FIN09 before implementation, then FIN09_, FIN10_, LocalDataSchemaTests and SYN01_Outbox_Rejects after implementation.
+
+~~~text
+  Failed FIN-09/FIN-10: real helper cannot post rent, spoof another actor or add categories [2 s]
+   Assert.Throws() Failure: No exception was thrown
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 2 s - Salon.Tests.dll (net10.0)
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\ExpenseTests.cs(11,20): error CS0246: The type or namespace name 'ExpenseViewModel' could not be found (are you missing a using directive or an assembly reference?) [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+Passed!  - Failed:     0, Passed:    10, Skipped:     0, Total:    10, Duration: 3 s - Salon.Tests.dll (net10.0)
+481:create table public.ledger_accounts (
+748:create table public.expenses (
+800:create table public.payable_payments (
+1420:create trigger trg_expenses_before_insert before insert on public.expenses
+1435:create trigger trg_expenses_after_insert after insert on public.expenses
+1453:create trigger trg_payable_payments_after_insert after insert on public.payable_payments
+2147:create policy expenses_insert on public.expenses for insert to authenticated
+461:insert into expenses (branch_id, device_id, account_code, description, amount, payment_status, paid_via, created_by)
+466:insert into expenses (branch_id, device_id, account_code, description, amount, payment_status, paid_via)
+471:insert into expenses (branch_id, device_id, account_code, description, amount, payment_status, due_date)
+476:insert into payable_payments (expense_id, branch_id, device_id, amount, method, note)
+482:insert into expenses (branch_id, device_id, account_code, description, amount, payment_status, paid_via)
+503:insert into payable_payments (purchase_id, branch_id, device_id, amount, method, note)
+567:insert into ledger_accounts (code, name, type, is_system) values ('5650', 'Staff Uniforms', 'expense', false);
+~~~
