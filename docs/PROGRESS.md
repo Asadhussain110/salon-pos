@@ -13,7 +13,7 @@
 | 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | done (tag slice-5-done, created once 2026-12-12) | 16 | 2026-12-12 |
 | 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | done (tag slice-6-done) | 19 (through close-out 71) | 2026-12-17 |
 | 7 | Desktop till (open/close/approve, top-up, withdrawal, multi-PC late records) | done (tag slice-7-done) | 7 (through close-out 78) | 2026-12-28 |
-| 8 | Desktop money screens (payouts, expenses, payables, suppliers/purchases, dues, write-off, advances, salary/commission, void) | todo | 0 | - |
+| 8 | Desktop money screens (payouts, expenses, payables, suppliers/purchases, dues, write-off, advances, salary/commission, void) | in progress, 8.1 ViewModel and harness | 1 | 2026-12-28 |
 | 9 | Desktop staff, commission rules, schedules, leaves, PIN/fingerprint attendance, enrolment | todo | 0 | - |
 | 10 | Desktop owner reports + data export | todo | 0 | - |
 | 11 | Desktop backup/restore, auto-update client | todo | 0 | - |
@@ -22,7 +22,8 @@
 | 14 | Hardening (E1-E8, perf, a11y, installer, docs) | todo | 0 | - |
 
 ## Iteration Counter
-- Total iterations used: 78 of 250 (172 remaining).
+- Total iterations used: 79 of 250 (171 remaining).
+- Slice 8.1 from 94bf1c6, checkpoint d25c5a1. Desktop, migration and harness +427/-9 including tests, 436 touched. No tag or push.
 - Slice 7 review 5a99763 is iteration 76 and remediation 7.5 is 77. Desktop from 5a99763 is +555/-48 across 15 files, 603 touched. Excluding only the 10-line external crash fixture in Salon.SyncFaultWorker leaves 593. Checkpoints 5bb2015 (RED), 7cd9d64 (branch cash and competing opens) and f6105c2 (remaining RED).
 - Slice 7.4 from 86db85e: desktop +723/-6, 729 touched code/test lines including fixtures and XAML (ViewModel/navigation and tests +534/-6 at 8b80faa, views +189/-0 at a2b097a). Within the approximate 700-line scope.
 - Slice 7.3 from e1a2e04, desktop +548/-43 across 17 files. 591 touched including fixtures. Checkpoints 1bb7938 and aca820b. The final record includes access rechecks and schema 12 regression assertions.
@@ -40,10 +41,10 @@
 - 6.10 from cb8751b: desktop +333/-70, 403 touched including XAML and tests. Checkpoints 12d56e0 (local write and remap) and 752f601 (Windows dialog and delayed sync regression).
 - Forward estimate recorded at 6.9 (owner-directed, 2026-12-08 amendment): 69 used + ~138 remaining = ~207/250, ~43 headroom. Remaining breakdown is the envelope in BUDGET_AMENDMENT.md (6=18; 7=10; 8=18; 9=14; 10=10; 11=12; 12=16; 13=12; 14=14; remediation/regression 25). This replaces the old 56-remaining / 101-of-100 estimate, which the owner judged too low for slices 6-14. Planning figures, not commitments; the cap is a ceiling, not a target. Estimates do not permit skipped verification or weakened tests.
 
-## Requirement Coverage (trace.py, 2026-12-26, 7.5)
-131 requirements, 81 AUTO, 0 manual, 50 uncovered. Exit 1. FIN-01 through FIN-08, FIN-19, LIC-08 and UXX-01 through UXX-04 retain scoped AUTO coverage.
+## Requirement Coverage (trace.py, 2026-12-28, 8.1)
+131 requirements, 84 AUTO, 0 manual, 47 uncovered. Exit 1. FIN-09, FIN-10 and FIN-11 gained ViewModel and harness coverage. FIN-19 includes outgoing expenses and payable cash parity.
 
-## Defect Counts by Severity (2026-12-26 slice 7 iteration 7.5, see CRITIC_LOG.md)
+## Defect Counts by Severity (2026-12-28 slice 8 iteration 8.1, see CRITIC_LOG.md)
 | Severity | Open | Closed in remediation |
 |----------|------|-----------------------|
 | CRITICAL/BLOCKER | 0 | C73-3 |
@@ -52,7 +53,11 @@
 | LOW/MINOR | 28 | R7-8..11 and R7-15 closed. Prior 23 plus R7-12 (slice 9), R7-13/14/16/17 (slice 14). Reasons in CRITIC_LOG.md. |
 | UNTRIAGED | 0 | none |
 
-## Last verification summary (2026-12-26, 7.5)
+## Last verification summary (2026-12-28, 8.1)
+
+Gate tag slice-7-done confirmed. Setup returned HTTP 200 on both local endpoints. Baseline 43 Deno and 676 .NET. First full run failed SYN-05 on the EF bulk API. Replaced the insert with a bound transaction command. Recheck 8/8, solution build clean, final 683/683 .NET and 43/43 Deno, 18/18 central fixtures unchanged. Helper, excess and drawer mutations detected and restored. Source scan clean, all five hashes verified. See TEST_EVIDENCE.md iteration 79. No in-session reviewers, WPF run or hosted checks. Migration 006 awaits human review. Custom category discovery is local to this PC. K5 uses the local balance.
+
+## Prior verification (2026-12-26, 7.5)
 
 Local mock-JWT stack only. Baseline 662 .NET and 43 Deno. Final .NET 676/676, Deno 43/43, central fixtures unchanged 18/18, restored Till|Denomination 65/65. Mutations 1, 2, 3 and 7 failed 2, 3, 1 and 1 tests. Original SYN-05 guard plus race cases 4/4 after refinement. Salon.App build with SDK 10.0.400 had zero warnings and errors. The filtered secret scan passed (375 files, 15 rules) and all five protected hashes matched. WPF smoke reached activation using temporary storage. Configured two-PC UI, keyboard, touch, focus and scaling still need the manual checklist. See TEST_EVIDENCE.md at iteration 77.
 
@@ -135,7 +140,7 @@ Query the existing graph before reading large files. Rebuild in a temporary sour
 ```powershell
 $repo = (Get-Location).Path
 $py = "C:\Users\Asad\AppData\Local\Programs\Python\Python313\python.exe"
-& $py -m graphify query "TillViewModel TillSession LocalMirrors OutboxUpdates" --budget 400
+& $py -m graphify query "ExpenseViewModel PayablePayment Purchase PurchaseItem LocalWriteSession" --budget 400
 $snapshot = Join-Path $env:TEMP ('salon-graph-' + [guid]::NewGuid().ToString('N'))
 $excluded = '(?i)(^|[\\/])(?:\.env[^\\/]*|env(?:\.[^\\/]*)?|[^\\/]+\.env(?:\.[^\\/]*)?)(?:[\\/]|$)'
 foreach ($relative in (git -c core.quotepath=false ls-files --cached --others --exclude-standard)) {
@@ -162,15 +167,13 @@ if ($LASTEXITCODE -eq 0) {
     }
 }
 ```
-Iteration 77 rebuilt the filtered source snapshot with 4974 nodes, 13466 edges and 225 communities. Graphify renamed 98 communities from hub nodes. The existing mobile/linux/runner/my_application.h parser warning remains.
+Iteration 79 rebuilt the filtered source snapshot with 5029 nodes, 13608 edges and 245 communities. Graphify renamed 96 communities from hub nodes. The existing mobile/linux/runner/my_application.h parser warning remains. The HTML report now uses the aggregate community view.
 
 ## NEXT ACTION
-slice 8
-
-Start with the FIN-09 through FIN-13 and FIN-16/17 money-screen requirements in docs/MASTER_PROMPT.md, then review D/K constraints and docs/CONTRACT.md. Begin iteration 79 with the slice 8 plan.
+Slice 8.2, iteration 80, STEP 1 PLAN. Review FIN-12/13, K5/K6, D4 and /04 purchase examples against docs/CONTRACT.md. Start desktop/Salon.Tests/PurchaseTests.cs with FIN12_PurchaseItems_TotalAndSupplierBalance before coding. Check supplier storage under D4. Cover partial payments, stock, consumables and equipment. Views remain in 8.4.
 
 ## How to Resume (fresh session)
-Read AGENTS.md, PROGRESS.md, CRITIC_LOG.md and the required MASTER_PROMPT sections. Use Windows PowerShell 5.1, process-local SDK 10.0.400, and the local serial harness with mock JWTs. Use the filtered graph commands above. Keep environment files excluded. The next iteration starts at 79/250.
+Read AGENTS.md, PROGRESS.md, CRITIC_LOG.md and the required MASTER_PROMPT sections. Use Windows PowerShell 5.1, process-local SDK 10.0.400, and the local serial harness with mock JWTs. Run tools/harness/setup_harness.ps1 to load 006. Use the filtered graph commands above. Keep environment files excluded. The next iteration starts at 80/250.
 
 ## Slice 6 close-out — iteration 71
 

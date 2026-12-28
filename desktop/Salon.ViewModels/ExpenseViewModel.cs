@@ -72,16 +72,7 @@ public sealed class ExpenseViewModel(LocalDatabase database, Guid actor, TimePro
         if (!Valid(name) || code is not { Length: 4 } || code[0] != '5' || !code.All(char.IsAsciiDigit) ||
             Standard(code) || code is "5000" or "5800" or "5900" || Custom(tx.Context).Any(x => x.Code == code))
             throw new Refusal("Enter a category name and an unused 5xxx code.");
-        var id = UuidV7.NewGuid();
-        tx.Context.Database.ExecuteSql($"""
-            insert into local_expense_categories(id,code,name,actor_staff_id,device_id,branch_id)
-            values ({id},{code},{name.Trim()},{actor},{pc.DeviceId},{pc.BranchId})
-            """);
-        // D4 forbids general ledger replication. Only this typed insert leaves the PC.
-        var payload = OutboxPayload.Serialize(new { Id = id, Code = code, Name = name.Trim(), Type = "expense",
-            IsSystem = false, CreatedAt = at });
-        tx.Context.Outbox.Add(new(0, UuidV7.NewGuid(), "ledger_accounts", "insert", id, payload,
-            actor, null, "pending", 0, null, null, null, at));
+        tx.AddExpenseCategory(pc, code, name.Trim(), at);
     });
 
     private static Guid? Parent(SalonDbContext db, string table, Guid id)
@@ -90,6 +81,32 @@ public sealed class ExpenseViewModel(LocalDatabase database, Guid actor, TimePro
         if (parent?.Status == "dead") throw new Refusal("Resolve the parent sync error first.");
         return parent?.Id;
     }
+
+    public sealed record Payable(Expense Bill, decimal Remaining);
+
+    private static IQueryable<Expense> Unpaid(SalonDbContext db, Guid branch) =>
+        db.Expenses.AsNoTracking().Where(e => e.BranchId == branch && e.PaymentStatus == "unpaid");
+
+    private static IQueryable<Payable> Balances(SalonDbContext db, IQueryable<Expense> bills) =>
+        bills.Select(e => new Payable(e, e.Amount -
+            db.PayablePayments.Where(p => p.ExpenseId == e.Id).Sum(p => p.Amount)));
+
+    public IReadOnlyList<Payable> Payables => Read<Payable>((db, branch, role) =>
+        role == "helper" ? [] : Balances(db, Unpaid(db, branch).OrderBy(e => e.DueDate))
+            .AsEnumerable().Where(p => p.Remaining > 0).ToArray());
+
+    public bool Pay(Guid expenseId, decimal amount, string method) => Write((tx, pc, role, at) =>
+    {
+        if (role == "helper" || !Method(method)) throw new Refusal("Check permission and payment method.");
+        CheckAmount(amount);
+        // Read after BEGIN IMMEDIATE so the previous submit's payment is visible.
+        var db = tx.Context;
+        var debt = Balances(db, Unpaid(db, pc.BranchId).Where(e => e.Id == expenseId)).SingleOrDefault();
+        if (debt == null || amount > debt.Remaining) throw new Refusal("Check the outstanding balance.");
+        var id = UuidV7.NewGuid();
+        tx.Add(new PayablePayment(id, expenseId, null, pc.BranchId, pc.DeviceId, amount, method,
+            null, null, at, actor, default), "payable_payments", "insert", id, Parent(db, "expenses", expenseId));
+    });
 
     private static void CheckAmount(decimal amount)
     {

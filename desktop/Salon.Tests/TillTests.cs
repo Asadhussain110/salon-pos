@@ -198,6 +198,7 @@ public sealed partial class CheckoutSaveTests
                 delete from bill_payments where branch_id=@b;
                 delete from bill_items where branch_id=@b;
                 delete from bills where branch_id=@b;
+                delete from payable_payments where branch_id=@b;
                 delete from expenses where branch_id=@b;
                 delete from till_entries where branch_id=@b;
                 delete from till_sessions where branch_id=@b;

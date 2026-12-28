@@ -4805,3 +4805,27 @@ Tag `slice-7-done` created once at `89a3e86fec757e3182b3e8af989baf36df673219` af
 8. 8.2 FIN-12/13 suppliers, purchases, items, K6 client totals, 1500 equipment, 2000 balances and partial payments.
 9. 8.3 FIN-14–17 dues, write-off, reminders, advances, salary and commission. Apply K5, D6 void regression and ADR-002 local cash markers without replicating salary.
 10. 8.4 wire WPF views and permissions. 8.5 review, regression and exit assessment. Run serial suites, scan, hashes, trace and graph at handoff.
+
+### 8.1 verification, critique and refinement
+
+Owner requested no in-session reviewers. Switched to self-critic after verification and checked the diff against 1.5, D4 and the SQL. The first full run blocked on SYN-05. The unchanged guard and seven expense tests passed after refinement, followed by 683 desktop and 43 function tests. See iteration 79 in TEST_EVIDENCE.md for RED output, three mutation failures, restored hashes and the clean recheck.
+
+| Finding | Severity | Evidence and disposition |
+|---|---|---|
+| C81-1 /02:2147 FIN-09/K3 | HIGH | Forged paid cash rent passed the old helper policy. FIN09_ExpenseRls RED then green with additive migration 006. Helper attribution, allowed codes and cash-only checks now compose. Human SQL review outstanding. |
+| C81-2 ExpenseViewModel.cs:76 at d25c5a1 SYN-05 | HIGH | Full run 682/683. EF bulk API broke the append-only guard even for an insert. LocalWriteSession:75 binds a fixed INSERT to its existing transaction. Guard, FIN10_ExpenseRollback and FIN11_PayableHarness pass. |
+| C81-3 ExpenseViewModel.cs:123 FIN-09 | HIGH mutation | Substituting the manager code list accepted rent. FIN09_HelperPayouts failed. Restored payout allowlist and rechecked. |
+| C81-4 ExpenseViewModel.cs:105 FIN-11/K5 | HIGH mutation | Allowing one extra rupee accepted 10.02 against 10.01. FIN11_PayableRace failed. Restored strict comparison, verified exact payment and one success across two submissions. |
+| C81-5 LocalMirrors.cs:154 FIN-19 | HIGH mutation | Dropping the method filter gave 4915 instead of 4940. FIN11_PayableHarness caught the 25 wallet debit. Hash restored and parity rechecked. |
+| C81-6 CONTRACT.md:72 FIN-10 | LOW | The account row listed only a trigger despite /02:2083 and /04:567. Corrected the owner insert contract and documented helper policy scope. |
+
+Mutation cases are intentional probes, not open defects. Open counts remain 0 critical, 0 high, 5 medium and 28 low with prior owners. D4 limits custom category discovery to receipts on this PC. See OPEN_QUESTIONS for 8.4. K5 covers a shared local database, not two disconnected copies. No server overpayment trigger claimed.
+
+### 3.2 checklist for 8.1
+
+- Spec YES, all five checks. Trace recognizes FIN-09/10/11/19. SQL grep and I1–4 match the insert paths. No 1.9 feature. D4 replication list unchanged. K6 belongs to purchases.
+- Money YES for drawer, append-only and ledger. FIN11_PayableHarness checks five expense/payment journal entries before and after replay, zero trial imbalance, liability 35, custom debit 150 and cash 4940. SYN-05 unchanged. Bill maths, credit, void and payroll changes N/A.
+- Sync YES for transaction rollback, parent links and replay. FIN10_ExpenseRollback, FIN11_PayableAccess and FIN11_PayableRace. Existing crash, cross-PC, clock, failure, licence and encryption tests ran in the full suite. New cross-PC scenarios and Drive restore N/A.
+- Security YES for scoped permissions, including allowed helper push, forged requests, manager expense, owner category, own-row GET and wrong-branch refusal. Input tests cover precision, range, long description, invalid methods and ASCII codes. Scanner clean on filtered source. NO separate binary scan. Vendor portal, external identity and new activation paths N/A.
+- Licensing YES at the injected write gate, including rejected expense, category and payment. No new licence states. Attendance, staff administration, admin portal and function changes N/A.
+- Quality YES for build with compiler checks, tests, shared staff and money rules, and mutations. No separate lint command configured for these changes. WPF screens, performance targets and independent review N/A for 8.1. No UI run. Graph is navigation only.

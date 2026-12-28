@@ -71,6 +71,32 @@ public sealed class LocalWriteSession : IDisposable
         return message;
     }
 
+    // D4 keeps general ledger data off the PC. Only the owner category insert is pushed.
+    public void AddExpenseCategory(DeviceIdentity pc, string code, string name, DateTimeOffset at)
+    {
+        if (_completed) throw new InvalidOperationException("This local write session is already completed.");
+        if (!_context.StaffFor(pc.BranchId).Any(s => s.Id == _actorStaffId && s.Role == "owner"))
+            throw new InvalidOperationException("Owner required.");
+        var id = UuidV7.NewGuid();
+        using var command = _transaction.Transaction.Connection!.CreateCommand();
+        command.Transaction = _transaction.Transaction;
+        command.CommandText = """
+            insert into local_expense_categories(id,code,name,actor_staff_id,device_id,branch_id)
+            values ($id,$code,$name,$actor,$device,$branch)
+            """;
+        command.Parameters.AddWithValue("$id", id);
+        command.Parameters.AddWithValue("$code", code);
+        command.Parameters.AddWithValue("$name", name);
+        command.Parameters.AddWithValue("$actor", _actorStaffId);
+        command.Parameters.AddWithValue("$device", pc.DeviceId);
+        command.Parameters.AddWithValue("$branch", pc.BranchId);
+        command.ExecuteNonQuery();
+        var payload = OutboxPayload.Serialize(new { Id = id, Code = code, Name = name, Type = "expense",
+            IsSystem = false, CreatedAt = at });
+        _context.Outbox.Add(new(0, UuidV7.NewGuid(), "ledger_accounts", "insert", id, payload,
+            _actorStaffId, null, "pending", 0, null, null, null, at));
+    }
+
     public void Commit()
     {
         if (_completed) throw new InvalidOperationException("This local write session is already completed.");

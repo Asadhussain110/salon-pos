@@ -69,7 +69,7 @@
 | products | Retail products | owner/manager write; helper read | A, B | BIL-15,16 |
 | product_costs | Cost prices | owner only | A | FIN-12 |
 | commission_rules | Commission rates | owner only | A | STF-02,07, REP-04 |
-| ledger_accounts | Chart of accounts | system (trigger) | A | FIN-18 |
+| ledger_accounts | Chart of accounts | Manager/owner read. Owner inserts non-system 5xxx expense categories. Desktop pushes only category inserts, no ledger pull. | A | FIN-10,18 |
 | till_sessions | Till sessions | manager/owner write; all read | A, B | FIN-01,02,07,08 |
 | till_session_results | Computed results | system (trigger) | A, B | FIN-05,07,08 |
 | journal_entries | Double-entry journal | system (trigger) | A | FIN-18 |
@@ -81,7 +81,7 @@
 | receivable_writeoffs | Bad debt write-off | owner only | A | FIN-14 |
 | bill_shares | Share log (WhatsApp/email/print) | all write own branch | A, B | BIL-12,13 |
 | till_entries | Owner cash in/withdrawal | manager/owner write | A | FIN-03,04 |
-| expenses | Expenses/payouts | helper (cash); manager/owner all | A, B | FIN-09,10,11 |
+| expenses | Expenses/payouts | Helper reads own, inserts paid cash. Migration 006 restricts helper to own staff ID and five FIN-09 codes. Manager/owner all within branch access. | A, B | FIN-09,10,11 |
 | purchases | Supplier purchases | manager/owner write | A | FIN-12 |
 | purchase_items | Purchase items | manager/owner write | A | FIN-12 |
 | payable_payments | Payable payments | manager/owner write | A | FIN-11,12 |
