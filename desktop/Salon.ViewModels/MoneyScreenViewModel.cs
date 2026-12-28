@@ -119,6 +119,7 @@ public sealed partial class MoneyScreenViewModel : WindowViewModel
         {
             switch (Page)
             {
+                case "Suppliers": case "Purchases": case "Pay supplier": Purchases(); break;
                 case "Cash payout": case "Expenses": case "Categories": case "Payables": Expenses(); break;
             }
             if (service.Error != null) { Clear(); Message = service.Error; }

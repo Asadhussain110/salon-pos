@@ -74,4 +74,25 @@ public sealed partial class CheckoutSaveTests
         Assert.Contains(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(Now, "Asia/Karachi").ToString("dd/MM/yyyy hh:mm tt",
             System.Globalization.CultureInfo.InvariantCulture), Assert.Single(screen.History));
     }
+
+    [Fact(DisplayName = "FIN-12 FIN-13: review equipment and partial supplier settlement")]
+    public async Task FIN12_MoneyPurchase()
+    {
+        using var db = Open("equipment-ui"); var f = Seed(db); var vm = Expenses(db, f.Actor);
+        var screen = new MoneyScreenViewModel(vm, "manager", () => true, new FakeActorSessions(), new RecordingRestClient(), _ => { });
+        screen.Page = "Suppliers"; screen.Fields[1].Text = "Supply";
+        screen.Review.Execute(null); await screen.ConfirmAsync();
+        Assert.Single(vm.Suppliers);
+        screen.Page = "Purchases";
+        var input = screen.Fields;
+        input[2].Text = "Dryer"; input[3].Selected = input[3].Choices!.Last();
+        input[4].Text = "2"; input[5].Text = "50.25";
+        screen.Review.Execute(null);
+        Assert.Contains("100.50", screen.Summary);
+        await screen.ConfirmAsync();
+        Assert.Equal("equipment", Assert.Single(vm.Items(Assert.Single(vm.Invoices).Order.Id)).Category);
+        screen.Page = "Pay supplier"; screen.Fields[1].Text = "20";
+        screen.Review.Execute(null); await screen.ConfirmAsync();
+        Assert.Equal(80.5m, Assert.Single(vm.SupplierBalances).Remaining);
+    }
 }

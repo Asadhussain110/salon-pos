@@ -74,7 +74,11 @@ public sealed partial class ExpenseViewModel
             .AsEnumerable().Select(x => $"{x.Name}: negative stock ({x.OnHand:0.##})").ToArray();
     });
 
-    private static decimal Extended(Line line)
+    internal IReadOnlyList<MoneyOption> ProductsForPurchase() => Read<MoneyOption>((db, _, role) =>
+        role == "helper" ? [] : db.Products.Where(x => x.IsActive).OrderBy(x => x.Name)
+            .AsEnumerable().Select(x => new MoneyOption($"{x.Name} · {x.Barcode}", x.Id)).ToArray());
+
+    internal static decimal Extended(Line line)
     {
         if (line.Category is not ("stock" or "consumable" or "equipment") ||
             line.ProductId != null && line.Category != "stock")
