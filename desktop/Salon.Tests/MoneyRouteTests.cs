@@ -120,4 +120,30 @@ public sealed partial class CheckoutSaveTests
         Assert.Empty(vm.Dues()); Assert.True(screen.Empty);
     }
 
+
+    [Fact(DisplayName = "FIN-16 FIN-17: advance, frozen net salary and same request after response loss")]
+    public async Task FIN17_MoneyRetry()
+    {
+        using var db = Open("retry-ui"); var f = Seed(db);
+        var rest = new RecordingRestClient { Failure = _ => new HttpRequestException() };
+        var screen = new MoneyScreenViewModel(Expenses(db, f.Actor), "owner", () => true,
+            new FakeActorSessions().Add(f.Actor), rest, _ => { });
+        screen.Page = "Advances";
+        screen.Fields[1].Text = "100"; screen.Fields[2].Selected = screen.Fields[2].Choices![1];
+        screen.Review.Execute(null); await screen.ConfirmAsync();
+        using var c = Context(db); Assert.Single(c.StaffAdvances);
+        screen.Page = "Salary";
+        var fields = screen.Fields;
+        fields[2].Text = "500"; fields[3].Text = "100"; fields[4].Selected = fields[4].Choices![1];
+        screen.Review.Execute(null); Assert.Contains("400", screen.Summary);
+        await Task.WhenAll(screen.ConfirmAsync(), screen.ConfirmAsync());
+        Assert.Single(rest.Batches);
+        Assert.False(screen.CanCancel); Assert.True(screen.Reviewing);
+        screen.Cancel.Execute(null); screen.Page = "Expenses"; Assert.Equal("Salary", screen.Page);
+        fields[2].Text = "2000"; rest.Failure = null;
+        await screen.ConfirmAsync();
+        Assert.False(screen.Reviewing);
+        Assert.Equal(rest.Batches[0].Payloads.Single(), rest.Batches[1].Payloads.Single());
+    }
+
 }

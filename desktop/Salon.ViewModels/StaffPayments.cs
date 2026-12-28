@@ -25,16 +25,17 @@ public sealed partial class ExpenseViewModel
     // One immutable intent per confirmation. Retry this same intent after an uncertain response.
     public sealed class PayOrder
     {
-        private readonly Func<IActorSessionProvider, ISalonRestClient, CancellationToken, Task<bool>> submit;
+        private readonly Func<PayOrder, IActorSessionProvider, ISalonRestClient, CancellationToken, Task<bool>> submit;
         private int busy;
-        internal PayOrder(Func<IActorSessionProvider, ISalonRestClient, CancellationToken, Task<bool>> submit) =>
+        public bool Attempted { get; internal set; }
+        internal PayOrder(Func<PayOrder, IActorSessionProvider, ISalonRestClient, CancellationToken, Task<bool>> submit) =>
             this.submit = submit;
 
         public async Task<bool> SubmitAsync(IActorSessionProvider sessions, ISalonRestClient rest,
             CancellationToken token = default)
         {
             if (Interlocked.Exchange(ref busy, 1) != 0) return false;
-            try { return await submit(sessions, rest, token); }
+            try { return await submit(this, sessions, rest, token); }
             finally { Volatile.Write(ref busy, 0); }
         }
     }
@@ -44,7 +45,7 @@ public sealed partial class ExpenseViewModel
     {
         var id = UuidV7.NewGuid();
         (DeviceIdentity Pc, DateTimeOffset At, Guid? Till)? sent = null;
-        return new PayOrder(async (sessions, rest, token) =>
+        return new PayOrder(async (order, sessions, rest, token) =>
         {
             try
             {
@@ -72,6 +73,7 @@ public sealed partial class ExpenseViewModel
                     Kind = kind, PeriodFrom = periodFrom, PeriodTo = periodTo, GrossAmount = gross,
                     AdvanceDeducted = deducted, NetPaid = net, Method = method, CreatedBy = actor, CreatedAt = at });
                 sent = (pc, at, till);
+                order.Attempted = true;
                 await rest.PushInsertsAsync("salary_payments", [body], session, token);
                 if (till is Guid drawer) LocalCashPayments.Record(database, drawer, net, at, actor, id);
                 Error = null;

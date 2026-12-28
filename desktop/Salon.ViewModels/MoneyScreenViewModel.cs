@@ -126,6 +126,7 @@ public sealed partial class MoneyScreenViewModel : WindowViewModel
             switch (Page)
             {
                 case "Dues": case "Write-off": Collections(); break;
+                case "Advances": case "Salary": StaffPayments(); break;
                 case "Suppliers": case "Purchases": case "Pay supplier": Purchases(); break;
                 case "Cash payout": case "Expenses": case "Categories": case "Payables": Expenses(); break;
             }
@@ -156,6 +157,9 @@ public sealed partial class MoneyScreenViewModel : WindowViewModel
         busy = true; Message = "Saving…"; Update();
         try
         {
+            // Let the dispatcher disable the controls before a synchronous local save or fast failure.
+            await Task.Yield();
+            if (ended || pending == null) return;
             var success = await pending();
             if (ended) return;
             if (success)
@@ -167,6 +171,7 @@ public sealed partial class MoneyScreenViewModel : WindowViewModel
             {
                 Message = service.Error;
                 if (!uncertain) pending = null;
+                else Message += " Reconcile before signing out or starting another payment.";
             }
         }
         catch (Exception) { Message = "Check the result before trying again."; }
