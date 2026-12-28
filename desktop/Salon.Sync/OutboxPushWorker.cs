@@ -258,6 +258,11 @@ public sealed class OutboxPushWorker : IOutboxPushRunner
                 product.Table == "products" && product.Op == "insert" && product.Status != "done" &&
                 context.BillItems.Any(item => item.Id == row.RecordId && item.ProductId == product.RecordId),
                 cancellationToken)) continue;
+            // Keep the whole purchase behind offline products, even when the supplier has synced.
+            if (row.Table == "purchases" && await context.Outbox.AnyAsync(product =>
+                product.Table == "products" && product.Op == "insert" && product.Status != "done" &&
+                context.PurchaseItems.Any(item => item.PurchaseId == row.RecordId && item.ProductId == product.RecordId),
+                cancellationToken)) continue;
             // A single DependsOn cannot cover every earlier bill child, movement or delayed open.
             if (row.Table == "till_sessions" && row.Op == "update" && row.Payload.Contains("\"closed_at\"", StringComparison.Ordinal)
                 && await context.Outbox.AnyAsync(x => x.Seq < row.Seq && x.Status != "done" &&

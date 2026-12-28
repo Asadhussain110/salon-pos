@@ -65,7 +65,7 @@
 | services | Services menu | owner/manager write; all read | A, B | BIL-01,03, STF-02 |
 | packages | Packages/deals | owner/manager write; all read | A, B | BIL-03 |
 | package_items | Package composition | owner/manager write | A | BIL-03 |
-| suppliers | Suppliers | owner/manager write; helper read | A | FIN-12 |
+| suppliers | Suppliers | owner/manager read and write (02:2067-71) | A | FIN-12 |
 | products | Retail products | owner/manager write; helper read | A, B | BIL-15,16 |
 | product_costs | Cost prices | owner only | A | FIN-12 |
 | commission_rules | Commission rates | owner only | A | STF-02,07, REP-04 |

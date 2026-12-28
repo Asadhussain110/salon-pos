@@ -227,3 +227,7 @@ These decisions supersede the corresponding 6.4 review assumptions.
 ## 8.1 — Custom expense categories on another PC
 
 How should managers discover categories created elsewhere under D4? This iteration keeps a local receipt of categories created on this PC, with device, actor and branch. Only the owner category insert goes to ledger_accounts, which has no attribution columns. No ledger pull. A second PC needs an authorized online category lookup to select those codes. Revisit at 8.4. K5 is a client check against the current local balance. Disconnected PCs can still pay the same debt independently.
+
+### 8.2 FIN-12, D4 and K5
+
+Should the supplier directory travel across PCs? D4 omits suppliers. Schema 14 stores the editable directory on the creating PC and pushes inserts and edits. Purchases and payments from other devices count in branch balances after pull. An unknown supplier appears by ID. A fresh install needs a directory lookup or an approved pull change for cross-PC names and edits. The balance guard serializes payments on one database. Two disconnected PCs can still pay the same debt. K7 warnings use the branch movements visible after pull.

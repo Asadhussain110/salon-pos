@@ -13,7 +13,7 @@
 | 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | done (tag slice-5-done, created once 2026-12-12) | 16 | 2026-12-12 |
 | 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | done (tag slice-6-done) | 19 (through close-out 71) | 2026-12-17 |
 | 7 | Desktop till (open/close/approve, top-up, withdrawal, multi-PC late records) | done (tag slice-7-done) | 7 (through close-out 78) | 2026-12-28 |
-| 8 | Desktop money screens (payouts, expenses, payables, suppliers/purchases, dues, write-off, advances, salary/commission, void) | in progress, 8.1 ViewModel and harness | 1 | 2026-12-28 |
+| 8 | Desktop money screens (payouts, expenses, payables, suppliers/purchases, dues, write-off, advances, salary/commission, void) | in progress, 8.2 ViewModel and harness | 2 | 2026-12-28 |
 | 9 | Desktop staff, commission rules, schedules, leaves, PIN/fingerprint attendance, enrolment | todo | 0 | - |
 | 10 | Desktop owner reports + data export | todo | 0 | - |
 | 11 | Desktop backup/restore, auto-update client | todo | 0 | - |
@@ -22,7 +22,8 @@
 | 14 | Hardening (E1-E8, perf, a11y, installer, docs) | todo | 0 | - |
 
 ## Iteration Counter
-- Total iterations used: 79 of 250 (171 remaining).
+- Total iterations used: 80 of 250 (170 remaining).
+- Slice 8.2 from 6ba6ccf, checkpoint eee9b9b. Desktop +361/-11 with fixtures and tests, 372 touched.
 - Slice 8.1 from 94bf1c6, checkpoint d25c5a1. Desktop, migration and harness +427/-9 including tests, 436 touched. No tag or push.
 - Slice 7 review 5a99763 is iteration 76 and remediation 7.5 is 77. Desktop from 5a99763 is +555/-48 across 15 files, 603 touched. Excluding only the 10-line external crash fixture in Salon.SyncFaultWorker leaves 593. Checkpoints 5bb2015 (RED), 7cd9d64 (branch cash and competing opens) and f6105c2 (remaining RED).
 - Slice 7.4 from 86db85e: desktop +723/-6, 729 touched code/test lines including fixtures and XAML (ViewModel/navigation and tests +534/-6 at 8b80faa, views +189/-0 at a2b097a). Within the approximate 700-line scope.
@@ -41,10 +42,10 @@
 - 6.10 from cb8751b: desktop +333/-70, 403 touched including XAML and tests. Checkpoints 12d56e0 (local write and remap) and 752f601 (Windows dialog and delayed sync regression).
 - Forward estimate recorded at 6.9 (owner-directed, 2026-12-08 amendment): 69 used + ~138 remaining = ~207/250, ~43 headroom. Remaining breakdown is the envelope in BUDGET_AMENDMENT.md (6=18; 7=10; 8=18; 9=14; 10=10; 11=12; 12=16; 13=12; 14=14; remediation/regression 25). This replaces the old 56-remaining / 101-of-100 estimate, which the owner judged too low for slices 6-14. Planning figures, not commitments; the cap is a ceiling, not a target. Estimates do not permit skipped verification or weakened tests.
 
-## Requirement Coverage (trace.py, 2026-12-28, 8.1)
-131 requirements, 84 AUTO, 0 manual, 47 uncovered. Exit 1. FIN-09, FIN-10 and FIN-11 gained ViewModel and harness coverage. FIN-19 includes outgoing expenses and payable cash parity.
+## Requirement Coverage (trace.py, 2026-12-28, 8.2)
+131 requirements, 86 AUTO, 0 manual, 45 uncovered. Exit 1. FIN-12 and FIN-13 now trace to PurchaseTests.
 
-## Defect Counts by Severity (2026-12-28 slice 8 iteration 8.1, see CRITIC_LOG.md)
+## Defect Counts by Severity (2026-12-28 slice 8 iteration 8.2, see CRITIC_LOG.md)
 | Severity | Open | Closed in remediation |
 |----------|------|-----------------------|
 | CRITICAL/BLOCKER | 0 | C73-3 |
@@ -53,9 +54,9 @@
 | LOW/MINOR | 28 | R7-8..11 and R7-15 closed. Prior 23 plus R7-12 (slice 9), R7-13/14/16/17 (slice 14). Reasons in CRITIC_LOG.md. |
 | UNTRIAGED | 0 | none |
 
-## Last verification summary (2026-12-28, 8.1)
+## Last verification summary (2026-12-28, 8.2)
 
-Gate tag slice-7-done confirmed. Setup returned HTTP 200 on both local endpoints. Baseline 43 Deno and 676 .NET. First full run failed SYN-05 on the EF bulk API. Replaced the insert with a bound transaction command. Recheck 8/8, solution build clean, final 683/683 .NET and 43/43 Deno, 18/18 central fixtures unchanged. Helper, excess and drawer mutations detected and restored. Source scan clean, all five hashes verified. See TEST_EVIDENCE.md iteration 79. No in-session reviewers, WPF run or hosted checks. Migration 006 awaits human review. Custom category discovery is local to this PC. K5 uses the local balance.
+Serial local mock JWT stack. Baseline 43 functions and 683 desktop. Final solution build clean, 687/687 desktop and 43/43 functions, 18/18 central tables unchanged. All three mutations caught. Filtered source scan clean and five hashes OK. Replay, ledger, stock, role denial and delayed product proofs in TEST_EVIDENCE.md iteration 80. WPF wiring in 8.4. Supplier directory local per D4, balance and K5 checks branch-local to this mirror.
 
 ## Prior verification (2026-12-26, 7.5)
 
@@ -167,13 +168,13 @@ if ($LASTEXITCODE -eq 0) {
     }
 }
 ```
-Iteration 79 rebuilt the filtered source snapshot with 5029 nodes, 13608 edges and 245 communities. Graphify renamed 96 communities from hub nodes. The existing mobile/linux/runner/my_application.h parser warning remains. The HTML report now uses the aggregate community view.
+Iteration 80 rebuilt the filtered source snapshot with 5063 nodes, 13712 edges, 249 communities. The existing mobile Linux header warning remains. See TEST_EVIDENCE.md.
 
 ## NEXT ACTION
-Slice 8.2, iteration 80, STEP 1 PLAN. Review FIN-12/13, K5/K6, D4 and /04 purchase examples against docs/CONTRACT.md. Start desktop/Salon.Tests/PurchaseTests.cs with FIN12_PurchaseItems_TotalAndSupplierBalance before coding. Check supplier storage under D4. Cover partial payments, stock, consumables and equipment. Views remain in 8.4.
+Slice 8.3, iteration 81, STEP 0. Run the local setup and serial baseline. Review FIN-14–17, K5, D4, D6 and ADR-002, then start desktop/Salon.Tests/ReceivableTests.cs with FIN14_PartialCollectionAndOverpayment. Verify why salary is excluded from pull before implementing cash markers. Wire purchase access and negative stock warnings in 8.4.
 
 ## How to Resume (fresh session)
-Read AGENTS.md, PROGRESS.md, CRITIC_LOG.md and the required MASTER_PROMPT sections. Use Windows PowerShell 5.1, process-local SDK 10.0.400, and the local serial harness with mock JWTs. Run tools/harness/setup_harness.ps1 to load 006. Use the filtered graph commands above. Keep environment files excluded. The next iteration starts at 80/250.
+Read AGENTS.md, PROGRESS.md, CRITIC_LOG.md and the required MASTER_PROMPT sections. Use Windows PowerShell 5.1, process-local SDK 10.0.400, and the local serial harness with mock JWTs. Run tools/harness/setup_harness.ps1 to load 006. Use the filtered graph commands above. Keep environment files excluded. The next iteration starts at 81/250.
 
 ## Slice 6 close-out — iteration 71
 

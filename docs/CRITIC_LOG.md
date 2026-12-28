@@ -4841,3 +4841,26 @@ Mutation cases are intentional probes, not open defects. Open counts remain 0 cr
 8. FIN-13 harness check 1500, FIN-12 three payments, 2000, RLS and replay.
 9. Mutate total, permission and excess guard. Serial gates and filtered graph.
 10. Self-critique per owner, record findings, hand off WPF to 8.4.
+
+### 8.2 iteration 80 self-critique and resolution
+
+Owner excluded in-session reviewers. Switched to self-critic on the checkpoint and final diff. Evidence and command excerpts are in TEST_EVIDENCE iteration 80.
+
+| ID | Severity | Location, reproduction and disposition |
+|---|---|---|
+| C82-1 | HIGH fixed | Purchases.cs:127 FIN-12. Focused test line 32 refused exact settlement after the initial transfer. Filter purchase and branch before projecting the balance. FIN12_PurchaseItems_TotalAndSupplierBalance passes. |
+| C82-2 | HIGH fixed | OutboxPushWorker.cs:261 SYN-04. Delay an offline product retry. The worker pushed ten messages with only three independent. Block the header while a referenced insert is outstanding. FIN13_PurchaseHarness observes three sends, zero purchases, then completes and replays. |
+| C82-3 | HIGH mutation | Purchases.cs:112 K6. Inject a total one rupee above the sum. PurchaseTests:24 failed 101.52 vs 102.52. Restored sum and rechecked. |
+| C82-4 | CRITICAL mutation | Purchases.cs:50 SEC-09. Remove the helper filter on Items. PurchaseTests:64 returned a cost of 40. Restored permission check. Local role switch and real RLS tests pass. |
+| C82-5 | HIGH mutation | Purchases.cs:136 K5. Allow one extra rupee and the excess by one paisa succeeds at PurchaseTests:31. Restored strict comparison. FIN13 also refuses a fourth payment. |
+| C82-6 | LOW fixed | CONTRACT.md:68 contradicted SQL 02:2067. The helper could not fetch the supplier. Corrected the role row. |
+| C82-7 | LOW fixed | PurchaseTests.cs:139–144. Opening cash contributes a seventh journal entry and 5000 debit. Count six entries by purchase and payment source and independently check the entire trial balance including the 4800 drawer. Both passes green. |
+
+### 3.2 checklist
+
+- Spec YES. FIN-12/13 trace AUTO. Verified 02:405–430, 767–830, 1353–57, 1438–77, 2067–71 and 2125–33, 04:486–519 and 555–558. D4 supplier push with local schema 14, K5 local checks, K6 rounded items, K7 warning property. No 1.9 additions.
+- Money YES. No typed total. Half-paisa line rounds up, amounts reject scale and range errors, zero lines fail. FIN13 checks bank 100 then cash 80 and 120 against 300, zero supplier liability, six journals, trial difference zero, equipment 200, branch stock and expected cash. No money edits. Zero line values cannot post under 02:593. New bill, void, payroll and customer tests N/A.
+- Sync YES. Injected item outbox failure rolls back header, children and payment. Delayed product, actor dependency, transaction rollback and complete replay covered. Existing process death, clock, conflict, retry, licence, encrypted storage and restore tests in full run. No new multi-PC K5 guarantee.
+- Security YES for local helper and manager, owner push and direct helper RLS reads. Invalid values and licence refusal tested. Filtered source scan YES. Separate binary scan NO. Central portal and activation changes N/A.
+- Quality YES. Serial suites, solution build, focused tests and three mutations. No separate lint target. UI, performance measurement, independent review, changes to attendance, licensing state machine, portal and functions N/A. WPF warning binding due 8.4.
+- Open counts unchanged at 0 critical, 0 high, 5 medium and 28 low. No new unresolved findings.

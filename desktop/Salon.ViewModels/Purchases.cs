@@ -59,6 +59,21 @@ public sealed partial class ExpenseViewModel
                 g.Sum(x => x.Remaining))).OrderBy(x => x.Name).ToArray();
     });
 
+    // K7: only pulled movements count. The purchase trigger owns the receipt.
+    public IReadOnlyList<string> StockWarnings => Read<string>((db, branch, role) =>
+    {
+        if (role == "helper") return [];
+        var levels = db.StockMovements.Where(m => m.BranchId == branch)
+            .GroupBy(m => m.ProductId)
+            .Select(g => new { ProductId = g.Key, OnHand = g.Sum(m => m.QuantityChange) });
+        return (from level in levels
+                join product in db.Products on level.ProductId equals product.Id
+                where product.TrackStock && level.OnHand < 0
+                orderby product.Name
+                select new { product.Name, level.OnHand })
+            .AsEnumerable().Select(x => $"{x.Name}: negative stock ({x.OnHand:0.##})").ToArray();
+    });
+
     private static decimal Extended(Line line)
     {
         if (line.Category is not ("stock" or "consumable" or "equipment") ||
