@@ -77,8 +77,8 @@
 | bills | Sales bills | all write own branch; owner all read | A, B | BIL-01..20 |
 | bill_items | Bill line items | all write own branch; owner all read | A, B | BIL-01..06,16 |
 | bill_payments | Bill payments | all write own branch; owner all read | A, B | BIL-08..10, FIN-14 |
-| receivable_payments | Dues payments | owner/manager write; helper read | A, B | FIN-14,15 |
-| receivable_writeoffs | Bad debt write-off | owner only | A | FIN-14 |
+| receivable_payments | Dues payments | all staff read/insert in accessible branches | A, B | FIN-14,15 |
+| receivable_writeoffs | Bad debt write-off | owner insert, manager/owner branch read | A | FIN-14 |
 | bill_shares | Share log (WhatsApp/email/print) | all write own branch | A, B | BIL-12,13 |
 | till_entries | Owner cash in/withdrawal | manager/owner write | A | FIN-03,04 |
 | expenses | Expenses/payouts | Helper reads own, inserts paid cash. Migration 006 restricts helper to own staff ID and five FIN-09 codes. Manager/owner all within branch access. | A, B | FIN-09,10,11 |

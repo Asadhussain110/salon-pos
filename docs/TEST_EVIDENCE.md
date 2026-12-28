@@ -17118,3 +17118,26 @@ Graph has 5063 nodes (above 5000 limit). Building aggregated community view...
 [graphify watch] Rebuilt: 5063 nodes, 13712 edges, 249 communities
 [graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
 ~~~
+
+## Iteration 81 — slice 8.3 (2026-12-28)
+Local mock JWT harness only. PowerShell 5.1 with process execution policy bypass after script-policy refusal. Sandbox timed out on localhost 5432. Local-access retry and serial baseline on 4af98e3, exits 0.
+~~~text
+tools/harness/setup_harness.ps1
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+tools/test_functions.ps1
+
+ok | 43 passed | 0 failed (19s)
+
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+desktop dotnet --version
+10.0.400
+dotnet test Salon.slnx --no-restore
+Passed!  - Failed:     0, Passed:   687, Skipped:     0, Total:   687, Duration: 2 m 11 s - Salon.Tests.dll (net10.0)
+~~~
+Checkpoint G6/G7. Desktop dotnet test Salon.slnx --no-restore. Red excerpt FIN14_|FIN15_ then focused FIN14_|FIN15_|BIL17_K9.
+~~~text
+C:\Users\Asad\Salon POS\desktop\Salon.Tests\ReceivableTests.cs(23,25): error CS1061: 'ExpenseViewModel' does not contain a definition for 'Receive' and no accessible extension method 'Receive' accepting a first argument of type 'ExpenseViewModel' could be found (are you missing a using directive or an assembly reference?) [C:\Users\Asad\Salon POS\desktop\Salon.Tests\Salon.Tests.csproj]
+Passed!  - Failed:     0, Passed:    11, Skipped:     0, Total:    11, Duration: 6 s - Salon.Tests.dll (net10.0)
+~~~

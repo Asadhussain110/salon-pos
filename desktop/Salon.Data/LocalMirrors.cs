@@ -28,18 +28,18 @@ public static class LocalMirrors
     }
 
     public static IReadOnlyList<CustomerDue> CustomerDues(
-        SalonDbContext context, string? search = null, bool onlyWithDues = true)
+        SalonDbContext context, string? search = null, bool onlyWithDues = true, Guid? branch = null)
     {
-        var bills = context.Bills.AsNoTracking()
+        var bills = context.Bills.AsNoTracking().Where(x => branch == null || x.BranchId == branch)
             .Select(row => new { row.Id, row.CustomerId, row.Status, row.TaxAmount, row.DiscountAmount, row.CreatedAt })
             .ToList().Where(row => row.CustomerId is not null).ToList();
         var items = context.BillItems.AsNoTracking()
             .Select(row => new { row.BillId, row.Quantity, row.UnitPrice, row.DiscountAmount }).ToList();
         var payments = context.BillPayments.AsNoTracking().Where(row => row.Method != "credit")
             .Select(row => new { row.BillId, row.Amount }).ToList();
-        var receipts = context.ReceivablePayments.AsNoTracking()
+        var receipts = context.ReceivablePayments.AsNoTracking().Where(x => branch == null || x.BranchId == branch)
             .Select(row => new { row.CustomerId, row.Amount }).ToList();
-        var writeoffs = context.ReceivableWriteoffs.AsNoTracking()
+        var writeoffs = context.ReceivableWriteoffs.AsNoTracking().Where(x => branch == null || x.BranchId == branch)
             .Select(row => new { row.CustomerId, row.Amount }).ToList();
         var customers = context.Customers.AsNoTracking()
             .Select(row => new { row.Id, row.FullName, row.Phone, row.CreditLimit }).ToList();
@@ -78,10 +78,16 @@ public static class LocalMirrors
     {
         ArgumentNullException.ThrowIfNull(database);
         using var context = database.CreateMirrorContext();
+        return BillBalances(context, customerId).Select(x => x.Bill).Where(b => b.Balance > 0).ToList();
+    }
 
+    public static IReadOnlyList<(Guid Customer, CustomerOpenBill Bill)> BillBalances(
+        SalonDbContext context, Guid? customerId, Guid? branch = null)
+    {
         var bills = context.Bills.AsNoTracking()
-            .Where(row => row.CustomerId == customerId && row.Status == "completed")
-            .Select(row => new { row.Id, row.BillNo, row.TaxAmount, row.DiscountAmount, row.Total, row.CreatedAt })
+            .Where(row => row.CustomerId != null && (customerId == null || row.CustomerId == customerId)
+                && (branch == null || row.BranchId == branch) && row.Status == "completed")
+            .Select(row => new { row.Id, row.CustomerId, row.BillNo, row.TaxAmount, row.DiscountAmount, row.Total, row.CreatedAt })
             .ToList();
         var billIds = bills.Select(row => row.Id).ToHashSet();
         var items = context.BillItems.AsNoTracking()
@@ -93,21 +99,20 @@ public static class LocalMirrors
             .Where(row => billIds.Contains(row.BillId))
             .Select(row => new PaymentRow(row.BillId, row.Amount)).ToList();
         var receipts = context.ReceivablePayments.AsNoTracking()
-            .Where(row => row.CustomerId == customerId && row.BillId != null)
-            .Select(row => new { row.BillId, row.Amount }).ToList();
+            .Where(row => (customerId == null || row.CustomerId == customerId) && row.BillId != null)
+            .Select(row => new { row.BillId, row.Amount }).ToLookup(x => x.BillId);
         var writeoffs = context.ReceivableWriteoffs.AsNoTracking()
-            .Where(row => row.CustomerId == customerId && row.BillId != null)
-            .Select(row => new { row.BillId, row.Amount }).ToList();
+            .Where(row => (customerId == null || row.CustomerId == customerId) && row.BillId != null)
+            .Select(row => new { row.BillId, row.Amount }).ToLookup(x => x.BillId);
 
         var arByBill = ArByBill(
             bills.Select(row => new BillRow(row.Id, "completed", row.TaxAmount, row.DiscountAmount)).ToList(),
             items, payments);
-        return bills.Select(bill => new CustomerOpenBill(bill.Id, bill.BillNo, bill.CreatedAt, bill.Total,
+        return bills.OrderBy(b => b.CreatedAt).Select(bill => (bill.CustomerId!.Value,
+            new CustomerOpenBill(bill.Id, bill.BillNo, bill.CreatedAt, bill.Total,
                 arByBill[bill.Id]
-                - receipts.Where(row => row.BillId == bill.Id).Sum(row => row.Amount)
-                - writeoffs.Where(row => row.BillId == bill.Id).Sum(row => row.Amount)))
-            .Where(row => row.Balance > 0)
-            .OrderBy(row => row.CreatedAt)
+                - receipts[bill.Id].Sum(row => row.Amount)
+                - writeoffs[bill.Id].Sum(row => row.Amount))))
             .ToList();
     }
 

@@ -89,7 +89,7 @@ public sealed partial class TillViewModel(LocalDatabase database, Guid actor, Ti
         db.TillSessions.Where(s => !db.Outbox.Any(o => o.Table == "till_sessions" && o.Op == "insert" &&
             o.RecordId == s.Id && o.ErrorClass == "superseded"));
 
-    private static TillSession? Current(SalonDbContext db, Guid branch) =>
+    internal static TillSession? Current(SalonDbContext db, Guid branch) =>
         Accepted(db).SingleOrDefault(s => s.BranchId == branch && s.ClosedAt == null);
 
     private static TillSession? Previous(SalonDbContext db, Guid branch) =>

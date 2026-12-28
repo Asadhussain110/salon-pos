@@ -4864,3 +4864,15 @@ Owner excluded in-session reviewers. Switched to self-critic on the checkpoint a
 - Security YES for local helper and manager, owner push and direct helper RLS reads. Invalid values and licence refusal tested. Filtered source scan YES. Separate binary scan NO. Central portal and activation changes N/A.
 - Quality YES. Serial suites, solution build, focused tests and three mutations. No separate lint target. UI, performance measurement, independent review, changes to attendance, licensing state machine, portal and functions N/A. WPF warning binding due 8.4.
 - Open counts unchanged at 0 critical, 0 high, 5 medium and 28 low. No new unresolved findings.
+
+### 8.3 iteration 81 plan
+1. Record local serial baseline and verify /02 and /04 G6–7 and I12–14 against CONTRACT.
+2. FIN-14 ReceivableTests first, branch access for all roles, partial payments and K5.
+3. Reuse LocalMirrors under LocalWriteSession for bill and customer bounds.
+4. FIN-15 Receivables.cs customer and bill filters, age and encoded reminder.
+5. FIN-14 owner-only reason, D6 K9, RLS, ledger and replay, then checkpoint.
+6. FIN-16 StaffPaymentTests first, manager/owner advance and account 1300.
+7. FIN-17 owner online salary, commission, bonus and explicit recovery, D4 no pull.
+8. ADR-002 cash markers on this PC, privacy and retry proof.
+9. Four mutations and serial verification including filtered scan, trace and hashes.
+10. Self-critique per owner, refine, update records and rebuild filtered graph.
