@@ -35,6 +35,14 @@ public sealed partial class AppCompositionTests
         Assert.Equal(role != "helper", money.Menu.Contains("Purchases"));
         Assert.Equal(role != "helper", money.Menu.Contains("Advances"));
         Assert.Equal(role == "helper", money.Menu.Contains("Cash payout"));
+        money.Activate();
+        foreach (var route in money.Menu)
+        {
+            money.Page = route;
+            Assert.Equal(route, money.Page);
+            Assert.Null(money.Message);
+            Assert.NotEmpty(money.Fields);
+        }
         money.Page = "Salary";
         Assert.Equal(role == "owner", money.Page == "Salary");
         licenses.Current = FakeLicenses.ReadOnly;
@@ -144,6 +152,32 @@ public sealed partial class CheckoutSaveTests
         await screen.ConfirmAsync();
         Assert.False(screen.Reviewing);
         Assert.Equal(rest.Batches[0].Payloads.Single(), rest.Batches[1].Payloads.Single());
+    }
+
+
+    [Fact(DisplayName = "FIN-09 FIN-10 FIN-11: helper codes, owner category, invalid date and residual payable")]
+    public async Task FIN11_MoneyPayable()
+    {
+        using var db = Open("payables-ui"); var f = Seed(db); var service = Expenses(db, f.Actor);
+        MoneyScreenViewModel Screen(string role) => new(service, role, () => true,
+            new FakeActorSessions(), new RecordingRestClient(), _ => { });
+        var helper = Screen("helper"); helper.Activate();
+        Assert.Equal(3, helper.Fields.Count); Assert.Equal(5, helper.Fields[0].Choices!.Length);
+        var owner = Screen("owner");
+        owner.Page = "Categories"; owner.Fields[0].Text = "5650"; owner.Fields[1].Text = "Uniforms";
+        owner.Review.Execute(null); await owner.ConfirmAsync();
+        owner.Page = "Expenses";
+        var form = owner.Fields;
+        form[0].Selected = form[0].Choices!.Single(x => x.Label.Contains("5650"));
+        form[1].Text = "Aprons"; form[2].Text = "300"; form[3].Selected = form[3].Choices!.Last();
+        form[4].Text = "31/02/2027"; owner.Review.Execute(null);
+        Assert.False(owner.Reviewing); Assert.NotNull(owner.Message);
+        form[4].Text = "31/12/2027"; owner.Review.Execute(null); await owner.ConfirmAsync();
+        owner.Page = "Payables"; owner.Fields[1].Text = "100";
+        owner.Review.Execute(null); await owner.ConfirmAsync();
+        Assert.Contains("200", Assert.Single(owner.History));
+        owner.Fields[1].Text = "200.01"; owner.Review.Execute(null); await owner.ConfirmAsync();
+        Assert.NotNull(owner.Message); Assert.Equal(200, Assert.Single(service.Payables).Remaining);
     }
 
 }

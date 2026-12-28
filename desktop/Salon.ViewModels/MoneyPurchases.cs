@@ -32,13 +32,14 @@ public sealed partial class MoneyScreenViewModel
         }
         history.AddRange(service.StockWarnings);
         List<MoneyOption> outstanding = [];
+        var lines = service.Items(null).ToLookup(i => i.PurchaseId);
         foreach (var (order, remaining) in service.Invoices.OrderByDescending(x => x.Order.CreatedAt))
         {
             var supplier = suppliers.GetValueOrDefault(order.SupplierId)?.Name ?? order.SupplierId.ToString();
             var title = $"{supplier} · {order.InvoiceNo ?? order.Id.ToString()} · {Karachi(order.CreatedAt)} · {Rs(order.TotalAmount)} · due {Rs(remaining)}";
             history.Add(title);
             if (remaining > 0) outstanding.Add(new(title, order.Id));
-            foreach (var item in service.Items(order.Id))
+            foreach (var item in lines[order.Id])
                 history.Add($"    {item.Description} ({item.Category})  {item.Quantity:0.##} × {Rs(item.UnitCost)} = {Rs(item.LineTotal)}");
         }
         if (Page == "Pay supplier")

@@ -28,9 +28,9 @@ public sealed partial class CheckoutScreenViewModel
         if (access is { } currentAccess)
         {
             MoneyScreenViewModel? moneyScreen = null;
-            bool Writable() => !_signedOut && !HasOpenBill && _app.BillAccess.Writable &&
-                _app.TillAccess(_actor.StaffId)?.Role == currentAccess.Role && ReferenceEquals(Money, moneyScreen);
-            moneyScreen = new(new ExpenseViewModel(_app.Database, _actor.StaffId, _app.TransactionTime, Writable),
+            bool Writable() => !_signedOut && !HasOpenBill && _app.BillAccess.Writable && ReferenceEquals(Money, moneyScreen);
+            bool CanSubmit() => Writable() && _app.TillAccess(_actor.StaffId)?.Role == currentAccess.Role;
+            moneyScreen = new(new ExpenseViewModel(_app.Database, _actor.StaffId, _app.TransactionTime, CanSubmit),
                 currentAccess.Role, Writable, _app.ActorSessions!, _app.MoneyRest, _hardware.OpenLink);
             Money = moneyScreen;
         }

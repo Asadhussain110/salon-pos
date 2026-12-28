@@ -34,6 +34,11 @@ public sealed partial class ExpenseViewModel
         }).ToArray();
     });
 
+    internal ILookup<Guid, CustomerOpenBill> CollectionBills(bool onlyDue) =>
+        Read<(Guid Customer, CustomerOpenBill Bill)>((db, branch, _) =>
+            LocalMirrors.BillBalances(db, null, branch).Where(x => !onlyDue || x.Bill.Balance > 0).ToArray())
+            .ToLookup(x => x.Customer, x => x.Bill);
+
     public IReadOnlyList<CustomerOpenBill> DueBills(Guid customer, bool hasDues = true) =>
         Read((db, branch, _) => LocalMirrors.BillBalances(db, customer, branch)
             .Select(x => x.Bill).Where(x => !hasDues || x.Balance > 0).ToArray());

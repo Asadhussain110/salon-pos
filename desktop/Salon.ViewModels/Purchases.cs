@@ -46,9 +46,9 @@ public sealed partial class ExpenseViewModel
     public IReadOnlyList<Invoice> Invoices => Read<Invoice>((db, branch, role) =>
         role == "helper" ? [] : Orders(db, branch).ToArray());
 
-    public IReadOnlyList<PurchaseItem> Items(Guid purchaseId) => Read<PurchaseItem>((db, branch, role) =>
+    public IReadOnlyList<PurchaseItem> Items(Guid? purchaseId) => Read<PurchaseItem>((db, branch, role) =>
         role == "helper" ? [] : db.PurchaseItems.AsNoTracking()
-            .Where(x => x.BranchId == branch && x.PurchaseId == purchaseId).ToArray());
+            .Where(x => x.BranchId == branch && (purchaseId == null || x.PurchaseId == purchaseId)).ToArray());
 
     public IReadOnlyList<SupplierBalance> SupplierBalances => Read<SupplierBalance>((db, branch, role) =>
     {

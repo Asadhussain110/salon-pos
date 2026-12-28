@@ -10,17 +10,18 @@ public sealed partial class MoneyScreenViewModel
 
     private void Collections()
     {
-        var query = Input("Customer name or phone", filter ?? "");
+        Input("Customer name or phone", filter ?? "");
         var scope = Options("Customer and bill filter", "Has dues", "All");
         scope.Selected = scope.Choices![onlyDue ? 0 : 1];
         List<MoneyOption> rows = [];
+        var byCustomer = service.CollectionBills(onlyDue);
         foreach (var customer in service.Dues(filter, onlyDue))
         {
             var heading = $"{customer.Name} · {Rs(customer.Amount)}" +
                 (customer.AgeDays is int age ? $" · oldest {age} days" : "");
             history.Add(heading);
-            var bills = service.DueBills(customer.CustomerId, onlyDue);
-            if (bills.Count == 0) rows.Add(new(heading, new Debt(customer, null)));
+            var bills = byCustomer[customer.CustomerId].ToArray();
+            if (bills.Length == 0) rows.Add(new(heading, new Debt(customer, null)));
             foreach (var bill in bills)
             {
                 var detail = $"{bill.BillNo} · {Karachi(bill.CreatedAt)} · balance {Rs(bill.Balance)}";

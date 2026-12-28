@@ -46,12 +46,11 @@ public sealed partial class MoneyScreenViewModel : WindowViewModel
     private Func<Task<bool>>? pending;
     private bool ended, busy, uncertain;
     private string page = "";
-    private readonly bool owner;
     public MoneyScreenViewModel(ExpenseViewModel model, string role, Func<bool> allowed,
         IActorSessionProvider actors, ISalonRestClient server, Action<string> launch)
     {
         service = model; writable = allowed; sessions = actors; rest = server; open = launch;
-        owner = role == "owner";
+        var owner = role == "owner";
         Menu = role switch
         {
             "helper" => ["Cash payout", "Dues"],
@@ -64,7 +63,9 @@ public sealed partial class MoneyScreenViewModel : WindowViewModel
     public IReadOnlyList<string> Menu { get; }
     public IReadOnlyList<MoneyField> Fields => fields.ToArray();
     public IReadOnlyList<string> History => history.ToArray();
-    public bool Empty => history.Count == 0 && Browsing;
+    public bool Empty => history.Count == 0 && Browsing && Page.Length > 0;
+    public bool CanReview => Editing && CanWrite;
+    public bool CanConfirm => Reviewing && CanWrite;
     public string Availability => !writable() ? "Read only. Check licence and finish any open sale." :
         Page == "Salary" ? "Online only. Reconcile any interrupted payment before starting another." :
         "Branch balances are local. Sync all PCs before settling a balance.";
@@ -82,7 +83,12 @@ public sealed partial class MoneyScreenViewModel : WindowViewModel
         set { if (Browsing && value != page && Menu.Contains(value)) { page = value; Reload(); } }
     }
 
-    public bool CanFilter => Page is "Dues" or "Write-off" && fields.Count >= 2;
+    public void Activate()
+    {
+        if (Page.Length == 0 && Menu.Count != 0) Page = Menu[0];
+    }
+
+    public bool CanFilter => (Page is "Dues" or "Write-off") && fields.Count >= 2;
     public ICommand ApplyFilter => Command(() => {
         if (!Browsing || !CanFilter) return;
         filter = fields[0].Optional; onlyDue = fields[1].Selected?.Value as string != "All"; Reload();
@@ -99,6 +105,7 @@ public sealed partial class MoneyScreenViewModel : WindowViewModel
     internal void RefreshAccess()
     {
         if (!writable() && !busy && !uncertain) { pending = null; Summary = ""; }
+        Update(nameof(CanReview)); Update(nameof(CanConfirm));
         Update(nameof(Availability)); Update(nameof(CanWrite)); Update(nameof(Editing)); Update(nameof(Reviewing)); Update(nameof(Browsing));
     }
 
@@ -118,9 +125,9 @@ public sealed partial class MoneyScreenViewModel : WindowViewModel
     public bool HasExtra => Extra != null;
     private void Reload(string? result = null)
     {
-        if (ended) return;
+        if (ended || Page.Length == 0) return;
         if (Page is not ("Dues" or "Write-off")) { filter = null; onlyDue = true; }
-        Clear(); service.ResetError(); Message = "Loading…"; Update();
+        busy = true; Clear(); service.ResetError(); Message = "Loading…"; Update();
         try
         {
             switch (Page)
@@ -134,15 +141,15 @@ public sealed partial class MoneyScreenViewModel : WindowViewModel
             else Message = result;
         }
         catch (Exception) { Clear(); Message = "Unable to load records. Refresh to retry."; }
-        Update();
+        busy = false; Update();
     }
 
     private void ReviewChanges()
     {
-        if (!Editing || !CanWrite) return;
+        if (!CanReview) return;
         try
         {
-            Summary = Page + "\n" + string.Join("\n", fields.Select(f => $"{f.Label}   {f.Selected?.Label ?? f.Text}"));
+            Summary = Page + "\n" + string.Join("\n", fields.Select(f => $"{f.Label}   {FormatReview(f)}"));
             pending = prepare!();
             Message = null;
         }
@@ -174,7 +181,11 @@ public sealed partial class MoneyScreenViewModel : WindowViewModel
                 else Message += " Reconcile before signing out or starting another payment.";
             }
         }
-        catch (Exception) { Message = "Check the result before trying again."; }
+        catch (Exception)
+        {
+            Message = "Check the result before trying again.";
+            if (!uncertain) pending = null;
+        }
         finally { busy = false; Update(); }
     }
 
@@ -186,13 +197,23 @@ public sealed partial class MoneyScreenViewModel : WindowViewModel
     private static string Rs(decimal value) => $"Rs {MoneyFormatter.Format(value)}";
     private static Func<Task<bool>> Local(Func<bool> save) => () => Task.FromResult(save());
 
+    private static string FormatReview(MoneyField field)
+    {
+        if (field.Selected != null) return field.Selected.Label;
+        if (field.Label.Contains("(PKR") && field.Optional != null) return Rs(field.Number());
+        return field.Text;
+    }
+
     private void Expenses()
     {
         if (Page == "Categories")
         {
             var code = Input("Unused 5xxx code"); var name = Input("Category name");
             history.AddRange(service.CustomCategories.Select(c => $"{c.Code}  {c.Name}"));
-            prepare = () => Local(() => service.AddCategory(code.Text, name.Text));
+            prepare = () => {
+                var number = code.Text; var title = name.Text;
+                return Local(() => service.AddCategory(number, title));
+            };
             return;
         }
         if (Page == "Payables")

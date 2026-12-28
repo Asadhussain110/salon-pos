@@ -6,17 +6,17 @@
         <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" TextWrapping="Wrap" FontWeight="Bold"
                    AutomationProperties.LiveSetting="Assertive" Margin="0,6"/>
         <StackPanel DockPanel.Dock="Left" Width="180" Margin="0,0,12,0" IsEnabled="{Binding Browsing}">
-            <ComboBox ItemsSource="{Binding Menu}" SelectedItem="{Binding Page}" AutomationProperties.Name="Money menu"/>
-            <Button Command="{Binding Refresh}" Content="Refresh"/>
+            <ComboBox ItemsSource="{Binding Menu}" SelectedItem="{Binding Page, Mode=TwoWay}" ToolTip="Choose a money screen" AutomationProperties.Name="Money menu"/>
+            <Button Command="{Binding Refresh}" Content="Refresh" ToolTip="Reload local records and clear the current form"/>
         </StackPanel>
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
                 <TextBlock Text="{Binding Page}" FontSize="22" FontWeight="SemiBold"/>
                 <StackPanel Visibility="{Binding Reviewing, Converter={StaticResource Visible}}">
                     <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Margin="4,12"/>
                     <WrapPanel>
                         <Button Command="{Binding Cancel}" Content="Cancel" IsEnabled="{Binding CanCancel}"/>
-                        <Button Command="{Binding Confirm}" Content="{Binding ConfirmText}" IsEnabled="{Binding CanWrite}"/>
+                        <Button Command="{Binding Confirm}" Content="{Binding ConfirmText}" IsEnabled="{Binding CanConfirm}"/>
                     </WrapPanel>
                 </StackPanel>
                 <StackPanel Visibility="{Binding Browsing, Converter={StaticResource Visible}}">
@@ -37,7 +37,7 @@
                         <Button Command="{Binding ApplyFilter}" Content="Apply filter" Visibility="{Binding CanFilter, Converter={StaticResource Visible}}"/>
                         <Button Command="{Binding Extra}" Content="{Binding ExtraText}" Visibility="{Binding HasExtra, Converter={StaticResource Visible}}"/>
                         <Button Command="{Binding Review}" Content="Review" IsEnabled="{Binding CanWrite}"
-                                Visibility="{Binding Editing, Converter={StaticResource Visible}}"/>
+                                Visibility="{Binding CanReview, Converter={StaticResource Visible}}"/>
                     </WrapPanel>
                     <TextBlock Text="No records to show." Visibility="{Binding Empty, Converter={StaticResource Visible}}"/>
                     <ItemsControl ItemsSource="{Binding History}">
