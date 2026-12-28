@@ -18,14 +18,18 @@ public interface ISalonRestClient
 
 public sealed class SalonRestException : Exception
 {
+    internal static string SafeDetail(string table, string? message) =>
+        table is "salary_payments" or "staff_pay" or "staff_advances"
+            ? "Staff payment request failed." : SyncErrorText.Redact(message);
+
     public SalonRestException(string table, HttpStatusCode statusCode, string? postgresCode = null, string? serverMessage = null, bool licenseLocked = false, string operation = "Push to")
-        : base($"{operation} {table} failed with HTTP {(int)statusCode} ({statusCode}): {SyncErrorText.Redact(serverMessage)}")
+        : base($"{operation} {table} failed with HTTP {(int)statusCode} ({statusCode}): {SafeDetail(table, serverMessage)}")
     {
         Table = table;
         StatusCode = statusCode;
         PostgresCode = postgresCode;
         LicenseLocked = licenseLocked;
-        SafeMessage = SyncErrorText.Redact(serverMessage ?? $"HTTP {(int)statusCode} {statusCode}");
+        SafeMessage = SafeDetail(table, serverMessage ?? $"HTTP {(int)statusCode} {statusCode}");
     }
 
     public string Table { get; }

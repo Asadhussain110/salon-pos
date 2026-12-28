@@ -69,10 +69,10 @@ public static class DeadLetters
             resolutions.TryGetValue(row.Seq, out var resolution);
             return new DeadLetterEntry(row.Seq, row.Id, row.Table, row.Op, row.RecordId,
                 row.Status == "dead" ? row.ErrorClass ?? "unknown" : "dependency",
-                row.Status == "dead" ? SyncErrorText.Redact(row.ErrorMessage) : "Blocked by a dead or missing parent; retry or resolve the parent first.",
+                row.Status == "dead" ? SalonRestException.SafeDetail(row.Table, row.ErrorMessage) : "Blocked by a dead or missing parent; retry or resolve the parent first.",
                 row.Attempts, row.CreatedAt,
                 row.ActorStaffId, names.TryGetValue(row.ActorStaffId, out var actor) ? actor : null,
-                resolution != default, resolution == default ? null : resolution.Note,
+                resolution != default, resolution == default || row.Table == "staff_advances" ? null : resolution.Note,
                 resolution == default ? null : names.TryGetValue(resolution.Actor, out var resolver) ? resolver : null,
                 resolution == default ? null : resolution.At);
         }).ToList();

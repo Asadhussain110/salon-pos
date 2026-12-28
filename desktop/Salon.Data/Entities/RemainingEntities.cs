@@ -64,4 +64,7 @@ public sealed record AttendanceLog(
 [Table("staff_advances")]
 public sealed record StaffAdvance(
     Guid Id, Guid StaffId, Guid BranchId, Guid DeviceId, decimal Amount, string Method, string? Note,
-    DateTimeOffset CreatedAt, Guid? CreatedBy, DateTimeOffset SyncedAt);
+    DateTimeOffset CreatedAt, Guid? CreatedBy, DateTimeOffset SyncedAt)
+{
+    public override string ToString() => "Staff advance";
+}

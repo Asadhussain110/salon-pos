@@ -10,19 +10,19 @@ namespace Salon.Data;
 public static class LocalCashPayments
 {
     public static Guid Record(LocalDatabase database, Guid tillSessionId, decimal amount,
-        DateTimeOffset paidAt, Guid actorStaffId)
+        DateTimeOffset paidAt, Guid actorStaffId, Guid? paymentId = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         if (amount <= 0 || decimal.Round(amount, 2) != amount)
             throw new ArgumentOutOfRangeException(nameof(amount), "Cash paid must be positive with at most two decimals.");
 
-        var id = UuidV7.NewGuid();
+        var id = paymentId ?? UuidV7.NewGuid();
         using var transaction = database.BeginWriteTransaction();
         using var command = database.Connection.CreateCommand();
         command.Transaction = transaction.Transaction;
         command.CommandText = """
             insert into local_cash_payments (id, amount, paid_at, till_session_id, actor_staff_id)
-            values ($id, $amount, $paidAt, $session, $actor);
+            values ($id, $amount, $paidAt, $session, $actor) on conflict(id) do nothing;
             """;
         command.Parameters.AddWithValue("$id", id.ToString());
         command.Parameters.AddWithValue("$amount", amount.ToString("0.00", CultureInfo.InvariantCulture));

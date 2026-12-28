@@ -195,6 +195,8 @@ public sealed partial class CheckoutSaveTests
         {
             await ExecuteAsync("""
                 delete from journal_entries where branch_id=@b;
+                delete from salary_payments where branch_id=@b;
+                delete from staff_advances where branch_id=@b;
                 delete from receivable_writeoffs where branch_id=@b;
                 delete from receivable_payments where branch_id=@b;
                 delete from bill_payments where branch_id=@b;

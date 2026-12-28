@@ -4876,3 +4876,25 @@ Owner excluded in-session reviewers. Switched to self-critic on the checkpoint a
 8. ADR-002 cash markers on this PC, privacy and retry proof.
 9. Four mutations and serial verification including filtered scan, trace and hashes.
 10. Self-critique per owner, refine, update records and rebuild filtered graph.
+
+### 8.3 iteration 81 self-critique and refinement
+
+Switched to self-critic after verification. Owner excluded in-session reviewers. Reviewed 4af98e3 through checkpoint 7159c96 and the remaining desktop diff including both new files. Evidence starts at TEST_EVIDENCE.md line 17122. The first four rows are deliberately injected faults, restored and rechecked on the 14-test filter.
+
+| ID | Severity | Location, reproduction, evidence and disposition |
+|---|---|---|
+| C83-1 | CRITICAL mutation | Receivables.cs:55 FIN-14. Limiting denial to helpers lets the manager write off 750. FIN15_DuesWriteOff:62 returned true. Restored owner-only predicate. Direct manager and helper inserts also fail 42501 in FIN14_ReceivableHarness. |
+| C83-2 | HIGH mutation | Receivables.cs:64 K5. Add one rupee to the bill bound. FIN14_PartialCollectionAndOverpayment:33 accepted 500.01 against 500 for all roles. Restored strict bill and customer checks under the write lock. |
+| C83-3 | HIGH mutation | StaffPayments.cs:76 FIN-17 ADR-002. Omit salary from markers. FIN17_PayHarness:133 expected 3650 and got 4650. Restored positive net cash for all three kinds. |
+| C83-4 | CRITICAL mutation | StaffPayments.cs:70 FIN-17. Trace the net. FIN17_PayPrivacy:73 detected the synthetic amount twice across retry. Removed trace and verified the restored SHA256, error text and dead-letter projection. |
+| C83-5 | LOW fixed | CONTRACT.md:80–81 FIN-14. The matrix denied helper collection and omitted manager read of write-offs. Corrected using /02:2111–36. Helper push and owner write-off pass in FIN14_ReceivableHarness. |
+| C83-6 | MEDIUM fixed | StaffPaymentTests.cs:56 FIN-17. The first trace capture required a missing assembly. One failure in 14. A test-only TraceListener subclass captures actual output without adding a dependency. FIN17_PayPrivacy passes and catches C83-4. |
+
+### 3.2 checklist for 8.3
+
+- Spec YES. Trace AUTO FIN-14 through FIN-17 and ATT-11. SQL /02:686–714, 833–867, 1361–1387, 1480–1507, 1594–1615, 2111–2141 and /04 G6, G7, I12–14. D1, D4, D6, K5 and K9 applied. No 1.9 additions. Trace still exits 1 on 43 other IDs.
+- Money YES. FIN14_ReceivableHarness checks 700 sale, 250 cash, 100 write-off, 350 due, 5250 drawer, 700 unchanged revenue, 5900 debit 100, balanced trial and replay. FIN14_PartialCollectionAndOverpayment and BIL17_K9_Block cover void denials. FIN17_PayHarness checks 200 advance, 1200 gross less 200 recovered, 150 commission and 30 noncash bonus. Account 1300 clears. Drawer 4800 then 3650 local and online, trial difference zero, exactly three salary rows on replay. No production money update/delete. Prior bill arithmetic and closing scenarios in full suite.
+- Sync YES for injected outbox abort on write-off and advance, pending bill dependency, actual repeated pushes and lost successful response. The same order recreates the missing marker once. No local salary entity, salary outbox, staff_pay or salary pull. Existing crash, multi-PC, clock, classification, licence and encryption regression suite passed. New Drive restore N/A. Disconnected K5, helper visibility, in-memory retry and manual deduction limits recorded in OPEN_QUESTIONS.
+- Security YES for owner, manager and helper local guards, SQL role denials, branch device, validation, encoded reminder, trace and listing privacy. Licence gate tested. Filtered source scan clean. Separate binary credential scan NO. No new vendor, activation or licence-state logic. Attendance YES for independent manual amounts and no payroll inputs from punches. Portal and function changes N/A.
+- Quality YES for solution build, serial suites, shared money, staff, normalization, till and mirror logic and four caught mutations. No separate lint target. UI states, live WPF, external services, independent review and performance measurement N/A for this ViewModel iteration. F29 retains the full-table mirror issue for slice 14.
+- No remaining critical or high finding. Open counts unchanged at 5 medium and 28 low.
