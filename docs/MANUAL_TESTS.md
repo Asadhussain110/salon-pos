@@ -116,3 +116,8 @@ No human or live-runtime evidence exists yet for:
 1. Before confirming withdrawals, press F5. Counting stays closed and no error appears. After a branch session sync, save a counted top-up on PC2, then verify both PCs show the same total. Confirm the device and staff in the local test records.
 2. In a separate fixture where both devices cached the main flag offline, open with different counts and enter cash. Sync one PC and then the other. Refresh the losing till and verify the unused-count warning, the winning count, and exactly one posting per movement.
 3. Close offline. Remove the closing manager's branch access on the test server and reconnect. Check the access warning. Sign in as a different manager on the main PC, select the paused close, verify the locked count and complete it. Pull on PC2, go offline and compare the exact server result. Only owners should see an alert if another movement arrives late.
+### Slice 7 unverified by a human
+
+- WPF till click-through - not yet run by a human. Follow the Slice 7 desktop till on Windows steps, including keyboard, focus, touch and scaling.
+- Physical two-PC test - not yet run by a human. Follow the Slice 7 and 7.5 steps on two configured Windows test PCs with synthetic local data.
+- Real cash drawer - not yet run by a human. Follow Checkout hardware steps 3-4 with the configured drawer.

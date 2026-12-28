@@ -4777,3 +4777,16 @@ Each hash matches the pre-mutation file and git has no diff in those files. Prob
 | LOW | 33 | 5 | **28** (prior 23 + R7-12 slice 9; R7-13/14/16/17 slice 14) |
 
 Final serial verification after probes were deleted: full .NET `Failed: 0, Passed: 676, Skipped: 0, Total: 676` (exit 0, 2 min 40 s); `test_functions.ps1` `ok | 43 passed | 0 failed` with `18/18 tables` unchanged (exit 0). Verdict: R7-1 through R7-17 PASS; remediation 7.5 is verified by this independent re-check; slice 7 remains for owner exit decision/tag, which this session did not create.
+## Slice 7 close-out - iteration 78
+
+Independent re-check of remediation passed R7-1 through R7-17. Zero open CRITICAL or HIGH. The five open MEDIUM items have owners and reasons in the table below.
+
+| MEDIUM | Owner | Reason |
+|---|---|---|
+| F29 | Slice 14 | Measure and bound full-table dues/open-bill mirror reads. |
+| R3RR-5 | Slice 14 | Bound pending-outbox reads with keyset pagination while preserving blocked dependencies. |
+| X3-4 | Slice 14 | Design and measure immediate canonical field merging after ID remap for two-PC unsent edits. |
+| C63B-1 | Slice 14 | Measure and bound customer search that materializes active customers before filtering. |
+| C61-3 | Slice 14 | Measure push/pull serialization and separate network I/O from local write gating where safe. |
+
+Self-critique confirmed the serial gates and protected hashes. Human WPF, two-PC and real drawer checks remain unverified. No code or test changes in this close-out.
