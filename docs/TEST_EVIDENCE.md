@@ -17475,3 +17475,86 @@ Filtered graph update, navigation only.
 [graphify watch] Rebuilt: 5118 nodes, 13911 edges, 256 communities
 [graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
 ~~~
+
+## Iteration 82 | Slice 8.4 | Windows money screens
+
+Serial local harness, SDK 10.0, mock JWTs. Baseline setup, functions, then desktop test. Excerpts from command output.
+
+~~~text
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+ok | 43 passed | 0 failed (20s)
+
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+Passed!  - Failed:     0, Passed:   695, Skipped:     0, Total:   695, Duration: 2 m 20 s - Salon.Tests.dll (net10.0)
+~~~
+
+Temporarily included Salary in the manager menu. Ran dotnet test Salon.slnx --no-restore --filter FullyQualifiedName~FIN14_MoneyRoute. Expected mutation exit 1. Restored original bytes in finally and verified the hash again at handoff. The screen tests caught a second immediate attempt on failure and the hidden empty state after settlement. Final focused command used FullyQualifiedName~Money.
+
+~~~text
+Failed FIN-14 FIN-17 UXX-03: current role controls money menu and session(role: "manager") [315 ms]
+Expected: False
+Actual:   True
+Failed!  - Failed:     1, Passed:     2, Skipped:     0, Total:     3, Duration: 8 s - Salon.Tests.dll (net10.0)
+Restored 02EB3B5C6B1B6EDBB9D3B7393BCE8B1F0599FB98BFE478F75E910CAE79605BC9
+Passed!  - Failed:     0, Passed:    16, Skipped:     0, Total:    16, Duration: 9 s - Salon.Tests.dll (net10.0)
+~~~
+
+A repeat after the earlier green run found the local test DB offline. Stopped that run, reran the local fixture bootstrap to HTTP 200, then ran dotnet build Salon.App/Salon.App.csproj --no-restore, dotnet test Salon.slnx --no-restore and tools/test_functions.ps1 in series. Closed the waiting setup wrapper after verification. The clean desktop suite finished before the function suite began.
+
+~~~text
+Npgsql.NpgsqlException : Failed to connect to 127.0.0.1:5433
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:15.63
+Passed!  - Failed:     0, Passed:   703, Skipped:     0, Total:   703, Duration: 6 m 28 s - Salon.Tests.dll (net10.0)
+ok | 43 passed | 0 failed (35s)
+
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+~~~
+
+Windows STA fixture smoke. Loaded built MoneyView with the checkout seed, fake actor and REST adapters and disabled external link launcher. Changed the combo selection for each permitted menu item. Entered an expense through the visible text boxes, invoked Review, Cancel, Review and Confirm and checked one local row. Used installed Roslyn with compiled dependencies after standalone SDK restore failed. Shell identity and role changes run separately in FIN14_MoneyRoute. Owner checklist, live reminder delivery and two physical PCs unverified.
+
+~~~text
+owner menu loaded 10 pages
+Expense review, cancel and confirm: 1 local expense
+manager menu loaded 7 pages
+helper menu loaded 2 pages
+~~~
+
+tools/check_sql_hashes.ps1, tools/scan_secrets.ps1 and tools/trace.py. Scan and trace used the filtered source snapshot from PROGRESS.md. Trace exit 1 across the project.
+
+~~~text
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+SECRET SCAN: clean (392 files scanned, 15 rules)
+Found 131 requirement IDs
+  FIN-09: AUTO test in desktop\Salon.Tests\ExpenseTests.cs
+  FIN-10: AUTO test in desktop\Salon.Tests\ExpenseTests.cs
+  FIN-11: AUTO test in desktop\Salon.Tests\MoneyRouteTests.cs
+  FIN-12: AUTO test in desktop\Salon.Tests\MoneyRouteTests.cs
+  FIN-13: AUTO test in desktop\Salon.Tests\MoneyRouteTests.cs
+  FIN-14: AUTO test in desktop\Salon.Tests\CheckoutPaymentTests.cs
+  FIN-15: AUTO test in desktop\Salon.Tests\LocalMirrorParityTests.cs
+  FIN-16: AUTO test in desktop\Salon.Tests\MoneyRouteTests.cs
+  FIN-17: AUTO test in desktop\Salon.Tests\MoneyRouteTests.cs
+  UXX-01: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+  UXX-02: AUTO test in desktop\Salon.Tests\MoneyRouteTests.cs
+  UXX-03: AUTO test in desktop\Salon.Tests\BrandingFeatureTests.cs
+FAIL: 43 requirement(s) not covered by any test:
+~~~
+
+Filtered graph rebuild. Existing warning in an unrelated mobile header.
+
+~~~text
+  warning: 1 file(s) had syntax errors and may be partially extracted: mobile/linux/runner/my_application.h (first error at line 18, no symbols extracted)
+[graphify watch] Rebuilt: 5251 nodes, 14212 edges, 243 communities
+[graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+~~~

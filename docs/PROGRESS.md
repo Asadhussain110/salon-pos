@@ -13,7 +13,7 @@
 | 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | done (tag slice-5-done, created once 2026-12-12) | 16 | 2026-12-12 |
 | 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | done (tag slice-6-done) | 19 (through close-out 71) | 2026-12-17 |
 | 7 | Desktop till (open/close/approve, top-up, withdrawal, multi-PC late records) | done (tag slice-7-done) | 7 (through close-out 78) | 2026-12-28 |
-| 8 | Desktop money screens (payouts, expenses, payables, suppliers/purchases, dues, write-off, advances, salary/commission, void) | in progress, 8.3 ViewModel and harness | 3 | 2026-12-28 |
+| 8 | Desktop money screens (payouts, expenses, payables, suppliers/purchases, dues, write-off, advances, salary/commission, void) | 8.4 WPF implemented, awaiting slice 8 review | 4 | 2026-12-28 |
 | 9 | Desktop staff, commission rules, schedules, leaves, PIN/fingerprint attendance, enrolment | todo | 0 | - |
 | 10 | Desktop owner reports + data export | todo | 0 | - |
 | 11 | Desktop backup/restore, auto-update client | todo | 0 | - |
@@ -22,7 +22,8 @@
 | 14 | Hardening (E1-E8, perf, a11y, installer, docs) | todo | 0 | - |
 
 ## Iteration Counter
-- Total iterations used: 81 of 250 (169 remaining).
+- Total iterations used: 82 of 250 (168 remaining).
+- Slice 8.4 from 5acc00a, desktop +748/-12 including tests and XAML. Five screen and integration commits. No push or tag.
 - Slice 8.3 from 4af98e3, checkpoint 7159c96. Desktop +462/-24 including tests and fixtures, 486 touched. No push or tag.
 - Slice 8.2 from 6ba6ccf, checkpoint eee9b9b. Desktop +361/-11 with fixtures and tests, 372 touched.
 - Slice 8.1 from 94bf1c6, checkpoint d25c5a1. Desktop, migration and harness +427/-9 including tests, 436 touched. No tag or push.
@@ -43,10 +44,10 @@
 - 6.10 from cb8751b: desktop +333/-70, 403 touched including XAML and tests. Checkpoints 12d56e0 (local write and remap) and 752f601 (Windows dialog and delayed sync regression).
 - Forward estimate recorded at 6.9 (owner-directed, 2026-12-08 amendment): 69 used + ~138 remaining = ~207/250, ~43 headroom. Remaining breakdown is the envelope in BUDGET_AMENDMENT.md (6=18; 7=10; 8=18; 9=14; 10=10; 11=12; 12=16; 13=12; 14=14; remediation/regression 25). This replaces the old 56-remaining / 101-of-100 estimate, which the owner judged too low for slices 6-14. Planning figures, not commitments; the cap is a ceiling, not a target. Estimates do not permit skipped verification or weakened tests.
 
-## Requirement Coverage (trace.py, 2026-12-28, 8.3)
-131 requirements, 88 AUTO, 0 manual, 43 uncovered. Exit 1. FIN-14 through FIN-17 trace AUTO. StaffPaymentTests adds FIN-16 and FIN-17.
+## Requirement Coverage (trace.py, 2026-12-28, 8.4)
+131 requirements, 88 AUTO, 0 manual, 43 uncovered. Exit 1. All FIN-09 through FIN-17 and UXX-01 through UXX-03 have AUTO matches. Project gaps unchanged.
 
-## Defect Counts by Severity (2026-12-28 slice 8 iteration 8.3, see CRITIC_LOG.md)
+## Defect Counts by Severity (2026-12-28 slice 8 iteration 8.4, see CRITIC_LOG.md)
 | Severity | Open | Closed in remediation |
 |----------|------|-----------------------|
 | CRITICAL/BLOCKER | 0 | C73-3 |
@@ -55,7 +56,11 @@
 | LOW/MINOR | 28 | R7-8..11 and R7-15 closed. Prior 23 plus R7-12 (slice 9), R7-13/14/16/17 (slice 14). Reasons in CRITIC_LOG.md. |
 | UNTRIAGED | 0 | none |
 
-## Last verification summary (2026-12-28, 8.3)
+## Last verification summary (2026-12-28, 8.4)
+
+Restored menu after manager salary mutation. 16 focused, 703/703 desktop and 43/43 local functions, 18/18 fixture tables unchanged. Salon.App 0 warnings and errors. Five hashes and filtered secret scan clean. Windows WPF fixture loaded 10 owner, 7 manager and 2 helper pages and saved one reviewed expense after cancellation. Owner checklist not yet run. Review permission refresh and uncertain pay before close-out. See TEST_EVIDENCE.md iteration 82.
+
+## Earlier checks (2026-12-28, 8.3)
 
 Baseline 43 functions and 687 desktop. Final build clean, 14 focused, 695/695 desktop, 43/43 functions, 18/18 central tables unchanged. Four mutations caught and restored. Five hashes and filtered source scan passed. See TEST_EVIDENCE.md iteration 81. Real local PostgREST and mock JWTs verified dues, till, ledger, permissions and replay. Payment retry after a lost response uses the same in-memory order. ADR-002 keeps owner pay online and the cash estimate local. For K5 and role visibility limits see OPEN_QUESTIONS. WPF pending.
 
@@ -146,7 +151,7 @@ Query the existing graph before reading large files. Rebuild in a temporary sour
 ```powershell
 $repo = (Get-Location).Path
 $py = "C:\Users\Asad\AppData\Local\Programs\Python\Python313\python.exe"
-& $py -m graphify query "ExpenseViewModel Receivables PayOrder LocalCashPayments CheckoutScreenViewModel" --budget 400
+& $py -m graphify query "MoneyScreenViewModel ExpenseViewModel PayOrder CheckoutScreenViewModel MoneyView" --budget 400
 $snapshot = Join-Path $env:TEMP ('salon-graph-' + [guid]::NewGuid().ToString('N'))
 $excluded = '(?i)(^|[\\/])(?:\.env[^\\/]*|env(?:\.[^\\/]*)?|[^\\/]+\.env(?:\.[^\\/]*)?)(?:[\\/]|$)'
 foreach ($relative in (git -c core.quotepath=false ls-files --cached --others --exclude-standard)) {
@@ -173,13 +178,13 @@ if ($LASTEXITCODE -eq 0) {
     }
 }
 ```
-Iteration 81 rebuilt the filtered source snapshot with 5118 nodes, 13911 edges, 256 communities. The existing mobile Linux header warning remains. See TEST_EVIDENCE.md.
+Iteration 82 rebuilt the filtered source snapshot. 5251 nodes, 14212 edges, 243 communities. Existing mobile Linux header warning. See TEST_EVIDENCE.md.
 
 ## NEXT ACTION
-Slice 8.4, iteration 82, STEP 0. Run local setup and serial baseline. Start desktop/Salon.Tests/MoneyRouteTests.cs with FIN14_MoneyRoute using TillRouteTests.cs as the session and licence pattern. Wire WPF money navigation and commands by role, including purchase costs, negative stock warnings, dues filters and reminder, owner write-off and pay. Preserve the same PayOrder on retry and show the reconciliation warning after uncertainty. Check OPEN_QUESTIONS for branch and directory limits.
+slice 8 review
 
 ## How to Resume (fresh session)
-Read AGENTS.md, PROGRESS.md, CRITIC_LOG.md and the required MASTER_PROMPT sections. Use Windows PowerShell 5.1, process-local SDK 10.0.400, and the local serial harness with mock JWTs. Run tools/harness/setup_harness.ps1 to load 006, tools/test_functions.ps1, then dotnet test Salon.slnx --no-restore in desktop. Use the filtered snapshot for scan, trace and graph. Keep environment files excluded. The next iteration starts at 82/250.
+Read AGENTS.md, PROGRESS.md, CRITIC_LOG.md and the required MASTER_PROMPT sections. Use Windows PowerShell 5.1, process-local SDK 10.0.400, and the local serial harness with mock JWTs. Run tools/harness/setup_harness.ps1 to load 006, tools/test_functions.ps1, then dotnet test Salon.slnx --no-restore in desktop. Use the filtered snapshot for scan, trace and graph. Keep environment files excluded. Start iteration 83/250 with STEP 0 for slice 8 review. Read docs/CRITIC_LOG.md iteration 82 and desktop/Salon.Tests/MoneyRouteTests.cs first. Recheck FIN14_MoneyRoute, FIN17_MoneyRetry, branch visibility and partial settlements. Reconcile scope with docs/MANUAL_TESTS.md and docs/OPEN_QUESTIONS.md before any close-out decision. Hold at slice 8.
 
 ## Slice 6 close-out — iteration 71
 

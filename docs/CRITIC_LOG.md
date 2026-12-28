@@ -4898,3 +4898,37 @@ Switched to self-critic after verification. Owner excluded in-session reviewers.
 - Security YES for owner, manager and helper local guards, SQL role denials, branch device, validation, encoded reminder, trace and listing privacy. Licence gate tested. Filtered source scan clean. Separate binary credential scan NO. No new vendor, activation or licence-state logic. Attendance YES for independent manual amounts and no payroll inputs from punches. Portal and function changes N/A.
 - Quality YES for solution build, serial suites, shared money, staff, normalization, till and mirror logic and four caught mutations. No separate lint target. UI states, live WPF, external services, independent review and performance measurement N/A for this ViewModel iteration. F29 retains the full-table mirror issue for slice 14.
 - No remaining critical or high finding. Open counts unchanged at 5 medium and 28 low.
+
+## Iteration 82 • 8.4 plan
+
+1. FIN-14 MoneyRouteTests against the current checkout session and branch.
+2. FIN-17 role matrix and manager salary mutation.
+3. UXX-03 CheckoutTill and CheckoutView role menu with current licence.
+4. D1 MoneyScreenViewModel review, confirmation, cancel and single submission.
+5. FIN-09–11 payouts, expenses, categories and payable_payments under K5.
+6. FIN-12–13 suppliers, purchases, purchase_items, equipment and K7 warnings.
+7. FIN-14–15 customer and bill filters, receipt, reminder and owner write-off with K9.
+8. FIN-16–17 staff_advances and private online salary_payments under D4.
+9. UXX-01–03 formatter, Karachi dates, visible states and manual owner script.
+10. Verify serial local gates, critique the diff, record evidence and stop at review.
+
+## Iteration 82 • 8.4 critique
+
+Switched to reviewer mode after verification. Reviewed the desktop diff against 1.5, FIN-09 through FIN-17, D1, D4, K5, K7, K9, the role mutation and local fixtures.
+
+| ID | Severity | Location and reproduction | Result and disposition |
+|---|---|---|---|
+| C84-1 | CRITICAL mutation | MoneyScreenViewModel.cs:57, FIN-17. Move Salary into the manager menu. | FIN14_MoneyRoute manager expected false and got true at MoneyRouteTests.cs:33. Restored source by hash. All three roles pass. |
+| C84-2 | HIGH fixed | MoneyScreenViewModel.cs:163, FIN-17. Submit twice with an immediately failing REST client. | FIN17_MoneyRetry originally recorded two calls. Set busy before yielding and keep the exact order after dispatch. Test now checks one call followed by identical retry bytes. |
+| C84-3 | MEDIUM fixed | MoneyScreenViewModel.cs:66, UXX-03. Collect the last balance and refresh. | FIN15_MoneyDues expected true and got false when the success notice hid the empty state. Fixed the predicate. The same test now passes. |
+| C84-4 | MEDIUM fixed | MoneyDues.cs:16 and MoneyPurchases.cs:35, FIN-12/15. A separate mirror read per customer or invoice multiplied work on the UI thread. | The screen now indexes one branch read per collection. FIN12_MoneyPurchase and FIN15_MoneyDues pass. The broader full-mirror cost is tracked in F29. |
+| C84-5 | MEDIUM fixed | MoneyRouteTests.cs:39, UXX-03. The first route test checked menu membership without activating every form. | FIN14_MoneyRoute now loads every permitted page and asserts fields and no load error. Compiled MoneyView separately loaded 10/7/2 pages with mocked services. |
+
+### Section 3.2
+
+- Spec YES for FIN-09 through FIN-17, UXX-01–03. Fixture names and SQL hashes in TEST_EVIDENCE. No new queries against server tables. The existing expense, purchase, receivable, advance and salary services own inserts. No 1.9 work or void changes.
+- Money YES for linked receipts and write-offs, owner gross, net and deduction, supplier item extension, credit and residual balances, excess payment rejection, stale sessions and duplicate confirmation. Prior balance, ledger replay, till, credit, void guard, rounding and fault suites remain in the full run. No updates or deletes on financial rows. All final E scenarios N/A to this UI step.
+- Sync YES for existing local transaction and replay tests and same-intent retry. K5 checks local outstanding amounts. K7 uses pulled stock warnings. No new sync protocol, encrypted storage, backup or restore changes. Multi-PC disconnect checks and process restart reconciliation remain manual.
+- Permissions YES for role menus, manager mutation, session disposal, read-only guards and private owner payment. Local policy regression coverage in desktop and functions. Filtered source scan YES. Separate binary credential scan NO. No changes to activation, device enforcement, portal, attendance or mobile, N/A. Reminder tests capture the encoded link without sending.
+- Quality YES for focused and complete suites, build, WPF fixture, shared decimal formatter, Karachi timestamps, confirmation and locked retry. Network status is inherited from the shell, salary shows the online requirement. Physical scaling, touch, keyboard and large-branch speed unmeasured. See MANUAL_TESTS.md. No independent agent was used.
+- No new unresolved critical or high finding. Existing five medium and 28 low entries retained for review.
