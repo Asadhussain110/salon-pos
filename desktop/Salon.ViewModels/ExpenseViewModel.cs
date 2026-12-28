@@ -4,7 +4,7 @@ using Salon.Data;
 
 namespace Salon.ViewModels;
 
-public sealed class ExpenseViewModel(LocalDatabase database, Guid actor, TimeProvider clock, Func<bool> canWrite)
+public sealed partial class ExpenseViewModel(LocalDatabase database, Guid actor, TimeProvider clock, Func<bool> canWrite)
 {
     public string? Error { get; private set; }
     private sealed class Refusal(string message) : Exception(message);

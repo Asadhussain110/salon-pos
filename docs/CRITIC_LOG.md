@@ -4829,3 +4829,15 @@ Mutation cases are intentional probes, not open defects. Open counts remain 0 cr
 - Security YES for scoped permissions, including allowed helper push, forged requests, manager expense, owner category, own-row GET and wrong-branch refusal. Input tests cover precision, range, long description, invalid methods and ASCII codes. Scanner clean on filtered source. NO separate binary scan. Vendor portal, external identity and new activation paths N/A.
 - Licensing YES at the injected write gate, including rejected expense, category and payment. No new licence states. Attendance, staff administration, admin portal and function changes N/A.
 - Quality YES for build with compiler checks, tests, shared staff and money rules, and mutations. No separate lint command configured for these changes. WPF screens, performance targets and independent review N/A for 8.1. No UI run. Graph is navigation only.
+
+### 8.2 iteration 80 plan
+1. STEP 0 local setup, functions then desktop, evidence in iteration 80.
+2. FIN-12 PurchaseTests first, cover 1.5 and SQL 02:2067,2125 manager/owner only.
+3. LocalSchema and LocalWriteSession for supplier drafts outside D4 pull, explicit insert and update push.
+4. Extend ExpenseViewModel transaction and staff checks for suppliers and branch balances.
+5. K6 derive totals from rounded purchase_items, order suppliers → purchases → children.
+6. K5 payable_payments at creation or later under the immediate transaction. Checkpoint 1–3.
+7. K7 warnings on local negative stock. Server 02:1470 owns stock_movements.
+8. FIN-13 harness check 1500, FIN-12 three payments, 2000, RLS and replay.
+9. Mutate total, permission and excess guard. Serial gates and filtered graph.
+10. Self-critique per owner, record findings, hand off WPF to 8.4.

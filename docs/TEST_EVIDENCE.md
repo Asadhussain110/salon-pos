@@ -16825,3 +16825,46 @@ Tip: run with --obsidian for full node-level detail.
 Code graph updated. For doc/paper/image changes run /graphify --update in your AI assistant.
 Tip: set GEMINI_API_KEY or GOOGLE_API_KEY to use Gemini for semantic extraction.
 ~~~
+
+## Iteration 80 — slice 8.2 (2026-12-28)
+PowerShell, serial local mock JWT stack. STEP 0 excerpts. System SDK selection failed (8 only), used process-local 10.0.400 for desktop.
+
+~~~text
+tools/harness/setup_harness.ps1
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+tools/test_functions.ps1
+ok | 43 passed | 0 failed (19s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+desktop dotnet --version
+10.0.400
+dotnet test Salon.slnx --no-restore
+Passed!  - Failed:     0, Passed:   683, Skipped:     0, Total:   683, Duration: 2 m 35 s - Salon.Tests.dll (net10.0)
+~~~
+~~~text
+sal80red
+desktop\Salon.Tests\PurchaseTests.cs(15,24): error CS1061: 'ExpenseViewModel' does not contain a definition for 'SaveSupplier' and no accessible extension method 'SaveSupplier' accepting a first argument of type 'ExpenseViewModel' could be found (are you missing a using directive or an assembly reference?) [desktop\Salon.Tests\Salon.Tests.csproj]
+sal80first
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:02.32]     FIN-12 K6 K5: line totals, supplier balances and immediate payment share one transaction [FAIL]
+  Failed FIN-12 K6 K5: line totals, supplier balances and immediate payment share one transaction [1 s]
+  Error Message:
+   Check staff access, device and sync, then try again.
+  Stack Trace:
+     at Salon.Tests.CheckoutSaveTests.FIN12_PurchaseItems_TotalAndSupplierBalance() in desktop\Salon.Tests\PurchaseTests.cs:line 32
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+Failed!  - Failed:     1, Passed:     6, Skipped:     0, Total:     7, Duration: 3 s - Salon.Tests.dll (net10.0)
+sal80check
+  Salon.Core -> desktop\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Data -> desktop\Salon.Data\bin\Debug\net10.0\Salon.Data.dll
+  Salon.Sync -> desktop\Salon.Sync\bin\Debug\net10.0\Salon.Sync.dll
+  Salon.Services -> desktop\Salon.Services\bin\Debug\net10.0\Salon.Services.dll
+  Salon.SyncFaultWorker -> desktop\Salon.SyncFaultWorker\bin\Debug\net10.0\Salon.SyncFaultWorker.dll
+  Salon.ViewModels -> desktop\Salon.ViewModels\bin\Debug\net10.0\Salon.ViewModels.dll
+  Salon.Tests -> desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll
+Test run for desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Passed!  - Failed:     0, Passed:     7, Skipped:     0, Total:     7, Duration: 3 s - Salon.Tests.dll (net10.0)
+~~~

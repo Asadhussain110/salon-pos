@@ -22,7 +22,7 @@ public sealed class LocalDataSchemaTests : IDisposable
         context.Database.EnsureCreated();
 
         // The local-only set is exact; migration-managed tables are excluded too.
-        Assert.Equal(new[] { "bill_counter", "bill_void_audit", "dead_letter_resolutions", "drawer_opens", "late_till_results", "local_cash_payments", "local_device", "local_expense_categories", "outbox", "pin_unlock_states", "pull_cursors", "schema_version", "staff_pin_audit", "sync_error_events" },
+        Assert.Equal(new[] { "bill_counter", "bill_void_audit", "dead_letter_resolutions", "drawer_opens", "late_till_results", "local_cash_payments", "local_device", "local_expense_categories", "local_suppliers", "outbox", "pin_unlock_states", "pull_cursors", "schema_version", "staff_pin_audit", "sync_error_events" },
             OutboxTables.LocalOnly.OrderBy(name => name, StringComparer.Ordinal));
 
         foreach (var name in OutboxTables.LocalOnly)
@@ -32,14 +32,14 @@ public sealed class LocalDataSchemaTests : IDisposable
         var createSql = new Dictionary<string, string>(StringComparer.Ordinal);
         using (var cmd = db.Connection.CreateCommand())
         {
-            cmd.CommandText = "select name, sql from sqlite_master where type = 'table' and name in ('local_device', 'bill_counter', 'outbox', 'local_cash_payments', 'schema_version', 'dead_letter_resolutions', 'pin_unlock_states', 'pull_cursors', 'sync_error_events', 'staff_pin_audit', 'drawer_opens', 'bill_void_audit', 'late_till_results', 'local_expense_categories');";
+            cmd.CommandText = "select name, sql from sqlite_master where type = 'table' and name in ('local_device', 'bill_counter', 'outbox', 'local_cash_payments', 'schema_version', 'dead_letter_resolutions', 'pin_unlock_states', 'pull_cursors', 'sync_error_events', 'staff_pin_audit', 'drawer_opens', 'bill_void_audit', 'late_till_results', 'local_expense_categories', 'local_suppliers');";
             using var reader = cmd.ExecuteReader();
             while (reader.Read()) createSql[reader.GetString(0)] = reader.GetString(1);
         }
         Assert.Equal(OutboxTables.LocalOnly.Count, createSql.Count);
         Assert.Contains("session_id text primary key", createSql["late_till_results"], StringComparison.Ordinal);
         Assert.Throws<ArgumentException>(() => OutboxMessage.Create("late_till_results", "insert", Guid.NewGuid(), "{}", Guid.NewGuid()));
-        Assert.Equal(13L, Scalar(db, "select version from schema_version where id = 1;"));
+        Assert.Equal(14L, Scalar(db, "select version from schema_version where id = 1;"));
         Assert.Contains("id = 1", createSql["local_device"], StringComparison.Ordinal);
         Assert.Contains("*[^A-Z0-9]*", createSql["local_device"], StringComparison.Ordinal);
         Assert.Contains("last_number >= 1", createSql["bill_counter"], StringComparison.Ordinal);
@@ -99,16 +99,17 @@ public sealed class LocalDataSchemaTests : IDisposable
             // keys anywhere, no schema_version, no local_cash_payments - and one replicated table
             // (bills) missing entirely, so the v3 healing path is exercised, not just assumed.
             StripForeignKeys(db);
-            Execute(db, "drop table bills; drop table local_expense_categories; drop table late_till_results; drop table local_cash_payments; drop table schema_version;");
+            Execute(db, "drop table bills; drop table local_suppliers; drop table local_expense_categories; drop table late_till_results; drop table local_cash_payments; drop table schema_version;");
         }
 
         for (var reopen = 0; reopen < 2; reopen++)
         {
             using var db = LocalDatabase.Open(dbPath, keyPath, new FakeKeyProtector());
-            Assert.Equal(13L, Scalar(db, "select version from schema_version where id = 1;"));
+            Assert.Equal(14L, Scalar(db, "select version from schema_version where id = 1;"));
             Assert.Equal(1L, Scalar(db, "select count(*) from sqlite_schema where type = 'table' and name = 'local_cash_payments';"));
             Assert.Equal(4L, Scalar(db, "select count(*) from pragma_table_info('late_till_results');"));
             Assert.Equal(6L, Scalar(db, "select count(*) from pragma_table_info('local_expense_categories');"));
+            Assert.Equal(6L, Scalar(db, "select count(*) from pragma_table_info('local_suppliers');"));
             Assert.Equal(1L, Scalar(db, "select count(*) from sqlite_schema where type = 'table' and name = 'dead_letter_resolutions';"));
             Assert.Equal(1L, Scalar(db, "select count(*) from sqlite_schema where type = 'table' and name = 'pull_cursors';"));
             Assert.Equal(1L, Scalar(db, "select count(*) from sqlite_schema where type = 'table' and name = 'sync_error_events';"));
@@ -190,7 +191,7 @@ public sealed class LocalDataSchemaTests : IDisposable
         }
         using (var db = LocalDatabase.Open(dbPath, keyPath, new FakeKeyProtector()))
         {
-            Assert.Equal(13L, Scalar(db, "select version from schema_version where id = 1;"));
+            Assert.Equal(14L, Scalar(db, "select version from schema_version where id = 1;"));
             Assert.Equal(originalSeq, Scalar(db, "select seq from outbox;"));
             Assert.Equal(2L, Scalar(db, "select count(*) from sqlite_master where type='index' and tbl_name='outbox' and sql is not null;"));
             Assert.Contains("op in ('insert', 'update', 'rpc')",
@@ -252,7 +253,7 @@ public sealed class LocalDataSchemaTests : IDisposable
         for (var reopen = 0; reopen < 2; reopen++)
         {
             using var db = LocalDatabase.Open(dbPath, keyPath, new FakeKeyProtector());
-            Assert.Equal(13L, Scalar(db, "select version from schema_version where id = 1;"));
+            Assert.Equal(14L, Scalar(db, "select version from schema_version where id = 1;"));
             Assert.Equal(0L, Scalar(db, "select count(*) from sqlite_schema where name like 'legacy_v9_%';"));
             Assert.Equal("outbox", Text(db, "select \"table\" from pragma_foreign_key_list('dead_letter_resolutions') where \"from\"='outbox_seq';"));
             Assert.Equal(1L, Scalar(db, $"select count(*) from dead_letter_resolutions where outbox_seq={resolvedSeq};"));

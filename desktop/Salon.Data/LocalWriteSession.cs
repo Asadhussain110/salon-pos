@@ -97,6 +97,27 @@ public sealed class LocalWriteSession : IDisposable
             _actorStaffId, null, "pending", 0, null, null, null, at));
     }
 
+    // Suppliers are pushed but outside D4 pull. Keep the editable copy with the outbox transaction.
+    public void SaveSupplier(Guid id, string name, string? phone, string? address, string? notes,
+        bool active, bool create, Guid? dependency)
+    {
+        if (_completed) throw new InvalidOperationException("Write session already completed.");
+        using var command = _transaction.Transaction.Connection!.CreateCommand();
+        command.Transaction = _transaction.Transaction;
+        command.CommandText = create
+            ? "insert into local_suppliers(id,name,phone,address,notes,is_active) values ($id,$name,$phone,$address,$notes,$active)"
+            : "update local_suppliers set name=$name,phone=$phone,address=$address,notes=$notes,is_active=$active where id=$id";
+        command.Parameters.AddWithValue("$id", id);
+        command.Parameters.AddWithValue("$name", name);
+        command.Parameters.AddWithValue("$phone", (object?)phone ?? DBNull.Value);
+        command.Parameters.AddWithValue("$address", (object?)address ?? DBNull.Value);
+        command.Parameters.AddWithValue("$notes", (object?)notes ?? DBNull.Value);
+        command.Parameters.AddWithValue("$active", active);
+        if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("Unknown supplier.");
+        Enqueue(OutboxTables.Suppliers, create ? "insert" : "update", id,
+            new { Id = id, Name = name, Phone = phone, Address = address, Notes = notes, IsActive = active }, dependency);
+    }
+
     public void Commit()
     {
         if (_completed) throw new InvalidOperationException("This local write session is already completed.");

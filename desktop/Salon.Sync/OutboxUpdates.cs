@@ -21,6 +21,7 @@ public static class OutboxUpdates
 
     /// <summary>Exactly the replicated tables whose UPDATE is not revoked and that are not server-controlled (app_state).</summary>
     public static bool IsUpdatable(string table) =>
+        table == OutboxTables.Suppliers ||
         OutboxTables.Replicated.Contains(table) && !OutboxTables.InsertOnly.Contains(table) && table != "app_state";
 
     /// <summary>
