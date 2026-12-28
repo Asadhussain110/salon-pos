@@ -95,4 +95,29 @@ public sealed partial class CheckoutSaveTests
         screen.Review.Execute(null); await screen.ConfirmAsync();
         Assert.Equal(80.5m, Assert.Single(vm.SupplierBalances).Remaining);
     }
+
+    [Fact(DisplayName = "FIN-14 FIN-15: reminder, partial receipt, owner write-off and empty list")]
+    public async Task FIN15_MoneyDues()
+    {
+        using var db = Open("dues-ui"); var f = Seed(db);
+        OnCredit(db, f, 3);
+        string? url = null;
+        var vm = Expenses(db, f.Actor);
+        var screen = new MoneyScreenViewModel(vm, "owner", () => true,
+            new FakeActorSessions(), new RecordingRestClient(), link => url = link);
+        screen.Page = "Dues";
+        Assert.Contains(screen.History, x => x.Contains("3 days"));
+        screen.Extra!.Execute(null);
+        Assert.StartsWith("https://wa.me/", url);
+        screen.Fields[3].Text = "250"; screen.Fields[4].Selected = screen.Fields[4].Choices![1];
+        screen.Review.Execute(null); await screen.ConfirmAsync();
+        Assert.Equal(750, Assert.Single(vm.Dues()).Amount);
+        screen.Page = "Write-off"; screen.Fields[3].Text = "750";
+        screen.Review.Execute(null); await screen.ConfirmAsync();
+        Assert.Single(vm.Dues());
+        screen.Fields[4].Text = "Approved loss";
+        screen.Review.Execute(null); await screen.ConfirmAsync();
+        Assert.Empty(vm.Dues()); Assert.True(screen.Empty);
+    }
+
 }

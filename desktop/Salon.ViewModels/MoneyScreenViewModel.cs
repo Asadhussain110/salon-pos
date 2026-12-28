@@ -82,6 +82,11 @@ public sealed partial class MoneyScreenViewModel : WindowViewModel
         set { if (Browsing && value != page && Menu.Contains(value)) { page = value; Reload(); } }
     }
 
+    public bool CanFilter => Page is "Dues" or "Write-off" && fields.Count >= 2;
+    public ICommand ApplyFilter => Command(() => {
+        if (!Browsing || !CanFilter) return;
+        filter = fields[0].Optional; onlyDue = fields[1].Selected?.Value as string != "All"; Reload();
+    });
     public ICommand Refresh => Command(() => { if (Browsing) Reload(); });
     public ICommand Review => Command(ReviewChanges);
     public ICommand Confirm => AsyncCommand(ConfirmAsync);
@@ -114,11 +119,13 @@ public sealed partial class MoneyScreenViewModel : WindowViewModel
     private void Reload(string? result = null)
     {
         if (ended) return;
+        if (Page is not ("Dues" or "Write-off")) { filter = null; onlyDue = true; }
         Clear(); service.ResetError(); Message = "Loading…"; Update();
         try
         {
             switch (Page)
             {
+                case "Dues": case "Write-off": Collections(); break;
                 case "Suppliers": case "Purchases": case "Pay supplier": Purchases(); break;
                 case "Cash payout": case "Expenses": case "Categories": case "Payables": Expenses(); break;
             }
