@@ -7,6 +7,7 @@ namespace Salon.ViewModels;
 public sealed partial class ExpenseViewModel(LocalDatabase database, Guid actor, TimeProvider clock, Func<bool> canWrite)
 {
     public string? Error { get; private set; }
+    internal void ResetError() => Error = null;
     private sealed class Refusal(string message) : Exception(message);
     private const string Failure = "Check staff access, device and sync, then try again.";
     private static bool PayoutCode(string code) => code is "5200" or "5400" or "5500" or "5600" or "5700";

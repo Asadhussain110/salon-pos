@@ -8,7 +8,7 @@ namespace Salon.ViewModels;
 
 public sealed record CheckoutHardware(CheckoutSaveService Save, ReceiptActions Receipts, CheckoutBarcode Barcode,
     Func<bool> Thermal, Func<bool> WindowsPrinter, DrawerService? Drawer, Action<Guid, Guid, bool> Print,
-    Action<Guid, Guid, BillShareChannel> Share);
+    Action<Guid, Guid, BillShareChannel> Share, Action<string> OpenLink);
 
 public sealed partial class CheckoutScreenViewModel : WindowViewModel
 {
@@ -191,6 +191,7 @@ public sealed partial class CheckoutScreenViewModel : WindowViewModel
         ((CheckoutCommand)Shortcuts.Save).Refresh();
         Recent.Refresh();
         CashTill?.CheckWriteAccess();
+        Money?.RefreshAccess();
     }
 
     private ICommand Edit(Action action) => Command(() => { if (CanEdit) Perform(action); });

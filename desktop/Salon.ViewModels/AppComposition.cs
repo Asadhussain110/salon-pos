@@ -132,6 +132,7 @@ public sealed class AppComposition : IAsyncDisposable
 
     internal TimeProvider Clock => _clock;
     private SalonRestClient? _tillRest;
+    internal ISalonRestClient MoneyRest { get; private set; } = null!;
     internal SyncActivitySnapshot TillActivity => _activity.Snapshot();
     internal (string Role, bool Main)? TillAccess(Guid actor)
     {
@@ -140,7 +141,8 @@ public sealed class AppComposition : IAsyncDisposable
         {
             using var db = new SalonDbContext(_database.CreateContextOptions<SalonDbContext>());
             var pc = DeviceIdentityStore.GetRequired(db);
-            var role = TillViewModel.RequireRole(db, actor, pc.BranchId);
+            var role = CheckoutActor.Require(db, actor, pc.BranchId);
+            if (role is not ("owner" or "manager" or "helper")) return null;
             return (role, db.Devices.Any(x => x.Id == pc.DeviceId && x.IsMainTillPc));
         }
         catch (Exception) { return null; }
@@ -187,7 +189,7 @@ public sealed class AppComposition : IAsyncDisposable
             () => ShellRoute.Resolve(true, true, true, Licenses.Current).Screen == ShellScreen.Checkout), receipts,
             new CheckoutBarcode(_database, () => BillAccess.Writable && enabled(FeatureFlags.Barcode)), thermal, windows, pulse,
             (bill, actor, raw) => print(receipts, bill, actor, raw),
-            (bill, actor, channel) => receipts.Share(bill, actor, channel, links));
+            (bill, actor, channel) => receipts.Share(bill, actor, channel, links), links.Open);
     }
 
     public void Start()
@@ -213,6 +215,7 @@ public sealed class AppComposition : IAsyncDisposable
             pull ??= real;
             status ??= real;
         }
+        MoneyRest = rest;
         _tillRest = rest as SalonRestClient ?? new SalonRestClient(
             new Uri(activation.SalonUrl.TrimEnd('/') + "/rest/v1/"), _options.CentralHttp, _clock, activation.AnonKey);
         var actors = new SalonAuthSessionProvider(_options.CentralHttp,

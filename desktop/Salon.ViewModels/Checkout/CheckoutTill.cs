@@ -8,6 +8,8 @@ public sealed partial class CheckoutScreenViewModel
     private (string Role, bool Main)? _access;
     private SyncActivitySnapshot? _seen;
     public TillScreenViewModel? CashTill { get; private set; }
+    public MoneyScreenViewModel? Money { get; private set; }
+    public bool ShowMoney => Money != null;
     public bool ShowTill => CashTill != null;
     public string TillHeader => CashTill?.AlertCount is > 0 and var count ? $"Till ({count} late)" : "Till";
 
@@ -20,11 +22,23 @@ public sealed partial class CheckoutScreenViewModel
     private void CheckTillAccess()
     {
         var access = _signedOut ? null : _app.TillAccess(_actor.StaffId);
-        if (_access == access) return;
+        if (_access == access) { Money?.RefreshAccess(); return; }
+        Money?.EndSession();
+        Money = null;
+        if (access is { } currentAccess)
+        {
+            MoneyScreenViewModel? moneyScreen = null;
+            bool Writable() => !_signedOut && !HasOpenBill && _app.BillAccess.Writable &&
+                _app.TillAccess(_actor.StaffId)?.Role == currentAccess.Role && ReferenceEquals(Money, moneyScreen);
+            moneyScreen = new(new ExpenseViewModel(_app.Database, _actor.StaffId, _app.TransactionTime, Writable),
+                currentAccess.Role, Writable, _app.ActorSessions!, _app.MoneyRest, _hardware.OpenLink);
+            Money = moneyScreen;
+        }
+        Update(nameof(Money)); Update(nameof(ShowMoney));
         CashTill?.EndSession();
         CashTill = null;
         _access = access;
-        if (access != null)
+        if (access is { Role: "manager" or "owner" })
         {
             TillScreenViewModel? current = null;
             current = _app.CreateTill(_actor.StaffId, () => !_signedOut && !HasOpenBill && ReferenceEquals(CashTill, current));

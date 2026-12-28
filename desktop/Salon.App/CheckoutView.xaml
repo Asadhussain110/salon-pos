@@ -109,6 +109,10 @@
                      IsVisibleChanged="TillVisibility" MinHeight="44">
                 <local:TillView DataContext="{Binding CashTill}"/>
             </TabItem>
+            <TabItem Header="Money" Visibility="{Binding ShowMoney, Converter={StaticResource Visible}, FallbackValue=Collapsed}"
+                     IsVisibleChanged="TillVisibility" MinHeight="44">
+                <local:MoneyView DataContext="{Binding Money}"/>
+            </TabItem>
         </TabControl>
     </DockPanel>
 </UserControl>

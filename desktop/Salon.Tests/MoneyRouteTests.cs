@@ -1,0 +1,77 @@
+using Microsoft.EntityFrameworkCore;
+using Salon.Core;
+using Salon.Data;
+using Salon.Sync;
+using Salon.ViewModels;
+
+namespace Salon.Tests;
+
+public sealed partial class AppCompositionTests
+{
+    [Theory(DisplayName = "FIN-14 FIN-17 UXX-03: current role controls money menu and session")]
+    [InlineData("helper")] [InlineData("manager")] [InlineData("owner")]
+    public async Task FIN14_MoneyRoute(string role)
+    {
+        var actor = Guid.NewGuid(); var branch = Guid.NewGuid();
+        var licenses = new FakeLicenses();
+        using var api = new SetupHandler(actor, Guid.NewGuid(), branch) { SubjectMatches = true };
+        using var http = new HttpClient(api);
+        await using var app = await ComposeAsync(new FakeHeartbeat(), new FakeTimer(), actor, centralHttp: http, licenses: licenses);
+        var hardware = app.CreateCheckoutHardware(_ => false, null, () => false, () => false, (_, _, _, _) => { }, new TestOutput());
+        var shell = new ShellViewModel(app, staff => new(app, staff, hardware)) { Email = "fixture@example.test" };
+        await shell.SignInForSetupAsync("fixture-password");
+        shell.Setup!.DeviceName = "Till"; shell.Setup.IsMainTill = true;
+        await shell.CompleteSetupAsync();
+        using var db = new SalonDbContext(app.Database.CreateContextOptions<SalonDbContext>());
+        db.Staff.ExecuteUpdate(s => s.SetProperty(x => x.Role, role));
+        await shell.RefreshAsync();
+        shell.SelectedStaff = Assert.Single(shell.Staff);
+        await shell.AuthenticateAsync("fixture-password", true);
+        var screen = Assert.IsType<CheckoutScreenViewModel>(shell.Till);
+        var money = Assert.IsType<MoneyScreenViewModel>(screen.Money);
+        Assert.Contains("Dues", money.Menu);
+        Assert.Equal(role == "owner", money.Menu.Contains("Salary"));
+        Assert.Equal(role == "owner", money.Menu.Contains("Write-off"));
+        Assert.Equal(role != "helper", money.Menu.Contains("Purchases"));
+        Assert.Equal(role != "helper", money.Menu.Contains("Advances"));
+        Assert.Equal(role == "helper", money.Menu.Contains("Cash payout"));
+        money.Page = "Salary";
+        Assert.Equal(role == "owner", money.Page == "Salary");
+        licenses.Current = FakeLicenses.ReadOnly;
+        await shell.RefreshAsync();
+        Assert.False(screen.Money!.CanWrite);
+        db.Staff.ExecuteUpdate(s => s.SetProperty(x => x.Role, "helper"));
+        await shell.RefreshAsync();
+        Assert.DoesNotContain("Salary", screen.Money!.Menu);
+        shell.SignOut.Execute(null);
+        Assert.Null(screen.Money);
+        Assert.Empty(money.Fields);
+    }
+}
+
+public sealed partial class CheckoutSaveTests
+{
+    [Fact(DisplayName = "FIN-09 FIN-10 FIN-11 UXX-01 UXX-02: immutable review, cancelled and duplicate submissions")]
+    public async Task FIN09_MoneyConfirmation()
+    {
+        using var db = Open("review"); var f = Seed(db);
+        var screen = new MoneyScreenViewModel(Expenses(db, f.Actor), "owner", () => true,
+            new FakeActorSessions(), new RecordingRestClient(), _ => { });
+        screen.Page = "Expenses";
+        var fields = screen.Fields;
+        fields[1].Text = "Tea"; fields[2].Text = "123456.25";
+        await screen.ConfirmAsync();
+        Assert.Empty(Expenses(db, f.Actor).Rows);
+        screen.Review.Execute(null);
+        Assert.Contains("1,23,456.25", screen.Summary);
+        screen.Cancel.Execute(null);
+        await screen.ConfirmAsync();
+        Assert.Empty(Expenses(db, f.Actor).Rows);
+        screen.Review.Execute(null);
+        fields[2].Text = "1";
+        await Task.WhenAll(screen.ConfirmAsync(), screen.ConfirmAsync());
+        Assert.Equal(123456.25m, Assert.Single(Expenses(db, f.Actor).Rows).Amount);
+        Assert.Contains(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(Now, "Asia/Karachi").ToString("dd/MM/yyyy hh:mm tt",
+            System.Globalization.CultureInfo.InvariantCulture), Assert.Single(screen.History));
+    }
+}
