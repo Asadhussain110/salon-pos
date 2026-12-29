@@ -84,9 +84,9 @@ public sealed partial class ExpenseViewModel
             line.ProductId != null && line.Category != "stock")
             throw new Refusal("Choose stock, consumable or equipment. Only stock links to a product.");
         CheckAmount(line.Quantity);
-        CheckAmount(line.UnitCost);
+        if (line.UnitCost != 0) CheckAmount(line.UnitCost);
         var total = BillMath.Round2(line.Quantity * line.UnitCost);
-        CheckAmount(total);
+        if (total != 0) CheckAmount(total);
         return total;
     }
 
@@ -114,7 +114,7 @@ public sealed partial class ExpenseViewModel
                 line.Category, line.Quantity, line.UnitCost, Extended(line), at, actor, default));
         }
         var total = items.Sum(x => x.LineTotal);
-        CheckAmount(total);
+        if (total != 0) CheckAmount(total);
         var order = new Purchase(id, pc.BranchId, pc.DeviceId, supplierId, invoiceNo, total, null, at, actor, default);
         var header = tx.Add(order, "purchases", "insert", id, Parent(db, "suppliers", supplierId));
         foreach (var item in items)

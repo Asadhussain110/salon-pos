@@ -123,3 +123,7 @@ HIGH closed on local harness. The /02 expenses_insert policy accepts paid cash r
 ## Slice 8 A03 and A04, 007_payroll_guards.sql
 
 HIGH manager payroll bypass (FIN-10/17), MEDIUM advance over-recovery (FIN-16/17). FIN10_A03_Payroll accepted both codes locally and remotely, and FIN17_A04_Recovery accepted a second deduction after full recovery. Add a restrictive expense insert policy and an after-insert check serialized by staff. Compare deductions and advances per staff and branch. Ignored UUID replays do not run the check. Local only, human review required before hosted use.
+
+## Slice 8 A09, 008_payable_balance.sql
+
+HIGH K5. FIN11_A09_ServerCap showed a second PC could push 60 after 60 against a 100 expense. On actual insert, lock the unpaid expense or purchase and recompute the total in the parent branch. Reject missing, paid or overdrawn parents, including multi-row overpayment. Local harness only. Human review required.
