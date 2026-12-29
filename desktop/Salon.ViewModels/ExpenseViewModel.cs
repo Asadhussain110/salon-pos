@@ -56,7 +56,15 @@ public sealed partial class ExpenseViewModel(LocalDatabase database, Guid actor,
 
     public sealed record Category(Guid Id, string Code, string Name);
     private static IQueryable<Category> Custom(SalonDbContext db) =>
-        db.Database.SqlQueryRaw<Category>("select id, code, name from local_expense_categories");
+        db.Database.SqlQueryRaw<Category>("""
+            select id, code, name from local_expense_categories l
+            where not exists(select 1 from expense_directory d where d.id=l.id or d.code=l.code)
+               or exists(select 1 from outbox where [table]='ledger_accounts' and record_id=l.id and status!='done')
+            union all
+            select id, code, name from expense_directory d where active and not exists(
+              select 1 from outbox o join local_expense_categories l on l.id=o.record_id
+              where o.[table]='ledger_accounts' and o.status!='done' and l.code=d.code)
+            """);
     public IReadOnlyList<Category> CustomCategories => Read<Category>((db, _, role) =>
         role == "helper" ? [] : Custom(db).OrderBy(x => x.Code).ToArray());
 

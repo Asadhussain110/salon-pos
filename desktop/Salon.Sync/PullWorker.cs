@@ -104,7 +104,7 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
                     }
                 }
             await PullTillResults(session, cancellationToken);
-            await PullDues(session, cancellationToken);
+            await PullLookups(session, cancellationToken);
             activity?.NotePull(_time.GetUtcNow());
             _attempts = 0; return new PullResult(_applied, _pages);
         }
@@ -128,9 +128,38 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
         { return Fail(SyncFailureKind.Protocol, "Pull data is malformed or the local schema is stale; retry after schema repair."); }
     }
 
-    private async Task PullDues(ActorSession session, CancellationToken token)
+    private static void ApplyDirectory(SqliteCommand command, string source, Guid id, JsonElement row)
     {
-        foreach (var source in new[] { "dues_adjustments", "salon_dues" })
+        var supplier = source == "supplier_directory";
+        command.CommandText = supplier ? """
+            insert into local_suppliers values ($id,$name,$phone,$address,$notes,$active)
+            on conflict(id) do update set name=excluded.name,phone=excluded.phone,address=excluded.address,
+              notes=excluded.notes,is_active=excluded.is_active
+            where not exists(select 1 from outbox where [table]='suppliers' and record_id=$id and status!='done')
+            """ : """
+            insert into expense_directory values ($id,$code,$name,$active)
+            on conflict(code) do update set id=excluded.id,name=excluded.name,active=excluded.active
+            """;
+        command.Parameters.Clear();
+        command.Parameters.AddWithValue("$id", id);
+        command.Parameters.AddWithValue("$name", row.GetProperty("name").GetString());
+        command.Parameters.AddWithValue("$active", row.GetProperty("is_active").GetBoolean());
+        if (supplier)
+        {
+            foreach (var field in new[] { "phone", "address", "notes" })
+                command.Parameters.AddWithValue("$" + field, (object?)row.GetProperty(field).GetString() ?? DBNull.Value);
+        }
+        else command.Parameters.AddWithValue("$code", row.GetProperty("code").GetString());
+        command.ExecuteNonQuery();
+    }
+
+    private async Task PullLookups(ActorSession session, CancellationToken token)
+    {
+        using var db = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
+        var manager = db.WorkingStaff().Any(x => x.Id == session.ActorStaffId && (x.Role == "manager" || x.Role == "owner"));
+        List<string> sources = ["dues_adjustments", "salon_dues"];
+        if (manager) sources.AddRange(["supplier_directory", "expense_directory"]);
+        foreach (var source in sources)
         {
             var salon = source == "salon_dues";
             var key = salon ? "customer_id" : "id";
@@ -151,6 +180,12 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
                     using var doc = JsonDocument.Parse(json);
                     var row = doc.RootElement;
                     var id = row.GetProperty(key).GetGuid();
+                    if (source is "supplier_directory" or "expense_directory")
+                    {
+                        ApplyDirectory(command, source, id, row);
+                        after = id.ToString();
+                        continue;
+                    }
                     var customer = row.GetProperty("customer_id").GetGuid();
                     Guid? branch = salon ? null : row.GetProperty("branch_id").GetGuid();
                     Guid? bill = salon ? null : row.GetProperty("bill_id").Deserialize<Guid?>();

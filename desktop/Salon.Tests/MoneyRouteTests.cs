@@ -38,7 +38,9 @@ public sealed partial class AppCompositionTests
         money.Activate();
         foreach (var route in money.Menu)
         {
+            await money.Loaded;
             money.Page = route;
+            await money.Loaded;
             Assert.Equal(route, money.Page);
             Assert.Null(money.Message);
             Assert.NotEmpty(money.Fields);

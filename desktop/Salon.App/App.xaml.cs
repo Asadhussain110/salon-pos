@@ -36,6 +36,8 @@ public partial class App : Application
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SalonPOS");
             _composition = new AppComposition(new AppCompositionOptions
             {
+                RenderLoading = async () => await System.Windows.Threading.Dispatcher.Yield(
+                    System.Windows.Threading.DispatcherPriority.Background),
                 DataDirectory = dataDirectory,
                 CentralHttp = new HttpClient
                 {

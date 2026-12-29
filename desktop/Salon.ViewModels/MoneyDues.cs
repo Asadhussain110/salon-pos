@@ -25,8 +25,8 @@ public sealed partial class MoneyScreenViewModel
         var scope = Options("Customer and bill filter", "Has dues", "All");
         scope.Selected = scope.Choices![onlyDue ? 0 : 1];
         List<MoneyOption> rows = [];
-        var byCustomer = service.CollectionBills(onlyDue);
-        foreach (var customer in service.Dues(filter, onlyDue))
+        var (customers, byCustomer) = service.Collections(filter, onlyDue);
+        foreach (var customer in customers)
         {
             var heading = $"{customer.Name} · {Rs(customer.Amount)}" +
                 (customer.AgeDays is int age ? $" · oldest {age} days" : "");

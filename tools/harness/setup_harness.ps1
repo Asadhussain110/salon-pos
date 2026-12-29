@@ -145,6 +145,7 @@ Invoke-Psql 5433 salon "$repoRoot\sql\migrations\006_helper_payout_guard.sql"
 Invoke-Psql 5433 salon "$repoRoot\sql\migrations\007_payroll_guards.sql"
 Invoke-Psql 5433 salon "$repoRoot\sql\migrations\008_payable_balance.sql"
 Invoke-Psql 5433 salon "$repoRoot\sql\migrations\009_dues.sql"
+Invoke-Psql 5433 salon "$repoRoot\sql\migrations\010_money_directories.sql"
 
 # 3. PostgREST configs (never committed - generated here)
 foreach ($inst in @(

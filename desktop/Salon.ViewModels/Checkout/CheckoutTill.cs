@@ -31,7 +31,7 @@ public sealed partial class CheckoutScreenViewModel
             bool Writable() => !_signedOut && !HasOpenBill && _app.BillAccess.Writable && ReferenceEquals(Money, moneyScreen);
             bool CanSubmit() => Writable() && _app.TillAccess(_actor.StaffId)?.Role == currentAccess.Role;
             moneyScreen = new(new ExpenseViewModel(_app.Database, _actor.StaffId, _app.TransactionTime, CanSubmit),
-                currentAccess.Role, Writable, _app.ActorSessions!, _app.MoneyRest, _hardware.OpenLink, () => Task.Delay(30));
+                currentAccess.Role, Writable, _app.ActorSessions!, _app.MoneyRest, _hardware.OpenLink, _app.RenderLoading);
             Money = moneyScreen;
         }
         Update(nameof(Money)); Update(nameof(ShowMoney));

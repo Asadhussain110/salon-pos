@@ -30,6 +30,7 @@ public sealed record AppCompositionOptions
     public IActivationStore? ActivationStore { get; init; }
     public IMaxSeenUtcStore? MaxSeenStore { get; init; }
     public Func<ActivationState, IHeartbeatClient>? HeartbeatClientFactory { get; init; }
+    public Func<Task>? RenderLoading { get; init; }
     public Func<ActivationState, ISalonRestClient>? RestClientFactory { get; init; }
     public Func<ActivationState, ISalonPullClient>? PullClientFactory { get; init; }
     public Func<ActivationState, IDeviceSyncStatusReporter>? StatusReporterFactory { get; init; }
@@ -132,6 +133,7 @@ public sealed class AppComposition : IAsyncDisposable
 
     internal TimeProvider Clock => _clock;
     private SalonRestClient? _tillRest;
+    internal Func<Task>? RenderLoading => _options.RenderLoading;
     internal ISalonRestClient MoneyRest { get; private set; } = null!;
     internal SyncActivitySnapshot TillActivity => _activity.Snapshot();
     internal (string Role, bool Main)? TillAccess(Guid actor)

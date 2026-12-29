@@ -91,42 +91,46 @@ public static class LocalMirrors
     {
         ArgumentNullException.ThrowIfNull(database);
         using var context = database.CreateMirrorContext();
-        return BillBalances(context, customerId).Select(x => x.Bill).Where(b => b.Balance > 0).ToList();
+        return BillBalances(context, customerId, allocate: false).Select(x => x.Bill).Where(b => b.Balance > 0).ToList();
     }
 
     public static IReadOnlyList<(Guid Customer, CustomerOpenBill Bill)> BillBalances(
-        SalonDbContext context, Guid? customerId, Guid? branch = null)
+        SalonDbContext context, Guid? customerId, Guid? branch = null, bool allocate = true)
     {
-        var bills = context.Bills.AsNoTracking()
+        var query = context.Bills.AsNoTracking()
             .Where(row => row.CustomerId != null && (customerId == null || row.CustomerId == customerId)
-                && (branch == null || row.BranchId == branch) && row.Status == "completed")
-            .Select(row => new { row.Id, row.CustomerId, row.BillNo, row.TaxAmount, row.DiscountAmount, row.Total, row.CreatedAt })
+                && (branch == null || row.BranchId == branch) && row.Status == "completed");
+        var bills = query.Select(row => new { row.Id, row.CustomerId, row.BranchId, row.BillNo, row.TaxAmount, row.DiscountAmount, row.Total, row.CreatedAt })
             .ToList();
-        var billIds = bills.Select(row => row.Id).ToHashSet();
+        var billIds = query.Select(row => row.Id);
         var items = context.BillItems.AsNoTracking()
-            .Select(row => new { row.BillId, row.Quantity, row.UnitPrice, row.DiscountAmount }).ToList()
-            .Where(row => billIds.Contains(row.BillId))
+            .Select(row => new { row.BillId, row.Quantity, row.UnitPrice, row.DiscountAmount }).Where(row => billIds.Contains(row.BillId)).AsEnumerable()
             .Select(row => new ItemRow(row.BillId, row.Quantity, row.UnitPrice, row.DiscountAmount)).ToList();
         var payments = context.BillPayments.AsNoTracking().Where(row => row.Method != "credit")
-            .Select(row => new { row.BillId, row.Amount }).ToList()
-            .Where(row => billIds.Contains(row.BillId))
+            .Select(row => new { row.BillId, row.Amount }).Where(row => billIds.Contains(row.BillId)).AsEnumerable()
             .Select(row => new PaymentRow(row.BillId, row.Amount)).ToList();
-        var receipts = context.ReceivablePayments.AsNoTracking()
-            .Where(row => (customerId == null || row.CustomerId == customerId) && row.BillId != null)
-            .Select(row => new { row.BillId, row.Amount }).ToLookup(x => x.BillId);
-        var writeoffs = Adjustments(context)
-            .Where(row => (customerId == null || row.CustomerId == customerId) && row.BillId != null)
-            .Select(row => new { row.BillId, row.Amount }).ToLookup(x => x.BillId);
+        var credits = context.ReceivablePayments.AsNoTracking()
+            .Where(row => customerId == null || row.CustomerId == customerId)
+            .Select(x => new Adjustment(x.CustomerId, x.BillId, x.BranchId, x.Amount)).AsEnumerable()
+            .Concat(Adjustments(context).Where(row => customerId == null || row.CustomerId == customerId))
+            .ToLookup(x => x.BillId);
+        var unapplied = credits[null].GroupBy(x => (x.CustomerId, x.BranchId))
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
 
         var arByBill = ArByBill(
             bills.Select(row => new BillRow(row.Id, "completed", row.TaxAmount, row.DiscountAmount)).ToList(),
             items, payments);
-        return bills.OrderBy(b => b.CreatedAt).Select(bill => (bill.CustomerId!.Value,
-            new CustomerOpenBill(bill.Id, bill.BillNo, bill.CreatedAt, bill.Total,
-                arByBill[bill.Id]
-                - receipts[bill.Id].Sum(row => row.Amount)
-                - writeoffs[bill.Id].Sum(row => row.Amount))))
-            .ToList();
+        List<(Guid Customer, CustomerOpenBill Bill)> result = [];
+        foreach (var bill in bills.OrderBy(b => b.CreatedAt).ThenBy(b => b.Id))
+        {
+            var key = (bill.CustomerId!.Value, bill.BranchId);
+            var balance = arByBill[bill.Id] - credits[bill.Id].Sum(x => x.Amount);
+            var available = unapplied.GetValueOrDefault(key);
+            var applied = allocate ? Math.Min(available, Math.Max(0, balance)) : 0;
+            unapplied[key] = available - applied;
+            result.Add((key.Item1, new CustomerOpenBill(bill.Id, bill.BillNo, bill.CreatedAt, bill.Total, balance - applied)));
+        }
+        return result;
     }
 
     public static TillExpectedResult TillExpected(LocalDatabase database, Guid tillSessionId)

@@ -156,10 +156,21 @@ public sealed partial class CheckoutSaveTests
                     Assert.Equal(29.50m, await Trial("select debit" + trial + " where code='5700'"));
                     Assert.Equal(200, await Trial("select debit" + trial + " where code='1500'"));
                 }
+                // An older purchase synchronized after the current invoice must not roll back cost.
+                await ExecuteAsync("""
+                    insert into purchase_items(purchase_id,device_id,product_id,description,category,quantity,unit_cost,line_total,created_at,created_by)
+                    select purchase_id,device_id,product_id,description,category,1,9,9,created_at-interval '1 day',created_by
+                      from purchase_items where id=@i
+                    """, ("i", stock.Id));
+                Assert.Equal(35.25m, await ScalarAsync<decimal>("select cost_price from product_costs where product_id=@b", ("b", b)));
                 var rest = new SalonRestClient(Rest);
                 Assert.Contains("unit_cost", await rest.FetchRowAsync("purchase_items", stock.Id,
                     new(owner.Staff, owner.Token), default));
                 var session = new ActorSession(helper, token);
+                var directory = new PullPageRequest("supplier_directory", null, null, null, null, ["id"]);
+                Assert.Contains(await rest.PullPageAsync(directory, new(owner.Staff, owner.Token), default),
+                    x => x.Contains(vendor.Id.ToString()));
+                Assert.Empty(await rest.PullPageAsync(directory, session, default));
                 var denied = await Assert.ThrowsAsync<HttpRequestException>(() =>
                     rest.FetchRowAsync("purchase_items", stock.Id, session, default));
                 Assert.Contains("did not return exactly one row", denied.Message);

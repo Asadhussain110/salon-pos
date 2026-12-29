@@ -25,7 +25,7 @@ public sealed partial class CheckoutSaveTests
     }
 
     [Fact]
-    public void SYN05_B06_BlockedPage()
+    public async Task SYN05_B06_BlockedPage()
     {
         using var db = Open("issues"); var f = Seed(db); var vm = Expenses(db, f.Actor);
         var writable = true;
@@ -42,6 +42,12 @@ public sealed partial class CheckoutSaveTests
         Assert.Single(c.Outbox.Where(x => x.Status == "dead"));
         writable = true; screen.Extra.Execute(null);
         Assert.Empty(c.Outbox.Where(x => x.Status == "dead"));
+        c.Database.ExecuteSqlRaw("update outbox set status='dead' where [table]='suppliers'");
+        screen.Refresh.Execute(null);
+        screen.Fields[1].Text = "Verified at supplier";
+        screen.Review.Execute(null);
+        await screen.ConfirmAsync();
+        Assert.True(DeadLetters.List(db, f.Actor, table: "suppliers").Single().Resolved);
     }
 
     [Fact]
@@ -64,7 +70,7 @@ public sealed partial class CheckoutSaveTests
         var client = new FakePullClient((r, _) => r.Table switch
         {
             "supplier_directory" => [$$"""{"id":"{{supplier}}","name":"Depot","phone":null,"address":null,"notes":null,"is_active":true}"""],
-            "expense_directory" => [$$"""{"id":"{{category}}","code":"5651","name":"Uniforms"}"""],
+            "expense_directory" => [$$"""{"id":"{{category}}","code":"5651","name":"Uniforms","is_active":true}"""],
             _ => []
         });
         var pull = new PullWorker(db, new FakeActorSessions().Add(f.Actor).UseSyncDown(f.Actor), client);
@@ -72,6 +78,9 @@ public sealed partial class CheckoutSaveTests
         var vm = Expenses(db, f.Actor);
         Assert.Equal("Uniforms", Assert.Single(vm.CustomCategories).Name);
         Assert.Equal(supplier, Assert.Single(vm.Suppliers).Id);
+        Assert.True(vm.Buy(supplier, [new("Oil", "consumable", 1, 50)]));
+        Assert.True(vm.Save("5651", "Apron", 10, "other"));
+        Assert.Equal("Depot", Assert.Single(vm.SupplierBalances).Name);
         Assert.True(vm.SaveSupplier(new("Local", Id: supplier)));
         await pull.PullAsync();
         Assert.Equal("Local", Assert.Single(vm.Suppliers).Name);
@@ -182,6 +191,9 @@ public sealed partial class CheckoutSaveTests
                 var code = await ScalarAsync<string>("select n::text from generate_series(5650,5699) n except select code from ledger_accounts limit 1");
                 await ExecuteAsync("insert into ledger_accounts(id,code,name,type,is_system) values (@id,@c,'Uniforms','expense',false)",
                     ("id", canonical), ("c", code));
+                var lookup = new PullPageRequest("expense_directory", null, null, null, null, ["id"]);
+                var directory = await new SalonRestClient(Rest).PullPageAsync(lookup, new(owner.Staff, owner.Token), default);
+                Assert.Contains(directory, x => x.Contains(canonical.ToString()));
                 var vm = Expenses(db, owner.Staff);
                 Assert.True(vm.AddCategory(code, "Uniforms"));
                 Assert.True(vm.Save(code, "Aprons", 80, "other"));
@@ -278,6 +290,10 @@ public sealed partial class CheckoutSaveTests
         c.SaveChanges();
         Assert.True(vm.SaveSupplier(new("Depot")));
         Assert.True(vm.Buy(vm.Suppliers.Single().Id, [new("Oil", "stock", 2, 10, id)], 5, "other"));
+        var screen = new MoneyScreenViewModel(vm, "owner", () => true, new FakeActorSessions(),
+            new RecordingRestClient(), _ => { }) { Page = "Sync issues" };
+        foreach (var table in new[] { "purchases", "purchase_items", "payable_payments" })
+            Assert.Contains(screen.History, line => line.Contains(table) && line.Contains("dependency"));
         Assert.Equal(3, DeadLetters.List(db, f.Actor, errorClass: "dependency").Count);
     }
 
@@ -365,6 +381,27 @@ public sealed partial class CheckoutSaveTests
             _ => vm.PayPurchase(vm.Invoices.Single().Order.Id, 10, "cash")
         });
         Assert.Single(vm.Invoices);
+    }
+
+    [Fact]
+    public void FIN14_B02_UnlinkedPaymentsStayInBranch()
+    {
+        using var db = Open("allocation"); var f = Seed(db); using var c = Context(db);
+        var first = OnCredit(db, f, 2); var last = OnCredit(db, f);
+        var other = Guid.NewGuid();
+        c.Branches.Add(c.Branches.Single() with { Id = other, Name = "Other" });
+        foreach (var branch in new[] { f.Branch, other })
+            c.ReceivablePayments.Add(new(Guid.NewGuid(), f.Customer, null, branch, f.Device, "other",
+                1200, null, null, Now, f.Actor, default));
+        c.SaveChanges();
+        var vm = Expenses(db, f.Actor);
+        Assert.Equal(800, vm.Dues().Single().Amount);
+        var open = Assert.Single(vm.DueBills(f.Customer));
+        Assert.Equal(last, open.BillId);
+        Assert.Equal(800, open.Balance);
+        Assert.False(vm.Receive(first, 1, "other"));
+        Assert.True(vm.Receive(last, 800, "other"));
+        Assert.Empty(vm.DueBills(f.Customer));
     }
 
     [Fact]

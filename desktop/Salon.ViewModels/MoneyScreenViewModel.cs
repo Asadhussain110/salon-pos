@@ -183,7 +183,12 @@ public sealed partial class MoneyScreenViewModel : WindowViewModel
             if (success)
             {
                 pending = null; uncertain = false;
-                Reload(Page == "Salary" ? "Payment confirmed." : "Saved locally. Check sync before paying again.");
+                Reload(Page switch
+                {
+                    "Sync issues" => "Resolution recorded locally.",
+                    "Salary" => "Payment confirmed.",
+                    _ => "Saved locally. Check sync before paying again."
+                });
                 await Loaded;
             }
             else
@@ -227,8 +232,8 @@ public sealed partial class MoneyScreenViewModel : WindowViewModel
                 (row.Resolved ? $" · Resolved by {row.ResolvedByActorName} · {row.ResolvedNote}" : ""));
             if (!row.Resolved && row.ErrorClass != "dependency") choices.Add(new(label, row.Seq));
         }
-        if (choices.Count == 0) return;
         var issue = Choose("Failed record", choices);
+        if (choices.Count == 0) return;
         var note = Input("Resolution note (required to resolve)");
         ExtraText = "Retry selected record";
         Extra = Command(() => {

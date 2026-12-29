@@ -10,34 +10,47 @@ public sealed partial class ExpenseViewModel
         public override string ToString() => "Customer dues";
     }
 
-    public IReadOnlyList<Due> Dues(string? search = null, bool hasDues = true) => Read((db, branch, _) =>
+    public IReadOnlyList<Due> Dues(string? search = null, bool hasDues = true) => Collections(search, hasDues).Customers;
+
+    internal (IReadOnlyList<Due> Customers, ILookup<Guid, CustomerOpenBill> Bills) Collections(string? search, bool hasDues)
     {
-        var oldest = LocalMirrors.BillBalances(db, null, branch).Where(x => x.Bill.Balance > 0)
-            .GroupBy(x => x.Customer).ToDictionary(g => g.Key, g => g.Min(x => x.Bill.CreatedAt));
-        var today = AttendanceMath.KarachiDate(clock.GetUtcNow());
-        return LocalMirrors.CustomerDues(db, search, hasDues, branch).Select(row =>
+        ILookup<Guid, CustomerOpenBill> bills = Array.Empty<CustomerOpenBill>().ToLookup(x => x.BillId);
+        var customers = Read((db, branch, _) =>
         {
+            bills = LocalMirrors.BillBalances(db, null, branch).Where(x => !hasDues || x.Bill.Balance > 0)
+                .ToLookup(x => x.Customer, x => x.Bill);
+            return BuildDues(db, bills, search, hasDues);
+        });
+        return (customers, bills);
+    }
+
+    private Due[] BuildDues(SalonDbContext db, ILookup<Guid, CustomerOpenBill> bills, string? search, bool hasDues)
+    {
+        var today = AttendanceMath.KarachiDate(clock.GetUtcNow());
+        return db.Customers.Select(c => new { c.Id, c.FullName, c.Phone }).AsEnumerable()
+            .Where(c => string.IsNullOrEmpty(search) || c.FullName.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || c.Phone.Contains(search, StringComparison.Ordinal))
+            .Select(row =>
+        {
+            var open = bills[row.Id];
+            var amount = open.Sum(x => x.Balance);
             int? age = null;
             string? url = null;
-            if (row.Dues > 0)
+            if (amount > 0)
             {
-                if (oldest.TryGetValue(row.CustomerId, out var date))
+                if (open.FirstOrDefault(x => x.Balance > 0) is { CreatedAt: var date })
                     age = Math.Max(0, today.DayNumber - AttendanceMath.KarachiDate(date).DayNumber);
                 try
                 {
                     url = Normalization.WhatsAppUrl(row.Phone,
-                        $"Hello {row.FullName}, your outstanding balance is PKR {MoneyFormatter.Format(row.Dues)}.");
+                        $"Hello {row.FullName}, your outstanding balance is PKR {MoneyFormatter.Format(amount)}.");
                 }
                 catch (NormalizationException) { url = null; }
             }
-            return new Due(row.CustomerId, row.FullName, row.Dues, age, url);
-        }).ToArray();
-    });
-
-    internal ILookup<Guid, CustomerOpenBill> CollectionBills(bool onlyDue) =>
-        Read<(Guid Customer, CustomerOpenBill Bill)>((db, branch, _) =>
-            LocalMirrors.BillBalances(db, null, branch).Where(x => !onlyDue || x.Bill.Balance > 0).ToArray())
-            .ToLookup(x => x.Customer, x => x.Bill);
+            return new Due(row.Id, row.FullName, amount, age, url);
+        }).Where(x => !hasDues || x.Amount > 0)
+            .OrderByDescending(x => x.Amount).ThenBy(x => x.Name, StringComparer.Ordinal).ToArray();
+    }
 
     public IReadOnlyList<CustomerOpenBill> DueBills(Guid customer, bool hasDues = true) =>
         Read((db, branch, _) => LocalMirrors.BillBalances(db, customer, branch)
@@ -63,10 +76,9 @@ public sealed partial class ExpenseViewModel
         CheckAmount(amount);
         var db = tx.Context;
         if (method == "cash") Drawer(db, pc.BranchId, at);
-        var (customer, row) = LocalMirrors.BillBalances(db, null, pc.BranchId).SingleOrDefault(x => x.Bill.BillId == bill);
-        // Unallocated receipts lower the customer total without changing this bill.
-        var total = LocalMirrors.CustomerDues(db, branch: pc.BranchId).SingleOrDefault(x => x.CustomerId == customer);
-        if (row == null || total == null || amount > row.Balance || amount > total.Dues)
+        var balances = LocalMirrors.BillBalances(db, null, pc.BranchId);
+        var (customer, row) = balances.SingleOrDefault(x => x.Bill.BillId == bill);
+        if (row == null || amount > row.Balance || amount > balances.Where(x => x.Customer == customer).Sum(x => x.Bill.Balance))
             throw new Refusal("Check the outstanding balance.");
         var id = UuidV7.NewGuid();
         var parent = Parent(db, "bills", bill);
