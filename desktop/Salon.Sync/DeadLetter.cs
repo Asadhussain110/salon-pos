@@ -31,6 +31,12 @@ public static class DeadLetters
                 with recursive blocked(id) as (
                     select id from outbox where status='dead'
                     union
+                    select header.id from outbox header
+                    join purchase_items item on item.purchase_id=header.record_id
+                    join outbox product on product.record_id=item.product_id
+                    where header.[table]='purchases' and header.status='pending'
+                      and product.[table]='products' and product.op='insert' and product.status='dead'
+                    union
                     select child.id from outbox child left join outbox parent on parent.id=child.depends_on
                     where child.status='pending' and child.depends_on is not null and parent.id is null
                     union

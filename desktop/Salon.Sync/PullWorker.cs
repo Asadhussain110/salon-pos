@@ -65,7 +65,10 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
             foreach (var (table, cursors) in CursorColumns)
                 foreach (var cursor in cursors.DefaultIfEmpty())
                 {
-                    var saved = cursor is null ? null : savedCursors[(table, cursor)];
+                    // Read after staff pull. Never reuse a pre-upgrade or helper watermark for wider RLS.
+                    var scope = table == "expenses" ? ExpenseScope(session.ActorStaffId) : table;
+                    var saved = cursor is null ? null : scope == table
+                        ? savedCursors[(table, cursor)] : ReadCursor(scope, cursor);
                     var since = saved?.Value - TimeSpan.FromMinutes(10); string? afterCursor = null, afterKey = null;
                     var holdCursor = false;
                     while (true)
@@ -89,7 +92,7 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
                         if (cursor is not null && rows.Count > 0 && !holdCursor)
                         {
                             Fault?.Invoke($"cursor:{table}:{cursor}");
-                            SaveCursor(table, cursor, rows[^1], entity, pull.Transaction);
+                            SaveCursor(scope, cursor, rows[^1], entity, pull.Transaction);
                         }
                         pull.Commit();
                         _applied += pageApplied;
@@ -239,6 +242,13 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
                 JsonSerializer.Deserialize(element.GetRawText(), property.ClrType) ?? DBNull.Value;
             command.Parameters.Add(new SqliteParameter("$p" + i, value));
         }
+    }
+
+    private string ExpenseScope(Guid actor)
+    {
+        using var db = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
+        var role = db.Staff.Where(x => x.Id == actor).Select(x => x.Role).SingleOrDefault();
+        return $"expenses/{actor:N}/{role}";
     }
 
     private (DateTimeOffset Value, string Key)? ReadCursor(string table, string column)
