@@ -119,3 +119,7 @@ Review additive salon migration `005_bill_void_guard.sql` before any hosted depl
 ## FIN-09 helper payouts — migration 006, human review pending
 
 HIGH closed on local harness. The /02 expenses_insert policy accepts paid cash rent from a helper and does not bind created_by (K3). FIN09_ExpenseRls failed before the added check. The additive restrictive policy in 006_helper_payout_guard.sql limits authenticated helpers to the five FIN-09 codes and their own staff ID. Keep the existing branch, role, payment and licence checks. Review before any hosted use.
+
+## Slice 8 A03 and A04, 007_payroll_guards.sql
+
+HIGH manager payroll bypass (FIN-10/17), MEDIUM advance over-recovery (FIN-16/17). FIN10_A03_Payroll accepted both codes locally and remotely, and FIN17_A04_Recovery accepted a second deduction after full recovery. Add a restrictive expense insert policy and an after-insert check serialized by staff. Compare deductions and advances per staff and branch. Ignored UUID replays do not run the check. Local only, human review required before hosted use.

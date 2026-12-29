@@ -123,6 +123,8 @@ public sealed partial class ExpenseViewModel(LocalDatabase database, Guid actor,
                 throw new Refusal("Enter a description and either a payment method or a due date.");
             if (role == "helper" && (!PayoutCode(code) || via != "cash"))
                 throw new Refusal("Use an allowed cash payout category.");
+            if (role != "owner" && code is "5300" or "5310")
+                throw new Refusal("Payroll requires owner access.");
             Guid? dependency = null;
             if (!Standard(code))
             {

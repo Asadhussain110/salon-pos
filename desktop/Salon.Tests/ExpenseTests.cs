@@ -54,7 +54,16 @@ public sealed partial class CheckoutSaveTests
         Assert.Equal(("unpaid", Due, null), (unpaid.PaymentStatus, unpaid.DueDate, unpaid.PaidVia));
         Assert.Equal(category.Id, c.Outbox.Single(x => x.RecordId == unpaid.Id).DependsOn);
         foreach (var code in new[] { "5100", "5200", "5300", "5310", "5400", "5500", "5600", "5700" })
+        {
+            if (code is "5300" or "5310")
+            {
+                Assert.False(vm.Save(code, "Paid", 10, "bank_transfer"));
+                Assert.False(vm.Save(code, "Unpaid", 10, null, Due));
+                c.Staff.ExecuteUpdate(s => s.SetProperty(x => x.Role, "owner"));
+            }
             Assert.True(vm.Save(code, "Paid", 10, "bank_transfer"), vm.Error);
+            c.Staff.ExecuteUpdate(s => s.SetProperty(x => x.Role, "manager"));
+        }
         foreach (var code in new[] { "5000", "5800", "5900", "1000", "5651" })
             Assert.False(vm.Save(code, "Invalid", 10, "cash"));
         Assert.False(vm.Save("5400", "Tea", 10, null));
