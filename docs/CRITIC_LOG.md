@@ -5050,3 +5050,50 @@ Switched to reviewer mode after verification. Reviewed the desktop diff against 
 **Overlap notes.** `IR8-3-02`, `03`, `06`, `07`, `08`, `09`, `10`, `11`, `12`, `13`, `14`, `15`, `16` independently reproduce or extend prior R8/IR8 findings; their prior disposition remains open. `P22` also reproduced prior R8-4 (local `CheckAmount` refuses zero-cost purchase lines although SQL allows `unit_cost=0`, `line_total=0`, `total_amount=0`) and was not counted as a new distinct finding.
 
 **Disposition:** report only; no production changes. This review adds **16 evidenced findings: 0 CRITICAL, 6 HIGH, 7 MEDIUM, 3 LOW**. Prior open counts remain 5 MEDIUM (F29, R3RR-5, X3-4, C63B-1, C61-3) and 28 LOW; slice 8 remains unapproved for close-out/tagging pending owner remediation.
+
+## Slice 8 remediation A, iteration 83, 2026-12-29
+
+STEP 1 plan (reviews 6b6df22, ff24e5d, 2e9fa49 counted together as the preceding review work, counter per PROGRESS)
+1. Use PowerShell 5.1, SDK 10.0.400 and serial ADR-001 baseline. Record actual counts.
+2. Probe each transition before editing. Pair commits, mutation failures and final serial gates.
+3. SYN-05/06, D4 PullWorker and ConflictIdRemapper for supplier and category inserts.
+4. FIN-10/17 ExpenseViewModel and expenses RLS. Prove manager denial and owner positives.
+5. FIN-16/17 staff_advances and salary_payments. Enforce outstanding recovery on the server.
+6. FIN-17 MoneyScreen and StaffPayments. Preserve immutable retry across sessions without pay replication.
+7. SYN-05/06 DeadLetters and expense cursor visibility across staff changes.
+8. FIN-11/12 K5 payable_payments, K6 zero-cost purchases, D1 totals and D7 till access.
+9. FIN-14/15 LocalMirrors, linked receipts, branch visibility and D4 write-off privacy.
+10. Stop near 700 implementation and test lines. Carry remaining work explicitly. No tag.
+
+### Single disposition ledger (50 source IDs, third review prefixes abbreviated T = IR8-3-)
+
+|Merged|Sources|Highest severity|Disposition at intake|
+|---|---|---|---|
+|A01|T01|HIGH|Pull crashes on push-only parents|
+|A02|R8-7, T02|MEDIUM (owner priority)|Duplicate custom category conflict|
+|A03|R8-1, IR8-01, T14|HIGH|Manager payroll through expenses|
+|A04|R8-11, IR8-10, T07|MEDIUM (owner priority)|Advance over-recovery|
+|A05|R8-6, T16|HIGH|Lost salary intent after session end|
+|A06|IR8-11, T06|MEDIUM (owner priority)|Definitive salary rejection locks UI|
+|A07|R8-3, IR8-06, T08|HIGH|Dead product hides blocked purchase tree|
+|A08|IR8-07|HIGH|Helper expense cursor skips manager history|
+|A09|R8-10, IR8-08, T15|HIGH|Disconnected payable overpayment|
+|A10|R8-4, third P22|HIGH|Free items and rounded-zero lines|
+|A11|R8-5, IR8-02/03/04, T03|HIGH|Four cash paths omit till|
+|A12|R8-2, T13|HIGH|Cross-branch linked settlements disagree|
+|A13|IR8-05|HIGH|Branch dues scope vs salon RPC|
+|A14|IR8-09|HIGH|Helper-only write-off visibility and collection limit|
+|B01|R8-8, IR8-13|MEDIUM|Open, cross-PC supplier directory|
+|B02|R8-9|MEDIUM|Open, unlinked receipt allocation|
+|B03|R8-12|MEDIUM|Open, enforce bill branch on receipt|
+|B04|R8-13|MEDIUM|Open, render loading and offline states|
+|B05|R8-14|MEDIUM|Open under F29, repeated dues scans|
+|B06|R8-15|MEDIUM|Open, supersedes LOW R7-16 for dead-letter UI|
+|B07|IR8-12, discovery part of R8-7|MEDIUM|Open, cross-PC category discovery|
+|B08|IR8-14, T12|MEDIUM|Open, typed push-only category guard per CONTRACT|
+|B09|IR8-15, T09|MEDIUM|Open, establish cost policy before updating product costs|
+|B10|IR8-16|MEDIUM|Open, gate dead-letter listing|
+|B11|T04|MEDIUM|Open, read-only Extra commands|
+|B12|R8-16, IR8-17, T11|LOW|Open, misleading empty staff forms|
+|B13|R8-17, T10|LOW|Open, supplier phone validation|
+|B14|T05|LOW|Open, preflight role before session lookup|

@@ -17558,3 +17558,80 @@ Filtered graph rebuild. Existing warning in an unrelated mobile header.
 [graphify watch] Rebuilt: 5251 nodes, 14212 edges, 243 communities
 [graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
 ~~~
+
+## Slice 8 remediation A, iteration 83, 2026-12-30
+
+STEP 0, Windows PowerShell 5.1 and SDK 10.0.400. Another testhost was present during the initial run (703 passed). Repeated after it exited. Serial local setup_harness.ps1, tools/test_functions.ps1, desktop dotnet test Salon.slnx --no-restore --no-build, mock JWTs.
+
+```text
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+ok | 43 passed | 0 failed (28s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+Passed!  - Failed:     0, Passed:   703, Skipped:     0, Total:   703, Duration: 4 m 14 s - Salon.Tests.dll (net10.0)
+```
+
+RED before implementation, dotnet test Salon.Tests/Salon.Tests.csproj --no-restore --filter "FullyQualifiedName~_A0|FullyQualifiedName~_A1". Selected output. A02 had ledger_accounts_code_key conflict and blocked expense.
+
+```text
+Failed Salon.Tests.CheckoutSaveTests.FIN17_A04_Recovery [2 s]
+Assert.False() Failure
+Expected: False
+Actual:   True
+Failed Salon.Tests.CheckoutSaveTests.FIN05_A11_NoDrawer(path: 1) [368 ms]
+Assert.False() Failure
+Expected: False
+Actual:   True
+Failed Salon.Tests.CheckoutSaveTests.FIN05_A11_NoDrawer(path: 3) [193 ms]
+Assert.False() Failure
+Expected: False
+Actual:   True
+Failed Salon.Tests.CheckoutSaveTests.FIN05_A11_NoDrawer(path: 2) [161 ms]
+Assert.False() Failure
+Expected: False
+Actual:   True
+Failed Salon.Tests.CheckoutSaveTests.FIN05_A11_NoDrawer(path: 0) [175 ms]
+Assert.False() Failure
+Expected: False
+Actual:   True
+Failed Salon.Tests.CheckoutSaveTests.FIN14_A12_LinkedCredit [475 ms]
+Assert.Equal() Failure: Values differ
+Expected: 600
+Actual:   1000.00
+Failed Salon.Tests.CheckoutSaveTests.FIN10_A03_Payroll(code: "5310") [882 ms]
+local=True, server accepted=True
+Failed Salon.Tests.CheckoutSaveTests.FIN10_A03_Payroll(code: "5300") [1 s]
+local=True, server accepted=True
+Failed Salon.Tests.CheckoutSaveTests.SYN05_A07_BlockedTree [213 ms]
+Assert.Equal() Failure: Values differ
+Expected: 3
+Actual:   0
+Failed Salon.Tests.CheckoutSaveTests.FIN10_A02_CategoryCollision [830 ms]
+Assert.Empty() Failure: Collection was not empty
+Failed Salon.Tests.CheckoutSaveTests.FIN12_A10_Free [753 ms]
+Enter a positive amount with up to two decimal places.
+Failed Salon.Tests.CheckoutSaveTests.FIN11_A09_ServerCap [723 ms]
+Assert.Throws() Failure: No exception was thrown
+Expected: typeof(Salon.Sync.SalonRestException)
+Failed Salon.Tests.CheckoutSaveTests.FIN17_A05_A06_Session(rejected: False) [140 ms]
+Assert.Equal() Failure: Values differ
+Expected: True
+Actual:   False
+Failed Salon.Tests.CheckoutSaveTests.FIN17_A05_A06_Session(rejected: True) [118 ms]
+Assert.Equal() Failure: Values differ
+Expected: True
+Actual:   False
+Failed Salon.Tests.CheckoutSaveTests.SYN06_A08_ExpenseVisibility [222 ms]
+Assert.Equal() Failure: Values differ
+Expected: 2
+Actual:   1
+Failed Salon.Tests.CheckoutSaveTests.SYN06_A01_PushOnly(table: "suppliers") [149 ms]
+Assert.Null() Failure: Value of type 'Nullable<SyncFailureKind>' has a value
+Expected: null
+Actual:   Protocol
+Failed Salon.Tests.CheckoutSaveTests.SYN06_A01_PushOnly(table: "ledger_accounts") [111 ms]
+Assert.Null() Failure: Value of type 'Nullable<SyncFailureKind>' has a value
+Expected: null
+Actual:   Protocol
+Failed!  - Failed:    17, Passed:     0, Skipped:     0, Total:    17, Duration: 9 s - Salon.Tests.dll (net10.0)
+```

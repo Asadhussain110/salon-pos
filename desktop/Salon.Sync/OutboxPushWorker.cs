@@ -56,6 +56,9 @@ public sealed class OutboxPushWorker : IOutboxPushRunner
                 x.ErrorMessage.Contains("till_sessions_branch_id_tstzrange_excl") && !reviewed.Contains(x.Seq))
                 .ExecuteUpdate(s => s.SetProperty(x => x.Status, "pending")
                     .SetProperty(x => x.ErrorClass, (string?)null).SetProperty(x => x.ErrorMessage, (string?)null));
+            db.Outbox.Where(x => x.Table == "ledger_accounts" && x.Status == "dead" &&
+                x.ErrorClass == "conflict" && !reviewed.Contains(x.Seq))
+                .ExecuteUpdate(s => s.SetProperty(x => x.Status, "pending"));
             _checkedExclusions = true;
         }
         var sent = 0; var refreshedSessions = new Dictionary<Guid, ActorSession>();

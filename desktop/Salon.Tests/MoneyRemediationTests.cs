@@ -1,0 +1,228 @@
+using Microsoft.EntityFrameworkCore;
+using Salon.Data;
+using Salon.Sync;
+using Salon.ViewModels;
+
+namespace Salon.Tests;
+
+public sealed partial class CheckoutSaveTests
+{
+    [Theory, InlineData("suppliers"), InlineData("ledger_accounts")]
+    public async Task SYN06_A01_PushOnly(string table)
+    {
+        using var db = Open("pushonly"); var f = Seed(db); using var c = Context(db);
+        var vm = Expenses(db, f.Actor);
+        Assert.True(table == "suppliers" ? vm.SaveSupplier(new("Vendor")) : vm.AddCategory("5650", "Uniforms"));
+        var sessions = new FakeActorSessions().Add(f.Actor).UseSyncDown(f.Actor);
+        foreach (var status in new[] { "pending", "inflight", "dead" })
+        {
+            c.Outbox.ExecuteUpdate(s => s.SetProperty(x => x.Status, status));
+            var pull = new PullWorker(db, sessions, new FakePullClient((_, _) => []));
+            await pull.PullAsync();
+            Assert.Null(pull.FailureKind);
+        }
+    }
+
+    [Fact]
+    public async Task FIN10_A02_CategoryCollision()
+    {
+        var canonical = Guid.NewGuid();
+        try
+        {
+            await WithTill(async (db, owner, _, _, worker, _) =>
+            {
+                var code = await ScalarAsync<string>("select n::text from generate_series(5650,5699) n except select code from ledger_accounts limit 1");
+                await ExecuteAsync("insert into ledger_accounts(id,code,name,type,is_system) values (@id,@c,'Uniforms','expense',false)",
+                    ("id", canonical), ("c", code));
+                var vm = Expenses(db, owner.Staff);
+                Assert.True(vm.AddCategory(code, "Uniforms"));
+                Assert.True(vm.Save(code, "Aprons", 80, "other"));
+                using var c = Context(db);
+                for (int i = 0; i < 2; i++)
+                {
+                    if (i == 1) Assert.Equal(2, c.Database.ExecuteSqlRaw("update outbox set status='pending'"));
+                    await worker.PushPendingAsync();
+                    Assert.Empty(DeadLetters.List(db));
+                    Assert.Equal(canonical, Assert.Single(vm.CustomCategories).Id);
+                    Assert.Equal(2, c.Outbox.Count(x => x.Status == "done"));
+                    Assert.Equal(1, await ScalarAsync<long>("select count(*) from journal_entries where branch_id=@b", ("b", owner.Branch)));
+                    Assert.Equal(0, await OwnerScalarAsync<decimal>("select sum(debit-credit) from rpt_trial_balance(now(),@b)", ("b", owner.Branch)));
+                }
+            });
+        }
+        finally { await ExecuteAsync("delete from ledger_accounts where id=@id", ("id", canonical)); }
+    }
+
+    [Theory, InlineData("5300"), InlineData("5310")]
+    public Task FIN10_A03_Payroll(string code) => WithTill(async (db, owner, device, _, _, clock) =>
+    {
+        var (manager, jwt) = await BranchActor(db, owner.Branch, "manager");
+        var allowed = Expenses(db, manager).Save(code, "Payroll", 100, "bank_transfer");
+        var row = new Expense(UuidV7.NewGuid(), owner.Branch, device, code, "Payroll", 100, "paid",
+            "bank_transfer", null, null, clock.Now, manager, default);
+        var error = await Record.ExceptionAsync(() => new SalonRestClient(Rest).PushInsertsAsync("expenses",
+            [OutboxPayload.Serialize(row)], new(manager, jwt), default));
+        Assert.True(!allowed && error is SalonRestException { PostgresCode: "42501" },
+            $"local={allowed}, server accepted={error == null}");
+        Assert.Equal(0, await ScalarAsync<long>("select count(*) from journal_entries where branch_id=@b", ("b", owner.Branch)));
+    });
+
+    [Fact]
+    public Task FIN17_A04_Recovery() => WithTill(async (db, owner, _, _, worker, _) =>
+    {
+        var vm = Expenses(db, owner.Staff);
+        var sessions = new FakeActorSessions().Add(owner.Staff, owner.Token);
+        var rest = new SalonRestClient(Rest);
+        Assert.True(vm.Advance(owner.Staff, 100, "other"));
+        Assert.Equal(1, await worker.PushPendingAsync());
+        var pay = vm.Payment(owner.Staff, "salary", 200, 100, "bank_transfer");
+        Assert.True(await pay.SubmitAsync(sessions, rest), vm.Error);
+        Assert.False(await vm.Payment(owner.Staff, "salary", 100, 1, "other").SubmitAsync(sessions, rest));
+        Assert.True(await pay.SubmitAsync(sessions, rest), vm.Error);
+        Assert.Equal(1, await ScalarAsync<long>("select count(*) from salary_payments where branch_id=@b", ("b", owner.Branch)));
+        Assert.Equal(0, await OwnerScalarAsync<decimal>("select sum(debit-credit) from rpt_trial_balance(now(),@b)", ("b", owner.Branch)));
+    });
+
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task FIN17_A05_A06_Session(bool rejected)
+    {
+        using var db = Open("salary-session"); var f = Seed(db);
+        var rest = new RecordingRestClient { Failure = _ => rejected
+            ? new SalonRestException("salary_payments", System.Net.HttpStatusCode.BadRequest, "P0001")
+            : new HttpRequestException() };
+        MoneyScreenViewModel Start() => new(Expenses(db, f.Actor), "owner", () => true,
+            new FakeActorSessions().Add(f.Actor), rest, _ => { }) { Page = "Salary" };
+        var screen = Start();
+        screen.Fields[2].Text = "100"; screen.Fields[4].Selected = screen.Fields[4].Choices![1];
+        screen.Review.Execute(null); await screen.ConfirmAsync();
+        Assert.Equal(rejected, screen.CanCancel);
+        Assert.Equal(!rejected, screen.Reviewing);
+        typeof(MoneyScreenViewModel).GetMethod("EndSession",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(screen, null);
+        Assert.Empty(screen.Fields); Assert.Empty(screen.Summary);
+        var next = Start();
+        Assert.Equal(!rejected, next.Reviewing);
+        if (rejected) { Assert.True(next.CanReview); return; }
+        Assert.False(next.CanCancel);
+        rest.Failure = null;
+        await next.ConfirmAsync();
+        Assert.Equal(rest.Batches[0].Payloads.Single(), rest.Batches[1].Payloads.Single());
+        Assert.True(Start().CanReview);
+    }
+
+    [Fact]
+    public void SYN05_A07_BlockedTree()
+    {
+        using var db = Open("blocked"); var f = Seed(db); using var c = Context(db);
+        var vm = Expenses(db, f.Actor);
+        var id = Guid.NewGuid();
+        c.Products.Add(new(id, null, "Oil", null, 20, true, 0, true, Now, Now));
+        c.Outbox.Add(OutboxMessage.Create("products", "insert", id, OutboxPayload.Serialize(c.Products.Local.Single(p => p.Id == id)),
+            f.Actor) with { Status = "dead", ErrorClass = "validation" });
+        c.SaveChanges();
+        Assert.True(vm.SaveSupplier(new("Depot")));
+        Assert.True(vm.Buy(vm.Suppliers.Single().Id, [new("Oil", "stock", 2, 10, id)], 5, "other"));
+        Assert.Equal(3, DeadLetters.List(db, errorClass: "dependency").Count);
+    }
+
+    [Fact]
+    public async Task SYN06_A08_ExpenseVisibility()
+    {
+        using var db = Open("cursor"); var f = Seed(db); using var c = Context(db);
+        var helper = Guid.NewGuid();
+        c.Staff.Add(c.Staff.Single() with { Id = helper, Role = "helper" });
+        c.StaffBranches.Add(new(helper, f.Branch)); c.SaveChanges();
+        var sessions = new FakeActorSessions().Add(helper).Add(f.Actor).UseSyncDown(helper);
+        async Task Pull(Guid actor, DateTimeOffset stamp)
+        {
+            var exp = new Expense(UuidV7.NewGuid(), f.Branch, f.Device, "5400", "Tea", 5, "paid", "cash",
+                null, null, stamp, actor, stamp);
+            var fake = new FakePullClient((r, _) => r.Table == "expenses" && !(r.Since > stamp)
+                ? [System.Text.Json.JsonSerializer.Serialize(exp, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.SnakeCaseLower })] : []);
+            var worker = new PullWorker(db, sessions.UseSyncDown(actor), fake);
+            await worker.PullAsync();
+            Assert.Null(worker.FailureKind);
+        }
+        await Pull(helper, Now);
+        await Pull(f.Actor, Now.AddHours(-2));
+        Assert.Equal(2, c.Expenses.Count());
+    }
+
+    [Fact]
+    public Task FIN11_A09_ServerCap() => WithTill(async (db, owner, device, _, worker, clock) =>
+    {
+        var vm = Expenses(db, owner.Staff);
+        Assert.True(vm.Save("5100", "Rent", 100, null, Due));
+        var id = Assert.Single(vm.Payables).Bill.Id;
+        Assert.True(vm.Pay(id, 60, "other"));
+        Assert.Equal(2, await worker.PushPendingAsync());
+        var rest = new SalonRestClient(Rest);
+        Task Pay(Guid key, decimal n) => rest.PushInsertsAsync("payable_payments",
+            [OutboxPayload.Serialize(new PayablePayment(key, id, null, owner.Branch, device, n, "other",
+                null, null, clock.Now, owner.Staff, default))], new(owner.Staff, owner.Token), default);
+        Assert.Equal("P0001", (await Assert.ThrowsAsync<SalonRestException>(() => Pay(Guid.NewGuid(), 60))).PostgresCode);
+        var last = Guid.NewGuid();
+        await Pay(last, 40); await Pay(last, 40);
+        Assert.Equal(100, await ScalarAsync<decimal>("select sum(amount) from payable_payments where expense_id=@i", ("i", id)));
+        Assert.Equal(0, await OwnerScalarAsync<decimal>("select sum(debit-credit) from rpt_trial_balance(now(),@b)", ("b", owner.Branch)));
+    });
+
+    [Fact]
+    public async Task FIN12_A10_Free()
+    {
+        Guid supplier = default;
+        try
+        {
+            await WithTill(async (db, owner, _, _, worker, _) =>
+            {
+                var vm = Expenses(db, owner.Staff);
+                Assert.True(vm.SaveSupplier(new("Samples")));
+                supplier = vm.Suppliers.Single().Id;
+                Assert.False(vm.Buy(supplier, [new("Bad", "stock", 1, -1)]));
+                Assert.True(vm.Buy(supplier, [new("Free", "stock", 1, 0), new("Small", "stock", .01m, .01m)]), vm.Error);
+                var order = Assert.Single(vm.Invoices).Order;
+                Assert.Equal(0, order.TotalAmount);
+                using var c = Context(db);
+                Assert.Equal(4, await worker.PushPendingAsync());
+                Assert.Equal(4, c.Database.ExecuteSqlRaw("update outbox set status='pending'"));
+                Assert.Equal(4, await worker.PushPendingAsync());
+                Assert.Equal(2, await ScalarAsync<long>("select count(*) from purchase_items where purchase_id=@i", ("i", order.Id)));
+                Assert.Equal(0, await ScalarAsync<long>("select count(*) from journal_entries where branch_id=@b", ("b", owner.Branch)));
+            });
+        }
+        finally { await ExecuteAsync("delete from suppliers where id=@s", ("s", supplier)); }
+    }
+
+    [Theory, InlineData(0), InlineData(1), InlineData(2), InlineData(3)]
+    public void FIN05_A11_NoDrawer(int path)
+    {
+        using var db = Open("closed"); var f = Seed(db); var vm = Expenses(db, f.Actor);
+        Assert.True(vm.Save("5100", "Rent", 100, null, Due));
+        Assert.True(vm.SaveSupplier(new("Vendor")));
+        var supplier = vm.Suppliers.Single().Id;
+        ExpenseViewModel.Line[] lines = [new("Stock", "stock", 1, 100)];
+        Assert.True(vm.Buy(supplier, lines));
+        Assert.False(path switch {
+            0 => vm.Save("5400", "Tea", 10, "cash"),
+            1 => vm.Pay(vm.Payables.Single().Bill.Id, 10, "cash"),
+            2 => vm.Buy(supplier, lines, 10, "cash"),
+            _ => vm.PayPurchase(vm.Invoices.Single().Order.Id, 10, "cash")
+        });
+        Assert.Single(vm.Invoices);
+    }
+
+    [Fact]
+    public void FIN14_A12_LinkedCredit()
+    {
+        using var db = Open("linked"); var f = Seed(db); using var c = Context(db);
+        var bill = OnCredit(db, f); var other = Guid.NewGuid();
+        c.Branches.Add(c.Branches.Single() with { Id = other, Name = "Other" });
+        c.ReceivablePayments.Add(new(Guid.NewGuid(), f.Customer, bill, other, f.Device, "other",
+            400, null, null, Now, f.Actor, default));
+        c.SaveChanges();
+        var vm = Expenses(db, f.Actor);
+        Assert.Equal(600, vm.DueBills(f.Customer).Single().Balance);
+        Assert.Equal(600, vm.Dues().Single().Amount);
+        Assert.All(LocalMirrors.CustomerDues(c, branch: other, onlyWithDues: false), x => Assert.Equal(0, x.Dues));
+    }
+}

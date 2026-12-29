@@ -190,6 +190,8 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
         var protectedRows = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in rows)
         {
+            // Push-only directories have no EF mirror and cannot be overwritten by pull.
+            if (!CursorColumns.ContainsKey(row.Table)) continue;
             var entity = context.Model.GetEntityTypes().Single(entity => entity.GetTableName() == row.Table);
             var keys = entity.FindPrimaryKey()!.Properties;
             var key = keys.Count == 1 && keys[0].ClrType == typeof(Guid) ? row.RecordId.ToString("D") : Key(row.Payload, entity);

@@ -12,7 +12,8 @@ public static class ConflictIdRemapper
 {
     public static string? BusinessKey(string table) => table switch
     {
-        "customers" => "phone", "products" => "barcode", "service_categories" => "name", _ => null,
+        "customers" => "phone", "products" => "barcode", "service_categories" => "name",
+        "ledger_accounts" => "code", _ => null,
     };
 
     public static string BusinessKeyValue(OutboxMessage row)
@@ -27,7 +28,30 @@ public static class ConflictIdRemapper
     public static void Remap(LocalDatabase database, long outboxSeq, string table, Guid oldId, string serverJson,
         Action<string>? fault = null)
     {
-        if (BusinessKey(table) is null) throw new ArgumentException("Only customer, product and service-category conflicts remap.", nameof(table));
+        if (BusinessKey(table) is null) throw new ArgumentException("No remappable business key.", nameof(table));
+        if (table == "ledger_accounts")
+        {
+            // Expenses refer to code. Keep the original dependency ID and never pull the ledger.
+            using var doc = JsonDocument.Parse(serverJson);
+            var account = doc.RootElement;
+            using var db = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
+            using var tx = db.Database.BeginTransaction();
+            var row = db.Outbox.AsNoTracking().Single(x => x.Seq == outboxSeq && x.RecordId == oldId && x.Table == table);
+            var code = account.GetProperty("code").GetString();
+            var key = account.GetProperty("id").GetGuid();
+            if (code != BusinessKeyValue(row) || account.GetProperty("type").GetString() != "expense" ||
+                account.GetProperty("is_system").GetBoolean() || !account.GetProperty("is_active").GetBoolean() ||
+                db.Database.ExecuteSqlInterpolated($"update local_expense_categories set id={key} where id={oldId} and code={code} and name={account.GetProperty("name").GetString()}") != 1)
+                throw new InvalidOperationException("Category conflict requires owner reconciliation.");
+            var payload = JsonNode.Parse(row.Payload)!;
+            payload["id"] = key;
+            var json = payload.ToJsonString();
+            db.Outbox.Where(x => x.Seq == outboxSeq).ExecuteUpdate(s => s.SetProperty(x => x.RecordId, key)
+                .SetProperty(x => x.Payload, json).SetProperty(x => x.Status, "done")
+                .SetProperty(x => x.ErrorClass, (string?)null).SetProperty(x => x.ErrorMessage, (string?)null));
+            tx.Commit();
+            return;
+        }
         RemapEntity(database, table, oldId, serverJson, outboxSeq, fault);
     }
 
