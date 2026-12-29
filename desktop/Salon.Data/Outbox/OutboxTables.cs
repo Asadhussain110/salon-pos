@@ -6,6 +6,7 @@ public static class OutboxTables
     /// <summary>Tables that exist only in the encrypted local database and are never pushed.</summary>
     public static IReadOnlySet<string> LocalOnly { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
+        "dues_snapshot",
         "outbox", "local_device", "bill_counter", "local_cash_payments", "schema_version",
         "dead_letter_resolutions", "pull_cursors", "sync_error_events", "pin_unlock_states",
         "staff_pin_audit", "drawer_opens", "bill_void_audit", "late_till_results", "local_expense_categories", "local_suppliers",

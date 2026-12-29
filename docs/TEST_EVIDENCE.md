@@ -17635,3 +17635,18 @@ Expected: null
 Actual:   Protocol
 Failed!  - Failed:    17, Passed:     0, Skipped:     0, Total:    17, Duration: 9 s - Salon.Tests.dll (net10.0)
 ```
+
+A13/A14 RED, FIN14_A13_A14_Balances, before migration 009. Stale receipt exceeded 600, the Dues page lacked the salon report and the helper saw 700.
+
+```text
+Failed Salon.Tests.CheckoutSaveTests.FIN14_A13_A14_Balances(check: "stale") [5 s]
+Assert.Throws() Failure: No exception was thrown
+Expected: typeof(Salon.Sync.SalonRestException)
+Failed Salon.Tests.CheckoutSaveTests.FIN14_A13_A14_Balances(check: "report") [1 s]
+Assert.Contains() Failure: Filter not matched in collection
+Failed Salon.Tests.CheckoutSaveTests.FIN14_A13_A14_Balances(check: "helper") [1 s]
+Assert.Equal() Failure: Values differ
+Expected: 600
+Actual:   700.00
+Failed!  - Failed:     3, Passed:     0, Skipped:     0, Total:     3, Duration: 9 s - Salon.Tests.dll (net10.0)
+```

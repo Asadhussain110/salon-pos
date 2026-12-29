@@ -127,3 +127,7 @@ HIGH manager payroll bypass (FIN-10/17), MEDIUM advance over-recovery (FIN-16/17
 ## Slice 8 A09, 008_payable_balance.sql
 
 HIGH K5. FIN11_A09_ServerCap showed a second PC could push 60 after 60 against a 100 expense. On actual insert, lock the unpaid expense or purchase and recompute the total in the parent branch. Reject missing, paid or overdrawn parents, including multi-row overpayment. Local harness only. Human review required.
+
+## Slice 8 A13, A14 and B03, 009_dues.sql
+
+HIGH FIN-14/15. FIN14_A13_A14_Balances saw 700 for a helper after 100 was written off and the server accepted 601. Expose existing staff-authorized salon totals and branch-authorized adjustments without reasons, actors or ledger rows. Restrict linked settlements to the bill branch, customer and remaining balance under the parent lock from 005. Only the local harness was migrated, twice. Human review of projection grants and business rules required before deployment.

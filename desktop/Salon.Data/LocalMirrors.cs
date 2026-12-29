@@ -18,6 +18,15 @@ public sealed record TillExpectedResult(decimal ExpectedCash, bool IsEstimate);
 /// </summary>
 public static class LocalMirrors
 {
+    private sealed record Adjustment(Guid CustomerId, Guid? BillId, Guid BranchId, decimal Amount);
+    private static IQueryable<Adjustment> Adjustments(SalonDbContext db) =>
+        db.Database.SqlQueryRaw<Adjustment>("""
+            select customer_id CustomerId, bill_id BillId, branch_id BranchId, amount Amount from receivable_writeoffs
+            union all
+            select customer_id, bill_id, branch_id, amount from dues_snapshot d
+            where source='dues_adjustments' and not exists(select 1 from receivable_writeoffs w where w.id=d.id)
+            """);
+
     public static IReadOnlyList<CustomerDue> CustomerDues(
         LocalDatabase database, string? search = null, bool onlyWithDues = true)
     {
@@ -42,7 +51,7 @@ public static class LocalMirrors
         var receipts = context.ReceivablePayments.AsNoTracking().Where(x => branch == null ||
             (x.BillId == null ? x.BranchId == branch : branchBills.Contains(x.BillId)))
             .Select(row => new { row.CustomerId, row.Amount }).ToList();
-        var writeoffs = context.ReceivableWriteoffs.AsNoTracking().Where(x => branch == null ||
+        var writeoffs = Adjustments(context).Where(x => branch == null ||
             (x.BillId == null ? x.BranchId == branch : branchBills.Contains(x.BillId)))
             .Select(row => new { row.CustomerId, row.Amount }).ToList();
         var customers = context.Customers.AsNoTracking()
@@ -105,7 +114,7 @@ public static class LocalMirrors
         var receipts = context.ReceivablePayments.AsNoTracking()
             .Where(row => (customerId == null || row.CustomerId == customerId) && row.BillId != null)
             .Select(row => new { row.BillId, row.Amount }).ToLookup(x => x.BillId);
-        var writeoffs = context.ReceivableWriteoffs.AsNoTracking()
+        var writeoffs = Adjustments(context)
             .Where(row => (customerId == null || row.CustomerId == customerId) && row.BillId != null)
             .Select(row => new { row.BillId, row.Amount }).ToLookup(x => x.BillId);
 

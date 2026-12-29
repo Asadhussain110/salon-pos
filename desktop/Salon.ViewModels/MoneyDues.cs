@@ -1,6 +1,17 @@
 using Salon.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace Salon.ViewModels;
+
+public sealed partial class ExpenseViewModel
+{
+    internal sealed record SalonDue(string Name, string Phone, decimal Amount);
+    internal IReadOnlyList<SalonDue> SalonDues => Read((db, _, _) =>
+        db.Database.SqlQueryRaw<SalonDue>("""
+            select c.full_name Name,c.phone Phone,d.amount Amount from dues_snapshot d
+            join customers c on c.id=d.customer_id where d.source='salon_dues' order by c.full_name
+            """).ToArray());
+}
 
 public sealed partial class MoneyScreenViewModel
 {
@@ -29,6 +40,10 @@ public sealed partial class MoneyScreenViewModel
                 rows.Add(new($"{heading} · {detail}", new Debt(customer, bill)));
             }
         }
+        // The salon figure is informational. A branch may only collect on its own bills.
+        foreach (var due in service.SalonDues.Where(d => (!onlyDue || d.Amount > 0) &&
+            (filter == null || d.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) || d.Phone.Contains(filter))))
+            history.Add($"Salon at last sync · {due.Name} · {Rs(due.Amount)}");
         var selected = Choose("Customer and bill", rows);
         var sum = Input("Amount (PKR)");
         var reason = Page == "Write-off" ? Input("Reason for permanent write-off") : null;

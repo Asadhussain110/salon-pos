@@ -7,6 +7,56 @@ namespace Salon.Tests;
 
 public sealed partial class CheckoutSaveTests
 {
+    [Theory, InlineData("report"), InlineData("helper"), InlineData("stale")]
+    public Task FIN14_A13_A14_Balances(string check) => WithTill(async (db, owner, device, _, worker, clock) =>
+    {
+        using var c = Context(db); var b = owner.Branch;
+        await SeedDay(c, owner, device);
+        var (helper, jwt) = await BranchActor(db, b, "helper");
+        var cart = Make(owner with { ServicePrice = 700 }); cart.SetCustomer(b);
+        var bill = new CheckoutSaveService(db, clock).Save(Pay(db, cart, new PaymentLine("credit", 700)), owner.Staff).BillId;
+        Assert.True(Expenses(db, owner.Staff).WriteOff(bill, 100, "private"));
+        Assert.Equal(4, await worker.PushPendingAsync());
+        var rest = new SalonRestClient(Rest);
+        if (check == "stale")
+        {
+            var receipt = new ReceivablePayment(Guid.NewGuid(), b, bill, b, device, "other", 601, null, null, Now, helper, default);
+            Assert.Equal("P0001", (await Assert.ThrowsAsync<SalonRestException>(() => rest.PushInsertsAsync(
+                "receivable_payments", [OutboxPayload.Serialize(receipt)], new(helper, jwt), default))).PostgresCode);
+            var other = await ScalarAsync<Guid>("select branch_id from staff_branches where staff_id=@h and branch_id<>@b limit 1",
+                ("h", helper), ("b", b));
+            Assert.Equal("P0001", (await Assert.ThrowsAsync<SalonRestException>(() => rest.PushInsertsAsync(
+                "receivable_payments", [OutboxPayload.Serialize(receipt with { BranchId = other, Amount = 1 })],
+                new(helper, jwt), default))).PostgresCode);
+            Assert.Equal(600, await OwnerScalarAsync<decimal>("select dues from customer_dues_list() where customer_id=@b", ("b", b)));
+            Assert.Equal(0, await OwnerScalarAsync<decimal>("select sum(debit-credit) from rpt_trial_balance(now(),@b)", ("b", b)));
+            return;
+        }
+        using var fresh = Open("helper-mirror");
+        var sessions = new FakeActorSessions().Add(helper, jwt).UseSyncDown(helper);
+        var pull = new PullWorker(fresh, sessions, rest);
+        await pull.PullAsync(); Assert.Null(pull.FailureKind);
+        using var mirror = Context(fresh);
+        Assert.Empty(mirror.ReceivableWriteoffs);
+        if (check == "report")
+        {
+            var other = mirror.StaffBranches.First(x => x.StaffId == helper && x.BranchId != b).BranchId;
+            var pc = Guid.NewGuid();
+            mirror.Devices.Add(mirror.Devices.Single(x => x.Id == device) with { Id = pc, BranchId = other, BillPrefix = "X9" });
+            mirror.SaveChanges();
+            DeviceIdentityStore.Activate(fresh, pc);
+            Assert.Empty(Expenses(fresh, helper).DueBills(b));
+            var screen = new MoneyScreenViewModel(Expenses(fresh, helper), "helper", () => true, sessions, rest, _ => { }) { Page = "Dues" };
+            Assert.Contains(screen.History, line => line.Contains("Salon") && line.Contains("Test") && line.Contains("600"));
+            var reports = await rest.PullPageAsync(new("salon_dues", null, null, null, null, ["customer_id"]),
+                new(helper, jwt), default);
+            Assert.Contains(reports, row => row.Contains(b.ToString()) && row.Contains("600"));
+            return;
+        }
+        Assert.Equal(600, LocalMirrors.CustomerOpenBills(fresh, b).Single().Balance);
+        Assert.Equal(600, LocalMirrors.CustomerDues(mirror, branch: b).Single(x => x.CustomerId == b).Dues);
+    });
+
     private static Fixture SeedWithTill(LocalDatabase db)
     {
         var f = Seed(db);

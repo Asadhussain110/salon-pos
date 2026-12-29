@@ -104,6 +104,7 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
                     }
                 }
             await PullTillResults(session, cancellationToken);
+            await PullDues(session, cancellationToken);
             activity?.NotePull(_time.GetUtcNow());
             _attempts = 0; return new PullResult(_applied, _pages);
         }
@@ -125,6 +126,38 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
         { return Fail(SyncFailureKind.Network, "Local write is active; pull retry scheduled."); }
         catch (Exception error) when (!cancellationToken.IsCancellationRequested && error is (JsonException or KeyNotFoundException or FormatException or InvalidOperationException))
         { return Fail(SyncFailureKind.Protocol, "Pull data is malformed or the local schema is stale; retry after schema repair."); }
+    }
+
+    private async Task PullDues(ActorSession session, CancellationToken token)
+    {
+        foreach (var source in new[] { "dues_adjustments", "salon_dues" })
+        {
+            var salon = source == "salon_dues";
+            var key = salon ? "customer_id" : "id";
+            string? after = null;
+            while (true)
+            {
+                var request = new PullPageRequest(source, null, null, null, after, [key]);
+                var rows = await rest.PullPageAsync(request, session, token);
+                using var pull = database.BeginPullTransaction();
+                using var db = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
+                db.Database.UseTransaction(pull.Transaction);
+                foreach (var json in rows)
+                {
+                    using var doc = JsonDocument.Parse(json);
+                    var row = doc.RootElement;
+                    var id = row.GetProperty(key).GetGuid();
+                    var customer = row.GetProperty("customer_id").GetGuid();
+                    Guid? branch = salon ? null : row.GetProperty("branch_id").GetGuid();
+                    Guid? bill = salon ? null : row.GetProperty("bill_id").Deserialize<Guid?>();
+                    var amount = row.GetProperty(salon ? "dues" : "amount").GetDecimal();
+                    db.Database.ExecuteSqlInterpolated($"insert or replace into dues_snapshot values ({source},{id},{customer},{branch},{bill},{amount})");
+                    after = id.ToString();
+                }
+                pull.Commit();
+                if (rows.Count < request.Limit) break;
+            }
+        }
     }
 
     // Read-only F8 projection. A late payment changes reconciled_at, not till_sessions.updated_at.
