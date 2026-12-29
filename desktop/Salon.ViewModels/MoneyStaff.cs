@@ -13,6 +13,13 @@ public sealed partial class MoneyScreenViewModel
 {
     private void StaffPayments()
     {
+        if (Page == "Salary" && service.ResumePayment() is { } prior)
+        {
+            uncertain = true;
+            Summary = "An earlier payment is unconfirmed. Retry only that same instruction.";
+            pending = () => SubmitPay(prior);
+            return;
+        }
         var staff = Choose("Staff", service.Payees);
         if (Page == "Advances")
         {
@@ -33,11 +40,14 @@ public sealed partial class MoneyScreenViewModel
             Summary += $"\nNet payment {Rs(amount - recovery)}. Verify the outstanding advance before confirming.";
             var order = service.Payment(staff.Pick<Guid>(), kind.Pick<string>(), amount, recovery,
                 payment.Pick<string>(), start.Date(), end.Date());
-            return async () => {
-                var success = await order.SubmitAsync(sessions, rest);
-                uncertain = !success && order.Attempted;
-                return success;
-            };
+            return () => SubmitPay(order);
         };
+    }
+
+    private async Task<bool> SubmitPay(ExpenseViewModel.PayOrder order)
+    {
+        var success = await order.SubmitAs(service, sessions, rest);
+        uncertain = !success && order.Attempted;
+        return success;
     }
 }
