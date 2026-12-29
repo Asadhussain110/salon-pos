@@ -139,6 +139,7 @@ public sealed partial class ExpenseViewModel
         CheckAmount(amount);
         if (method == null || !Method(method) || amount > remaining)
             throw new Refusal("Check payment method and outstanding balance.");
+        if (method == "cash") Drawer(tx.Context, pc.BranchId, at);
         var id = UuidV7.NewGuid();
         tx.Add(new PayablePayment(id, null, order.Id, pc.BranchId, pc.DeviceId, amount, method,
             null, null, at, actor, default), "payable_payments", "insert", id, dependency);

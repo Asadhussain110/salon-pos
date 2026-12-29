@@ -62,7 +62,7 @@ public sealed partial class CheckoutSaveTests
     [Fact(DisplayName = "FIN-09 FIN-10 FIN-11 UXX-01 UXX-02: immutable review, cancelled and duplicate submissions")]
     public async Task FIN09_MoneyConfirmation()
     {
-        using var db = Open("review"); var f = Seed(db);
+        using var db = Open("review"); var f = SeedWithTill(db);
         var screen = new MoneyScreenViewModel(Expenses(db, f.Actor), "owner", () => true,
             new FakeActorSessions(), new RecordingRestClient(), _ => { });
         screen.Page = "Expenses";
@@ -86,7 +86,7 @@ public sealed partial class CheckoutSaveTests
     [Fact(DisplayName = "FIN-12 FIN-13: review equipment and partial supplier settlement")]
     public async Task FIN12_MoneyPurchase()
     {
-        using var db = Open("equipment-ui"); var f = Seed(db); var vm = Expenses(db, f.Actor);
+        using var db = Open("equipment-ui"); var f = SeedWithTill(db); var vm = Expenses(db, f.Actor);
         var screen = new MoneyScreenViewModel(vm, "manager", () => true, new FakeActorSessions(), new RecordingRestClient(), _ => { });
         screen.Page = "Suppliers"; screen.Fields[1].Text = "Supply";
         screen.Review.Execute(null); await screen.ConfirmAsync();
@@ -158,7 +158,7 @@ public sealed partial class CheckoutSaveTests
     [Fact(DisplayName = "FIN-09 FIN-10 FIN-11: helper codes, owner category, invalid date and residual payable")]
     public async Task FIN11_MoneyPayable()
     {
-        using var db = Open("payables-ui"); var f = Seed(db); var service = Expenses(db, f.Actor);
+        using var db = Open("payables-ui"); var f = SeedWithTill(db); var service = Expenses(db, f.Actor);
         MoneyScreenViewModel Screen(string role) => new(service, role, () => true,
             new FakeActorSessions(), new RecordingRestClient(), _ => { });
         var helper = Screen("helper"); helper.Activate();

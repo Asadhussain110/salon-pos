@@ -7,6 +7,17 @@ namespace Salon.Tests;
 
 public sealed partial class CheckoutSaveTests
 {
+    private static Fixture SeedWithTill(LocalDatabase db)
+    {
+        var f = Seed(db);
+        using var c = Context(db);
+        // An already synced open till leaves the outbox available for exact operation counts.
+        c.TillSessions.Add(new(Guid.NewGuid(), f.Branch, f.Device, Now, f.Actor, 5000, null,
+            null, null, null, null, null, null, null, Now, Now, Now));
+        c.SaveChanges();
+        return f;
+    }
+
     [Theory, InlineData("suppliers"), InlineData("ledger_accounts")]
     public async Task SYN06_A01_PushOnly(string table)
     {

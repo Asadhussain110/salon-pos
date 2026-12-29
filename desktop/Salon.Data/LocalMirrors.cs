@@ -37,9 +37,13 @@ public static class LocalMirrors
             .Select(row => new { row.BillId, row.Quantity, row.UnitPrice, row.DiscountAmount }).ToList();
         var payments = context.BillPayments.AsNoTracking().Where(row => row.Method != "credit")
             .Select(row => new { row.BillId, row.Amount }).ToList();
-        var receipts = context.ReceivablePayments.AsNoTracking().Where(x => branch == null || x.BranchId == branch)
+        // Attribute linked settlements to the bill, including legacy receipts taken elsewhere.
+        var branchBills = context.Bills.Where(b => b.BranchId == branch).Select(b => (Guid?)b.Id);
+        var receipts = context.ReceivablePayments.AsNoTracking().Where(x => branch == null ||
+            (x.BillId == null ? x.BranchId == branch : branchBills.Contains(x.BillId)))
             .Select(row => new { row.CustomerId, row.Amount }).ToList();
-        var writeoffs = context.ReceivableWriteoffs.AsNoTracking().Where(x => branch == null || x.BranchId == branch)
+        var writeoffs = context.ReceivableWriteoffs.AsNoTracking().Where(x => branch == null ||
+            (x.BillId == null ? x.BranchId == branch : branchBills.Contains(x.BillId)))
             .Select(row => new { row.CustomerId, row.Amount }).ToList();
         var customers = context.Customers.AsNoTracking()
             .Select(row => new { row.Id, row.FullName, row.Phone, row.CreditLimit }).ToList();

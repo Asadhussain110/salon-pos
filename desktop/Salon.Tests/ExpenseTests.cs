@@ -14,7 +14,7 @@ public sealed partial class CheckoutSaveTests
     [Fact(DisplayName = "FIN-09: helper sees own cash payouts and cannot use other codes or methods")]
     public void FIN09_HelperPayouts()
     {
-        using var db = Open("payout"); var f = Seed(db); using var c = Context(db);
+        using var db = Open("payout"); var f = SeedWithTill(db); using var c = Context(db);
         var id = Guid.NewGuid();
         c.Staff.Add(c.Staff.Single() with { Id = id, Role = "helper" });
         c.StaffBranches.Add(new(id, f.Branch)); c.SaveChanges();
@@ -38,7 +38,7 @@ public sealed partial class CheckoutSaveTests
     [Fact(DisplayName = "FIN-10: owner creates custom categories, manager posts paid or dated unpaid")]
     public void FIN10_Categories()
     {
-        using var db = Open("category"); var f = Seed(db); using var c = Context(db);
+        using var db = Open("category"); var f = SeedWithTill(db); using var c = Context(db);
         var vm = Expenses(db, f.Actor);
         foreach (var code in new[] { "5100", "5000", "5800", "5900", "4567", "5abc", "5", "56789", "5٠٠١" })
             Assert.False(vm.AddCategory(code, "Uniforms"));
@@ -78,7 +78,7 @@ public sealed partial class CheckoutSaveTests
     [Fact(DisplayName = "FIN-09/FIN-10: write gate, departed staff and failed outbox insert leave no rows")]
     public void FIN10_ExpenseRollback()
     {
-        using var db = Open("rollback"); var f = Seed(db); using var c = Context(db);
+        using var db = Open("rollback"); var f = SeedWithTill(db); using var c = Context(db);
         void Refused(ExpenseViewModel vm)
         {
             Assert.False(vm.AddCategory("5650", "Uniforms"));

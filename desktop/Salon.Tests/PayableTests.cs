@@ -9,7 +9,7 @@ public sealed partial class CheckoutSaveTests
     [Fact(DisplayName = "FIN-11 K5: all five methods, exact balance, two quick submits and append-only history")]
     public async Task FIN11_PayableRace()
     {
-        using var db = Open("parts"); var f = Seed(db); using var c = Context(db);
+        using var db = Open("parts"); var f = SeedWithTill(db); using var c = Context(db);
         c.Staff.ExecuteUpdate(s => s.SetProperty(x => x.Role, "manager"));
         var vm = Expenses(db, f.Actor);
         Assert.True(vm.Save("5200", "Power", 50.01m, null, Due));
@@ -42,7 +42,7 @@ public sealed partial class CheckoutSaveTests
     [Fact(DisplayName = "FIN-11: helper, wrong branch, paid parent and outbox fault cannot settle a debt")]
     public void FIN11_PayableAccess()
     {
-        using var db = Open("access"); var f = Seed(db); using var c = Context(db);
+        using var db = Open("access"); var f = SeedWithTill(db); using var c = Context(db);
         var vm = Expenses(db, f.Actor);
         Assert.True(vm.Save("5100", "Paid", 100, "cash"));
         Assert.False(vm.Pay(vm.Rows.Single().Id, 10, "cash"));

@@ -104,6 +104,7 @@ public sealed partial class ExpenseViewModel(LocalDatabase database, Guid actor,
         var db = tx.Context;
         var debt = Balances(db, Unpaid(db, pc.BranchId).Where(e => e.Id == expenseId)).SingleOrDefault();
         if (debt == null || amount > debt.Remaining) throw new Refusal("Check the outstanding balance.");
+        if (method == "cash") Drawer(db, pc.BranchId, at);
         var id = UuidV7.NewGuid();
         tx.Add(new PayablePayment(id, expenseId, null, pc.BranchId, pc.DeviceId, amount, method,
             null, null, at, actor, default), "payable_payments", "insert", id, Parent(db, "expenses", expenseId));
@@ -126,6 +127,7 @@ public sealed partial class ExpenseViewModel(LocalDatabase database, Guid actor,
             if (role != "owner" && code is "5300" or "5310")
                 throw new Refusal("Payroll requires owner access.");
             Guid? dependency = null;
+            if (via == "cash") Drawer(tx.Context, pc.BranchId, at);
             if (!Standard(code))
             {
                 var category = Custom(tx.Context).SingleOrDefault(x => x.Code == code)

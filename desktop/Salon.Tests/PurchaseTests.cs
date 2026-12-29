@@ -10,7 +10,7 @@ public sealed partial class CheckoutSaveTests
     [Fact(DisplayName = "FIN-12 K6 K5: line totals, supplier balances and immediate payment share one transaction")]
     public void FIN12_PurchaseItems_TotalAndSupplierBalance()
     {
-        using var db = Open("buy"); var f = Seed(db); using var c = Context(db);
+        using var db = Open("buy"); var f = SeedWithTill(db); using var c = Context(db);
         var vm = Expenses(db, f.Actor);
         Assert.True(vm.SaveSupplier(new("Salon Supply", "03001234567")), vm.Error);
         var supplier = Assert.Single(vm.Suppliers);
@@ -39,7 +39,7 @@ public sealed partial class CheckoutSaveTests
     [Fact(DisplayName = "FIN-12: manager access, invalid lines, licence, rollback and helper isolation")]
     public void FIN12_HelperCost()
     {
-        using var db = Open("supply"); var f = Seed(db); using var c = Context(db);
+        using var db = Open("supply"); var f = SeedWithTill(db); using var c = Context(db);
         c.Staff.ExecuteUpdate(s => s.SetProperty(x => x.Role, "manager"));
         var vm = Expenses(db, f.Actor);
         Assert.True(vm.SaveSupplier(new("Vendor")), vm.Error);
