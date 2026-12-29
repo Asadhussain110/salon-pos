@@ -63,7 +63,7 @@ public sealed partial class MoneyScreenViewModel : WindowViewModel
     public IReadOnlyList<string> Menu { get; }
     public IReadOnlyList<MoneyField> Fields => fields.ToArray();
     public IReadOnlyList<string> History => history.ToArray();
-    public bool Empty => history.Count == 0 && Browsing && Page.Length > 0;
+    public bool Empty => history.Count == 0 && Browsing && Page is not ("" or "Salary" or "Advances");
     public bool CanReview => Editing && CanWrite;
     public bool CanConfirm => Reviewing && CanWrite;
     public string Availability => !writable() ? "Read only. Check licence and finish any open sale." :

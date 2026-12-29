@@ -17,6 +17,7 @@ public sealed partial class MoneyScreenViewModel
             Supplier target = new("");
             ExtraText = "Load supplier";
             Extra = Command(() => {
+                if (!Browsing || !CanWrite) return;
                 target = existing.Pick<Supplier>();
                 name.Text = target.Name; phone.Text = target.Phone ?? ""; address.Text = target.Address ?? "";
                 notes.Text = target.Notes ?? ""; status.Selected = status.Choices![target.IsActive ? 0 : 1];
@@ -74,7 +75,7 @@ public sealed partial class MoneyScreenViewModel
         var paid = Input("Pay now (PKR, 0 for credit)", "0"); var via = Method();
         ExtraText = "Add another item";
         Extra = Command(() => {
-            if (!Browsing) return;
+            if (!Browsing || !CanWrite) return;
             fields.RemoveRange(fields.Count - 2, 2); AddLine(); Add(paid); Add(via); Update(nameof(Fields));
         });
         prepare = () => {

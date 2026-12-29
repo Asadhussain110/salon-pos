@@ -50,7 +50,7 @@ public sealed partial class MoneyScreenViewModel
         var via = reason == null ? Method() : null;
         ExtraText = "Open WhatsApp reminder";
         Extra = Command(() => {
-            if (!Browsing) return;
+            if (!Browsing || !CanWrite) return;
             if (selected.Selected?.Value is not Debt { Customer.Reminder: string url })
                 Message = "Select a customer with dues and a valid mobile number.";
             else

@@ -35,7 +35,7 @@
                     </ItemsControl>
                     <WrapPanel>
                         <Button Command="{Binding ApplyFilter}" Content="Apply filter" Visibility="{Binding CanFilter, Converter={StaticResource Visible}}"/>
-                        <Button Command="{Binding Extra}" Content="{Binding ExtraText}" Visibility="{Binding HasExtra, Converter={StaticResource Visible}}"/>
+                        <Button Command="{Binding Extra}" Content="{Binding ExtraText}" IsEnabled="{Binding CanWrite}" Visibility="{Binding HasExtra, Converter={StaticResource Visible}}"/>
                         <Button Command="{Binding Review}" Content="Review" IsEnabled="{Binding CanWrite}"
                                 Visibility="{Binding CanReview, Converter={StaticResource Visible}}"/>
                     </WrapPanel>
