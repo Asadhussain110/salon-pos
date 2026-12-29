@@ -295,3 +295,9 @@
 | UXX-02 | (TimeZone) | - | - | - |
 | UXX-03 | (UI states) | - | - | - |
 | UXX-04 | app_state, devices, announcements | - | heartbeat EF | - |
+
+### Slice 8 local review, 007–009
+
+Migration 007 restricts payroll expense inserts and checks branch advance recovery. Migration 008 checks both payable parent types. Migration 009 guards linked settlement customer, branch and remaining amount. All are additive and pending human review.
+
+The salon_dues projection exposes customer_id and dues from customer_dues_list(false, null). The branch-scoped dues_adjustments projection exposes id, customer_id, branch_id, bill_id, amount and synced_at. Neither includes write-off reasons or staff IDs. Local schema 15 caches both in dues_snapshot outside the outbox. A full write-off supersedes its matching adjustment by ID. The manager-only write-off pull and salary exclusion remain unchanged.

@@ -5051,7 +5051,7 @@ Switched to reviewer mode after verification. Reviewed the desktop diff against 
 
 **Disposition:** report only; no production changes. This review adds **16 evidenced findings: 0 CRITICAL, 6 HIGH, 7 MEDIUM, 3 LOW**. Prior open counts remain 5 MEDIUM (F29, R3RR-5, X3-4, C63B-1, C61-3) and 28 LOW; slice 8 remains unapproved for close-out/tagging pending owner remediation.
 
-## Slice 8 remediation A, iteration 83, 2026-12-29
+## Slice 8 remediation A, iteration 83, 2026-12-30
 
 STEP 1 plan (reviews 6b6df22, ff24e5d, 2e9fa49 counted together as the preceding review work, counter per PROGRESS)
 1. Use PowerShell 5.1, SDK 10.0.400 and serial ADR-001 baseline. Record actual counts.
@@ -5065,35 +5065,57 @@ STEP 1 plan (reviews 6b6df22, ff24e5d, 2e9fa49 counted together as the preceding
 9. FIN-14/15 LocalMirrors, linked receipts, branch visibility and D4 write-off privacy.
 10. Stop near 700 implementation and test lines. Carry remaining work explicitly. No tag.
 
-### Single disposition ledger (50 source IDs, third review prefixes abbreviated T = IR8-3-)
+### Single disposition ledger (50 source IDs, plus the overlapping P22 probe)
 
-|Merged|Sources|Highest severity|Disposition at intake|
+|Merged|Sources|Highest severity|Disposition|
 |---|---|---|---|
-|A01|T01|HIGH|Pull crashes on push-only parents|
-|A02|R8-7, T02|MEDIUM (owner priority)|Duplicate custom category conflict|
-|A03|R8-1, IR8-01, T14|HIGH|Manager payroll through expenses|
-|A04|R8-11, IR8-10, T07|MEDIUM (owner priority)|Advance over-recovery|
-|A05|R8-6, T16|HIGH|Lost salary intent after session end|
-|A06|IR8-11, T06|MEDIUM (owner priority)|Definitive salary rejection locks UI|
-|A07|R8-3, IR8-06, T08|HIGH|Dead product hides blocked purchase tree|
-|A08|IR8-07|HIGH|Helper expense cursor skips manager history|
-|A09|R8-10, IR8-08, T15|HIGH|Disconnected payable overpayment|
-|A10|R8-4, third P22|HIGH|Free items and rounded-zero lines|
-|A11|R8-5, IR8-02/03/04, T03|HIGH|Four cash paths omit till|
-|A12|R8-2, T13|HIGH|Cross-branch linked settlements disagree|
-|A13|IR8-05|HIGH|Branch dues scope vs salon RPC|
-|A14|IR8-09|HIGH|Helper-only write-off visibility and collection limit|
+|A01|IR8-3-01|HIGH|Closed · SYN06_A01 skips push-only tables before EF lookup|
+|A02|R8-7, IR8-3-02|MEDIUM (owner priority)|Closed · FIN10_A02 remaps an active equivalent category by code, including old unreviewed conflicts. Different names require reconciliation|
+|A03|R8-1, IR8-01, IR8-3-14|HIGH|Closed · FIN10_A03 denies both codes in service and RLS (007)|
+|A04|R8-11, IR8-10, IR8-3-07|MEDIUM (owner priority)|Closed · FIN17_A04 checks staff and branch recovery under a staff lock (007)|
+|A05|R8-6, IR8-3-16|HIGH|Closed for session loss · FIN17_A05_A06 preserves one retry per open database, bound to the initiating owner|
+|A06|IR8-11, IR8-3-06|MEDIUM (owner priority)|Closed · FIN17_A05_A06 releases a definitive first rejection, retains earlier uncertain attempts|
+|A07|R8-3, IR8-06, IR8-3-08|HIGH|Closed · SYN05_A07 shows blocked headers, items and settlements|
+|A08|IR8-07|HIGH|Closed · SYN06_A08 isolates expense cursors by actor and role|
+|A09|R8-10, IR8-08, IR8-3-15|HIGH|Closed · FIN11_A09 and FIN13_PurchaseHarness serialize K5 on the parent and replay (008)|
+|A10|R8-4, third P22|HIGH|Closed · FIN12_A10 accepts free and rounded-zero lines, no journal|
+|A11|R8-5, IR8-02, IR8-03, IR8-04, IR8-3-03|HIGH|Closed · FIN05_A11 enforces open till on four desktop cash paths|
+|A12|R8-2, IR8-3-13|HIGH|Closed · FIN14_A12 attributes legacy linked payments to the bill branch|
+|A13|IR8-05|HIGH|Closed · FIN14_A13_A14 shows the last synced salon report separately from branch settlement (009)|
+|A14|IR8-09|HIGH|Closed for linked collections · FIN14_A13_A14 checks restricted adjustments and server limit (009)|
 |B01|R8-8, IR8-13|MEDIUM|Open, cross-PC supplier directory|
 |B02|R8-9|MEDIUM|Open, unlinked receipt allocation|
-|B03|R8-12|MEDIUM|Open, enforce bill branch on receipt|
+|B03|R8-12|MEDIUM|Closed · FIN14_A13_A14 rejects a forged branch at PostgREST|
 |B04|R8-13|MEDIUM|Open, render loading and offline states|
 |B05|R8-14|MEDIUM|Open under F29, repeated dues scans|
 |B06|R8-15|MEDIUM|Open, supersedes LOW R7-16 for dead-letter UI|
 |B07|IR8-12, discovery part of R8-7|MEDIUM|Open, cross-PC category discovery|
-|B08|IR8-14, T12|MEDIUM|Open, typed push-only category guard per CONTRACT|
-|B09|IR8-15, T09|MEDIUM|Open, establish cost policy before updating product costs|
+|B08|IR8-14, IR8-3-12|MEDIUM|Open, typed push-only category guard per CONTRACT|
+|B09|IR8-15, IR8-3-09|MEDIUM|Open, establish cost policy before updating product costs|
 |B10|IR8-16|MEDIUM|Open, gate dead-letter listing|
-|B11|T04|MEDIUM|Open, read-only Extra commands|
-|B12|R8-16, IR8-17, T11|LOW|Open, misleading empty staff forms|
-|B13|R8-17, T10|LOW|Open, supplier phone validation|
-|B14|T05|LOW|Open, preflight role before session lookup|
+|B11|IR8-3-04|MEDIUM|Closed by LIC03_B11_B12_ReadOnly, all three actions guarded|
+|B12|R8-16, IR8-17, IR8-3-11|LOW|Closed by LIC03_B11_B12_ReadOnly, no false empty state on either staff page|
+|B13|R8-17, IR8-3-10|LOW|Open, supplier phone validation|
+|B14|IR8-3-05|LOW|Open, preflight role before session lookup|
+
+### Iteration 83 critique and disposition, 2026-12-30
+
+Switched to critic mode for the final diff and evidence. No reviewer agent. The initial complete run failed the append-only source guard. After refinement the full run passed. Project trace remains red for 43 existing gaps, so this is a local remediation checkpoint only.
+
+|ID|Severity, location and requirement|Reproduction and evidence|Disposition|
+|---|---|---|---|
+|C83-1|MEDIUM ConflictIdRemapper.cs:44 and PullWorker.cs:154, SYN-05/10|Build the original two EF ExecuteSql writes. SYN05_NoProductionCodePath failed even though neither statement removed a financial record.|Changed both to transaction-bound parameterized commands. Guard and 729 tests passed.|
+|C83-2|MEDIUM MoneyPurchases.cs:19,77 and MoneyDues.cs Extra, LIC-03|Invoke the read-only commands. LIC03_B11_B12_ReadOnly captured changed fields or a launched URL in three RED cases.|Closed B11 at both command and button. No actual external launch.|
+|C83-3|LOW MoneyScreenViewModel.cs:66, UXX-03|Open Salary or Advances. Both read-only probes got Empty true.|Closed B12. Both staff pages in the final run.|
+|C83-4|MEDIUM MoneyRemediationTests.cs:85, FIN-10|A new 23505 alone would miss a retained old dead parent. FIN10_A02 now seeds both states.|Both remapped, and replay left one expense journal. Non-equivalent names still require owner review.|
+|C83-5|MEDIUM MoneyRemediationTests.cs:147, FIN-17|The first retry probe used an always-writable old service. Invalidate the original session and submit a competing order before retry.|FIN17_A05_A06 now checks the new gate, one dispatch before retry, and identical request bytes after reauthentication.|
+|C83-6|MEDIUM PullWorker.cs:131, FIN-15|PullDues pages every customer and adjustment without an incremental watermark. Inspect the null cursor and the repeated Dues reads in B05.|Open under F29. Measure full rebuild and steady-state pull before optimizing. No safe update watermark in the existing salon aggregate.|
+
+Section 3.2 evidence in TEST_EVIDENCE.md from line 17562.
+- Spec YES for touched finance and sync trace IDs, matrix 1.5, CONTRACT and migrations 007–009. No 1.9 scope. SQL reference checks include ledger_accounts(code, name, type, is_system, is_active), salary_payments.advance_deducted, purchases.total_amount, payable_payments, customer_dues_list, can_access_branch and bill_payments.method. K5 linked balances and K6 totals tested. Project coverage NO.
+- Money YES for FIN11/13/14/17 harness, exact recovery and overpayment, till parity, credit and void, free lines, amounts and replay counts. No app mutation of posted money. E1–E8 project exit N/A.
+- Sync YES for transaction rollback, ordering, old conflicts, cursor scope, retry identity, privacy, fault and DPAPI suite. No claim of crash-persistent salary orders, two physical PCs, or hosted parity. Drive restore N/A.
+- Security YES for local role, licence, RLS and reminder probes and filtered source scan. Full binary scan and complete project RLS matrix NO. Portal, device enrolment, activation changes and attendance N/A. No production contacts.
+- Quality YES for desktop and function suites, WPF build and activation smoke and targeted mutations. NO for configured Windows owner flow, hardware, B04 offline/loading UX and F29 measurements. No new runtime dependencies. The salary submission and pull methods keep validation, dispatch and retry state together to avoid splitting the authorization or cursor transaction.
+
+Open work for remediation B at the code cap. Start with B10 before B06 to avoid exposing failed rows to helpers. B01/B07/B08 need a directory lookup and push policy within D4. B02 needs an explicit unlinked allocation policy. B09 needs an inventory costing decision. B04/B05 need measured UI and sync work. B13 and B14 remain input and preflight checks. Of the nine open medium ledger rows B05 already belongs to F29. B06 promotes the existing R7-16 from LOW. Project totals now 0 critical, 0 high, 13 medium, 29 low. No close-out.

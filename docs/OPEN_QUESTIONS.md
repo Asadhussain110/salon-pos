@@ -242,3 +242,10 @@ Should the supplier directory travel across PCs? D4 omits suppliers. Schema 14 s
 
 - Which records can the form use without a server lookup? Retain the branch mirror and this PC's supplier and category directory. Show supplier IDs for unknown names. Offline balances can omit another PC’s receipts or write-offs. Reconcile after sync before settling. Review the cross-PC directory decision in slice 8 review.
 - How long to hold an uncertain salary instruction? Freeze the original order and allow the same retry in that session. On sign-out or restart the private order is dropped. The owner must verify the server record before paying again. Advance recovery stays manual per 8.3.
+
+### 8 remediation A, iteration 83 (supersedes 8.1–8.4 where changed)
+
+- Which category is authoritative? Adopt an active non-system expense category only on exact code and name match. Otherwise retain the conflict for owner reconciliation to avoid misclassification. Cross-PC discovery remains B07.
+- How long does salary retry survive? ADR-002 keeps the pending order in memory for the open database, bound to the original owner. Session replacement rechecks current access. After process restart or a changed till, reconcile online before paying. No salary business record is stored locally. A definite rejection on a retry cannot disprove an earlier lost commit.
+- Which advances can be recovered? Count synced advances for this staff member and branch only. Cross-branch recovery and unsynced advances are excluded to keep 1300 from going negative in the paying branch. Human review of 007–009 remains pending.
+- What does a helper see? Show last synced salon totals per customer_dues_list separately from branch bills, age and reminders. The branch adjustment projection omits staff, notes and reasons. Its amounts are necessary to calculate outstanding balances, and it requires the same branch access as bills. Only linked payments are accepted by the screen. Unlinked allocation remains B02. The snapshot can be stale offline and a rejected queued payment still needs operator reconciliation. Include full snapshot paging in F29 performance work.

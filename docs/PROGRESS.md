@@ -13,7 +13,7 @@
 | 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | done (tag slice-5-done, created once 2026-12-12) | 16 | 2026-12-12 |
 | 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | done (tag slice-6-done) | 19 (through close-out 71) | 2026-12-17 |
 | 7 | Desktop till (open/close/approve, top-up, withdrawal, multi-PC late records) | done (tag slice-7-done) | 7 (through close-out 78) | 2026-12-28 |
-| 8 | Desktop money screens (payouts, expenses, payables, suppliers/purchases, dues, write-off, advances, salary/commission, void) | 8.4 WPF implemented, awaiting slice 8 review | 4 | 2026-12-28 |
+| 8 | Desktop money screens | Remediation A verified locally. Blocked for close-out pending remaining review work | 5 | 2026-12-30 |
 | 9 | Desktop staff, commission rules, schedules, leaves, PIN/fingerprint attendance, enrolment | todo | 0 | - |
 | 10 | Desktop owner reports + data export | todo | 0 | - |
 | 11 | Desktop backup/restore, auto-update client | todo | 0 | - |
@@ -22,7 +22,8 @@
 | 14 | Hardening (E1-E8, perf, a11y, installer, docs) | todo | 0 | - |
 
 ## Iteration Counter
-- Total iterations used: 82 of 250 (168 remaining).
+- Total iterations used: 83 of 250 (167 remaining).
+- Slice 8 remediation A follows the three review-only log commits through 2e9fa49. Count follows the last recorded NEXT ACTION. 25 implementation, test, migration and harness files +641/-50 = 691 touched. Pair checkpoints 6cb3ca8, 8234d01, 483b481, a032040, 33f9ed1, f1c1200 and e7d3c16. Refinements e3436f5 and 084f1bc. No push or tag.
 - Slice 8.4 from 5acc00a, desktop +748/-12 including tests and XAML. Five screen and integration commits. No push or tag.
 - Slice 8.3 from 4af98e3, checkpoint 7159c96. Desktop +462/-24 including tests and fixtures, 486 touched. No push or tag.
 - Slice 8.2 from 6ba6ccf, checkpoint eee9b9b. Desktop +361/-11 with fixtures and tests, 372 touched.
@@ -44,19 +45,23 @@
 - 6.10 from cb8751b: desktop +333/-70, 403 touched including XAML and tests. Checkpoints 12d56e0 (local write and remap) and 752f601 (Windows dialog and delayed sync regression).
 - Forward estimate recorded at 6.9 (owner-directed, 2026-12-08 amendment): 69 used + ~138 remaining = ~207/250, ~43 headroom. Remaining breakdown is the envelope in BUDGET_AMENDMENT.md (6=18; 7=10; 8=18; 9=14; 10=10; 11=12; 12=16; 13=12; 14=14; remediation/regression 25). This replaces the old 56-remaining / 101-of-100 estimate, which the owner judged too low for slices 6-14. Planning figures, not commitments; the cap is a ceiling, not a target. Estimates do not permit skipped verification or weakened tests.
 
-## Requirement Coverage (trace.py, 2026-12-28, 8.4)
+## Requirement Coverage (trace.py, 2026-12-30, iteration 83)
 131 requirements, 88 AUTO, 0 manual, 43 uncovered. Exit 1. All FIN-09 through FIN-17 and UXX-01 through UXX-03 have AUTO matches. Project gaps unchanged.
 
-## Defect Counts by Severity (2026-12-28 slice 8 iteration 8.4, see CRITIC_LOG.md)
+## Defect Counts by Severity (2026-12-30, iteration 83, see merged ledger in CRITIC_LOG.md)
 | Severity | Open | Closed in remediation |
 |----------|------|-----------------------|
 | CRITICAL/BLOCKER | 0 | C73-3 |
-| HIGH/MAJOR | 0 | R7-1, R7-2, C74-1, C73-2, C73-4, REV6-1, REV6-2, R68B-1, R68B-2, R64-2, R5-1, R5-2, R5-3 |
-| MEDIUM | 5 | R7-3 through R7-7, C74-2, C73-1, C73-5 and C73-6 closed. F29, R3RR-5, X3-4, C63B-1, C61-3 remain for slice 14. |
-| LOW/MINOR | 28 | R7-8..11 and R7-15 closed. Prior 23 plus R7-12 (slice 9), R7-13/14/16/17 (slice 14). Reasons in CRITIC_LOG.md. |
+| HIGH/MAJOR | 0 | A01, A03, A05, A07–A14 closed on local harness and desktop scope. |
+| MEDIUM | 13 | A02, A04, A06, B03 and B11 closed. Previous five including F29/B05 plus B01, B02, B04, B06, B07, B08, B09 and B10. |
+| LOW/MINOR | 29 | B12 closed. Previous 28 less R7-16 promoted into B06, plus B13 and B14. |
 | UNTRIAGED | 0 | none |
 
-## Last verification summary (2026-12-28, 8.4)
+## Last verification summary (2026-12-30, iteration 83)
+
+Serial baseline 43 functions and 703 desktop. Final 729 desktop, 43 functions and 18/18 central fixture tables unchanged. All 11 merged HIGH findings have failing probes and mutation evidence. Local migrations 007–009 applied repeatedly. WPF built with zero warnings or errors and isolated startup reached activation. All five hashes OK. Filtered scan clean, 396 files and 15 rules. Trace exit 1, unchanged. See TEST_EVIDENCE.md lines 17562 onward. Configured owner workflow, restart reconciliation, physical PCs, binary scan and hosted services unverified.
+
+## Earlier checks (2026-12-28, 8.4)
 
 Restored menu after manager salary mutation. 16 focused, 703/703 desktop and 43/43 local functions, 18/18 fixture tables unchanged. Salon.App 0 warnings and errors. Five hashes and filtered secret scan clean. Windows WPF fixture loaded 10 owner, 7 manager and 2 helper pages and saved one reviewed expense after cancellation. Owner checklist not yet run. Review permission refresh and uncertain pay before close-out. See TEST_EVIDENCE.md iteration 82.
 
@@ -151,7 +156,7 @@ Query the existing graph before reading large files. Rebuild in a temporary sour
 ```powershell
 $repo = (Get-Location).Path
 $py = "C:\Users\Asad\AppData\Local\Programs\Python\Python313\python.exe"
-& $py -m graphify query "MoneyScreenViewModel ExpenseViewModel PayOrder CheckoutScreenViewModel MoneyView" --budget 400
+& $py -m graphify query "DeadLetters MoneyScreenViewModel PullWorker StaffPayments ExpenseViewModel" --budget 400
 $snapshot = Join-Path $env:TEMP ('salon-graph-' + [guid]::NewGuid().ToString('N'))
 $excluded = '(?i)(^|[\\/])(?:\.env[^\\/]*|env(?:\.[^\\/]*)?|[^\\/]+\.env(?:\.[^\\/]*)?)(?:[\\/]|$)'
 foreach ($relative in (git -c core.quotepath=false ls-files --cached --others --exclude-standard)) {
@@ -178,13 +183,13 @@ if ($LASTEXITCODE -eq 0) {
     }
 }
 ```
-Iteration 82 rebuilt the filtered source snapshot. 5251 nodes, 14212 edges, 243 communities. Existing mobile Linux header warning. See TEST_EVIDENCE.md.
+Iteration 83 rebuilt the filtered source snapshot. 5310 nodes, 14422 edges and 256 communities. Existing mobile Linux header extraction warning. See TEST_EVIDENCE.md.
 
 ## NEXT ACTION
-slice 8 review
+Slice 8 remediation B, iteration 84, STEP 0. After the serial baseline, open desktop/Salon.Tests/DeadLetterTests.cs and add a failing SYN-05 test for helper listing and owner/manager access to DeadLetters.List (B10) before the B06 UI. Use the iteration 83 ledger for all remaining work. Stay on slice 8.
 
 ## How to Resume (fresh session)
-Read AGENTS.md, PROGRESS.md, CRITIC_LOG.md and the required MASTER_PROMPT sections. Use Windows PowerShell 5.1, process-local SDK 10.0.400, and the local serial harness with mock JWTs. Run tools/harness/setup_harness.ps1 to load 006, tools/test_functions.ps1, then dotnet test Salon.slnx --no-restore in desktop. Use the filtered snapshot for scan, trace and graph. Keep environment files excluded. Start iteration 83/250 with STEP 0 for slice 8 review. Read docs/CRITIC_LOG.md iteration 82 and desktop/Salon.Tests/MoneyRouteTests.cs first. Recheck FIN14_MoneyRoute, FIN17_MoneyRetry, branch visibility and partial settlements. Reconcile scope with docs/MANUAL_TESTS.md and docs/OPEN_QUESTIONS.md before any close-out decision. Hold at slice 8.
+Read AGENTS.md, PROGRESS.md, CRITIC_LOG.md and the relevant MASTER_PROMPT sections. Use Windows PowerShell 5.1 and SDK 10.0.400. The original temporary SDK is incomplete. This run built with the disposable copy under %TEMP%\salon83A-fc7d\sdk10 using the standard compiler server. Prefer a complete pinned SDK if the copy expires. From root run tools/harness/setup_harness.ps1 (through 009), then tools/test_functions.ps1 (43). From desktop run dotnet test Salon.slnx --no-restore (729). One suite at a time, local mock JWTs only. Use the filtered snapshot for scan, trace and graph. Keep environment files excluded. See OPEN_QUESTIONS.md for ADR-002 retry lifetime, report scope and unresolved policy choices. No slice exit or next slice approved.
 
 ## Slice 6 close-out — iteration 71
 

@@ -17650,3 +17650,299 @@ Expected: 600
 Actual:   700.00
 Failed!  - Failed:     3, Passed:     0, Skipped:     0, Total:     3, Duration: 9 s - Salon.Tests.dll (net10.0)
 ```
+
+Focused checkpoints, serial dotnet test Salon.Tests/Salon.Tests.csproj --no-restore --filter. Order A01/02, A03/04 with FIN10_Categories and FIN17_PayHarness, salary access and retry, A07/08 and table guard, A09/10 plus FIN11_PayableHarness and FIN13_PurchaseHarness, FIN09_/FIN1/_A, A13 with FIN14 and schema and pull tests, then the strengthened A13/A14 three-case run (second setup through 009).
+
+```text
+Passed!  - Failed:     0, Passed:     3, Skipped:     0, Total:     3, Duration: 7 s - Salon.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:     5, Skipped:     0, Total:     5, Duration: 11 s - Salon.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:     7, Skipped:     0, Total:     7, Duration: 11 s - Salon.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:     3, Skipped:     0, Total:     3, Duration: 4 s - Salon.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:     4, Skipped:     0, Total:     4, Duration: 12 s - Salon.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   143, Skipped:     0, Total:   143, Duration: 53 s - Salon.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:    37, Skipped:     0, Total:    37, Duration: 36 s - Salon.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:     3, Skipped:     0, Total:     3, Duration: 11 s - Salon.Tests.dll (net10.0)
+```
+
+Mutation output, restored before the full gates. Grouped independent probes. Initial mutation (19 failed, 1 passed) also changed noncash fixture setup, so the second run below isolates the drawer cases. Initial A06 failure shown separately. Mutated pull eligibility, category key, payroll role, resume, product blocker, expense scope, free unit cost, drawer guards, receipt branch, report query and adjustment inclusion. In the second run 16 caught the desktop mutations and four controls passed. The SQL run raised the three limits by 1000 on local 5433 in memory, applied the original scripts in finally and never changed migration files. A04/A09/A14 stale failed, report and helper controls passed.
+
+```text
+Failed Salon.Tests.CheckoutSaveTests.FIN14_A13_A14_Balances(check: "report") [2 s]
+Failed Salon.Tests.CheckoutSaveTests.FIN14_A13_A14_Balances(check: "helper") [2 s]
+Failed Salon.Tests.CheckoutSaveTests.FIN05_A11_NoDrawer(path: 1) [611 ms]
+Failed Salon.Tests.CheckoutSaveTests.FIN05_A11_NoDrawer(path: 3) [332 ms]
+Failed Salon.Tests.CheckoutSaveTests.FIN05_A11_NoDrawer(path: 2) [300 ms]
+Failed Salon.Tests.CheckoutSaveTests.FIN05_A11_NoDrawer(path: 0) [299 ms]
+Failed Salon.Tests.CheckoutSaveTests.FIN14_A12_LinkedCredit [326 ms]
+Failed Salon.Tests.CheckoutSaveTests.FIN10_A03_Payroll(code: "5310") [910 ms]
+Failed Salon.Tests.CheckoutSaveTests.FIN10_A03_Payroll(code: "5300") [845 ms]
+Failed Salon.Tests.CheckoutSaveTests.SYN05_A07_BlockedTree [239 ms]
+Failed Salon.Tests.CheckoutSaveTests.FIN10_A02_CategoryCollision [906 ms]
+Failed Salon.Tests.CheckoutSaveTests.FIN12_A10_Free [810 ms]
+Failed Salon.Tests.CheckoutSaveTests.FIN17_A05_A06_Session(rejected: False) [235 ms]
+Failed Salon.Tests.CheckoutSaveTests.SYN06_A08_ExpenseVisibility [259 ms]
+Failed Salon.Tests.CheckoutSaveTests.SYN06_A01_PushOnly(table: "suppliers") [191 ms]
+Failed Salon.Tests.CheckoutSaveTests.SYN06_A01_PushOnly(table: "ledger_accounts") [165 ms]
+Failed!  - Failed:    16, Passed:     4, Skipped:     0, Total:    20, Duration: 19 s - Salon.Tests.dll (net10.0)
+restored 8 sources by SHA-256
+Failed Salon.Tests.CheckoutSaveTests.FIN14_A13_A14_Balances(check: "stale") [5 s]
+Failed Salon.Tests.CheckoutSaveTests.FIN17_A04_Recovery [988 ms]
+Failed Salon.Tests.CheckoutSaveTests.FIN11_A09_ServerCap [832 ms]
+Failed!  - Failed:     3, Passed:     2, Skipped:     0, Total:     5, Duration: 11 s - Salon.Tests.dll (net10.0)
+restored 007, 008, 009 on loopback 5433
+```
+
+Initial mutation excerpts. A06 changed P0001 to P0002. A03 bypassed the desktop owner guard but the local server still denied both codes.
+
+```text
+local=True, server accepted=False
+local=True, server accepted=False
+Failed Salon.Tests.CheckoutSaveTests.FIN17_A05_A06_Session(rejected: True) [200 ms]
+Assert.Equal() Failure: Values differ
+Expected: True
+Actual:   False
+Failed!  - Failed:    19, Passed:     1, Skipped:     0, Total:    20, Duration: 18 s - Salon.Tests.dll (net10.0)
+restored 9 sources by SHA-256
+```
+
+Full check before refinement. SYN05_NoProductionCodePath_CanDeleteOutboxOrMoneyRows bans all EF ExecuteSql* calls. The category update and report cache used that API. Changed both to transaction-bound parameterized SQLite commands and kept the test intact. First app build used a partial SDK. NuGet signature verification succeeded for the Microsoft package, then its net10.0 assembly was extracted into a disposable copy of SDK 10.0.400. No project reference or installed SDK changed.
+
+```text
+Failed SYN-05: no production code path can delete an outbox or money row [829 ms]
+C:\Users\Asad\Salon POS\desktop\Salon.Sync\ConflictIdRemapper.cs issues a bulk EF delete.
+Failed!  - Failed:     1, Passed:   722, Skipped:     0, Total:   723, Duration: 2 m 52 s - Salon.Tests.dll (net10.0)
+ok | 43 passed | 0 failed (20s)
+error MSB4018: The "GenerateDepsFile" task failed unexpectedly.
+error MSB4018: System.IO.FileNotFoundException: Could not load file or assembly 'Microsoft.Extensions.DependencyModel, Version=10.0.0.11, Culture=neutral, PublicKeyToken=adb9793829ddae60'. The system cannot find the file specified.
+Verifying Microsoft.Extensions.DependencyModel.10.0.11
+Signature type: Author
+  Subject Name: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US
+Signature type: Repository
+  Subject Name: CN=NuGet.org Repository by Microsoft, O=Microsoft Corporation, L=Redmond, S=Washington, C=US
+```
+
+B11/B12 RED. Same run includes the restored static guard, A02 old conflict, session and cross-branch checks (8 passed).
+
+```text
+Failed Salon.Tests.CheckoutSaveTests.LIC03_B11_B12_ReadOnly(page: "Suppliers") [166 ms]
+Failed Salon.Tests.CheckoutSaveTests.LIC03_B11_B12_ReadOnly(page: "Purchases") [189 ms]
+Failed Salon.Tests.CheckoutSaveTests.LIC03_B11_B12_ReadOnly(page: "Salary") [137 ms]
+Failed Salon.Tests.CheckoutSaveTests.LIC03_B11_B12_ReadOnly(page: "Advances") [132 ms]
+Failed Salon.Tests.CheckoutSaveTests.LIC03_B11_B12_ReadOnly(page: "Dues") [145 ms]
+Failed!  - Failed:     5, Passed:     8, Skipped:     0, Total:    13, Duration: 9 s - Salon.Tests.dll (net10.0)
+```
+
+Final gates after refinement. Windows PowerShell 5.1, SDK 10.0.400. Desktop dotnet test Salon.slnx --no-restore, then tools/test_functions.ps1 and tools/check_sql_hashes.ps1. Isolated SDK copy for dotnet build Salon.App/Salon.App.csproj --no-restore. An attempt with --disable-build-servers lacked standalone csc.dll. Standard Roslyn compiler server succeeded. Disposable WPF storage and loopback only.
+
+```text
+10.0.400
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Passed!  - Failed:     0, Passed:   729, Skipped:     0, Total:   729, Duration: 2 m 51 s - Salon.Tests.dll (net10.0)
+ok | 43 passed | 0 failed (19s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+  Salon.App -> C:\Users\Asad\Salon POS\desktop\Salon.App\bin\Debug\net10.0-windows\Salon.App.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:10.22
+WPF isolated startup: Activate this PC
+```
+
+Ledger and replay assertions in the passing suite (local Postgres/PostgREST). FIN10_A02 1 journal after two pushes and trial difference 0. FIN11_A09 100 paid after rejected 60 and exact 40 replay, difference 0. FIN11_PayableHarness 5 journals, 35 left on 2100 after replay. FIN12_A10 two free lines and no journal on replay. FIN13_PurchaseHarness 6 journals, 1 stock movement, 2000 balance 0. FIN14_ReceivableHarness 350 due, 700 revenue, 100 write-off, trial difference 0 on both passes. A13/A14 stale and foreign receipts rejected, 600 still due. FIN17_PayHarness 3 payments after lost ACK and replay, 1300 zero, 5300 debit 1230, 5310 debit 150 and trial difference 0. A04 blocked excess deduction and retained one salary after replay.
+
+Filtered source snapshot per PROGRESS.md. PowerShell 5.1 tools/scan_secrets.ps1, Python tools/trace.py and graphify update. The trace failure is the unchanged project gap. Graphify is navigation only.
+
+```text
+SECRET SCAN: clean (396 files scanned, 15 rules)
+Found 131 requirement IDs
+  ADM-01: UNCOVERED
+  ADM-02: UNCOVERED
+  ADM-03: UNCOVERED
+  ADM-04: UNCOVERED
+  ADM-05: AUTO test in supabase\functions\e2e\mod_test.ts
+  ADM-06: AUTO test in supabase\functions\e2e\mod_test.ts
+  ADM-07: UNCOVERED
+  ADM-08: AUTO test in supabase\functions\activate\mod_test.ts
+  ADM-09: UNCOVERED
+  ADM-10: UNCOVERED
+  ADM-11: AUTO test in supabase\functions\e2e\mod_test.ts
+  ADM-12: UNCOVERED
+  ADM-13: AUTO test in supabase\functions\e2e\mod_test.ts
+  ADM-14: UNCOVERED
+  ADM-15: AUTO test in supabase\functions\support-grant\mod_test.ts
+  ADM-16: AUTO test in supabase\functions\shared\mod_test.ts
+  ADM-17: UNCOVERED
+  ADM-18: UNCOVERED
+  ATT-01: AUTO test in desktop\Salon.Tests\AttendanceAccessTests.cs
+  ATT-02: UNCOVERED
+  ATT-03: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  ATT-04: AUTO test in desktop\Salon.Tests\AttendanceAccessTests.cs
+  ATT-05: UNCOVERED
+  ATT-06: AUTO test in desktop\Salon.Tests\OfflinePinTests.cs
+  ATT-07: UNCOVERED
+  ATT-08: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  ATT-09: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  ATT-10: UNCOVERED
+  ATT-11: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  ATT-12: AUTO test in desktop\Salon.Tests\AttendanceMathTests.cs
+  BAK-01: UNCOVERED
+  BAK-02: UNCOVERED
+  BAK-03: UNCOVERED
+  BIL-01: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+  BIL-02: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+  BIL-03: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+  BIL-04: AUTO test in desktop\Salon.Tests\BillMathPropertyTests.cs
+  BIL-05: AUTO test in desktop\Salon.Tests\BillMathTests.cs
+  BIL-06: AUTO test in desktop\Salon.Tests\CheckoutDiscountTests.cs
+  BIL-07: AUTO test in desktop\Salon.Tests\CheckoutActionTests.cs
+  BIL-08: AUTO test in desktop\Salon.Tests\BillMathPropertyTests.cs
+  BIL-09: AUTO test in desktop\Salon.Tests\CheckoutPaymentTests.cs
+  BIL-10: AUTO test in desktop\Salon.Tests\CheckoutPaymentTests.cs
+  BIL-11: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  BIL-12: AUTO test in desktop\Salon.Tests\CheckoutActionTests.cs
+  BIL-13: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  BIL-14: AUTO test in desktop\Salon.Tests\ReceiptTests.cs
+  BIL-15: AUTO test in desktop\Salon.Tests\CheckoutActionTests.cs
+  BIL-16: AUTO test in desktop\Salon.Tests\CheckoutProductTests.cs
+  BIL-17: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  BIL-18: AUTO test in desktop\Salon.Tests\BillMathPropertyTests.cs
+  BIL-19: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  BIL-20: AUTO test in desktop\Salon.Tests\CheckoutViewTests.cs
+  FIN-01: AUTO test in desktop\Salon.Tests\TillRouteTests.cs
+  FIN-02: AUTO test in desktop\Salon.Tests\TillRouteTests.cs
+  FIN-03: AUTO test in desktop\Salon.Tests\TillRouteTests.cs
+  FIN-04: AUTO test in desktop\Salon.Tests\TillRouteTests.cs
+  FIN-05: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  FIN-06: AUTO test in desktop\Salon.Tests\DenominationTests.cs
+  FIN-07: AUTO test in desktop\Salon.Tests\TillCloseTests.cs
+  FIN-08: AUTO test in desktop\Salon.Tests\TillMultiPcTests.cs
+  FIN-09: AUTO test in desktop\Salon.Tests\ExpenseTests.cs
+  FIN-10: AUTO test in desktop\Salon.Tests\ExpenseTests.cs
+  FIN-11: AUTO test in desktop\Salon.Tests\MoneyRouteTests.cs
+  FIN-12: AUTO test in desktop\Salon.Tests\MoneyRouteTests.cs
+  FIN-13: AUTO test in desktop\Salon.Tests\MoneyRouteTests.cs
+  FIN-14: AUTO test in desktop\Salon.Tests\CheckoutPaymentTests.cs
+  FIN-15: AUTO test in desktop\Salon.Tests\LocalMirrorParityTests.cs
+  FIN-16: AUTO test in desktop\Salon.Tests\MoneyRouteTests.cs
+  FIN-17: AUTO test in desktop\Salon.Tests\MoneyRouteTests.cs
+  FIN-18: UNCOVERED
+  FIN-19: AUTO test in desktop\Salon.Tests\PayableTests.cs
+  FIN-20: UNCOVERED
+  LIC-01: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  LIC-02: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  LIC-03: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  LIC-04: UNCOVERED
+  LIC-05: AUTO test in desktop\Salon.Tests\AppCompositionTests.cs
+  LIC-06: AUTO test in desktop\Salon.Tests\AppCompositionTests.cs
+  LIC-07: AUTO test in desktop\Salon.Tests\BrandingFeatureTests.cs
+  LIC-08: AUTO test in desktop\Salon.Tests\BrandingFeatureTests.cs
+  LIC-09: AUTO test in desktop\Salon.Tests\HeartbeatNoticesTests.cs
+  LIC-10: AUTO test in desktop\Salon.Tests\Slice5FaultTests.cs
+  MOB-01: UNCOVERED
+  MOB-02: UNCOVERED
+  MOB-03: UNCOVERED
+  MOB-04: UNCOVERED
+  MOB-05: UNCOVERED
+  MOB-06: UNCOVERED
+  REP-01: UNCOVERED
+  REP-02: UNCOVERED
+  REP-03: UNCOVERED
+  REP-04: UNCOVERED
+  REP-05: UNCOVERED
+  REP-06: UNCOVERED
+  REP-07: UNCOVERED
+  REP-08: AUTO test in desktop\Salon.Tests\AttendanceSqlParityTests.cs
+  REP-09: UNCOVERED
+  REP-10: UNCOVERED
+  REP-11: UNCOVERED
+  SEC-01: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  SEC-02: AUTO test in desktop\Salon.Tests\CustomerDirectoryTests.cs
+  SEC-03: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  SEC-04: AUTO test in desktop\Salon.Tests\ActorSessionTests.cs
+  SEC-05: AUTO test in desktop\Salon.Tests\CheckoutActionTests.cs
+  SEC-06: AUTO test in desktop\Salon.Tests\CheckoutSaveTests.cs
+  SEC-07: AUTO test in desktop\Salon.Tests\CheckoutVoidTests.cs
+  SEC-08: UNCOVERED
+  SEC-09: AUTO test in supabase\functions\activate\mod_test.ts
+  SEC-10: UNCOVERED
+  STF-01: AUTO test in desktop\Salon.Tests\NormalizationTests.cs
+  STF-02: UNCOVERED
+  STF-03: UNCOVERED
+  STF-04: UNCOVERED
+  STF-05: AUTO test in desktop\Salon.Tests\LocalDataSchemaTests.cs
+  STF-06: AUTO test in supabase\functions\create-staff-login\mod_test.ts
+  STF-07: UNCOVERED
+  SYN-01: AUTO test in desktop\Salon.Tests\AppCompositionTests.cs
+  SYN-02: AUTO test in desktop\Salon.Tests\CheckoutSaveTests.cs
+  SYN-03: AUTO test in desktop\Salon.Tests\AppCompositionTests.cs
+  SYN-04: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  SYN-05: AUTO test in desktop\Salon.Tests\ActorSessionTests.cs
+  SYN-06: AUTO test in desktop\Salon.Tests\EntityRoundTripTests.cs
+  SYN-07: AUTO test in desktop\Salon.Tests\HeartbeatSchedulerTests.cs
+  SYN-08: AUTO test in desktop\Salon.Tests\DeviceAndBillNumberTests.cs
+  SYN-09: AUTO test in desktop\Salon.Tests\CheckoutProductTests.cs
+  SYN-10: AUTO test in desktop\Salon.Tests\CheckoutSaveTests.cs
+  UXX-01: AUTO test in desktop\Salon.Tests\CheckoutViewModelTests.cs
+  UXX-02: AUTO test in desktop\Salon.Tests\MoneyRouteTests.cs
+  UXX-03: AUTO test in desktop\Salon.Tests\BrandingFeatureTests.cs
+  UXX-04: AUTO test in desktop\Salon.Tests\HeartbeatNoticesTests.cs
+
+FAIL: 43 requirement(s) not covered by any test:
+  ADM-01
+  ADM-02
+  ADM-03
+  ADM-04
+  ADM-07
+  ADM-09
+  ADM-10
+  ADM-12
+  ADM-14
+  ADM-17
+  ADM-18
+  ATT-02
+  ATT-05
+  ATT-07
+  ATT-10
+  BAK-01
+  BAK-02
+  BAK-03
+  FIN-18
+  FIN-20
+  LIC-04
+  MOB-01
+  MOB-02
+  MOB-03
+  MOB-04
+  MOB-05
+  MOB-06
+  REP-01
+  REP-02
+  REP-03
+  REP-04
+  REP-05
+  REP-06
+  REP-07
+  REP-09
+  REP-10
+  REP-11
+  SEC-08
+  SEC-10
+  STF-02
+  STF-03
+  STF-04
+  STF-07
+warning: 1 file(s) had syntax errors and may be partially extracted:
+mobile/linux/runner/my_application.h (first error at line 18, no symbols extracted)
+[graphify watch] Rebuilt: 5310 nodes, 14422 edges, 256 communities
+[graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+scan=0 trace=1 graph=0
+```
