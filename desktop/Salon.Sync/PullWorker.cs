@@ -140,8 +140,12 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
                 var request = new PullPageRequest(source, null, null, null, after, [key]);
                 var rows = await rest.PullPageAsync(request, session, token);
                 using var pull = database.BeginPullTransaction();
-                using var db = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
-                db.Database.UseTransaction(pull.Transaction);
+                using var command = database.Connection.CreateCommand();
+                command.Transaction = pull.Transaction;
+                command.CommandText = """
+                    insert into dues_snapshot values ($source,$id,$customer,$branch,$bill,$amount)
+                    on conflict(source,id) do update set amount=excluded.amount
+                    """;
                 foreach (var json in rows)
                 {
                     using var doc = JsonDocument.Parse(json);
@@ -151,7 +155,14 @@ public sealed class PullWorker(LocalDatabase database, ISyncDownSessionProvider 
                     Guid? branch = salon ? null : row.GetProperty("branch_id").GetGuid();
                     Guid? bill = salon ? null : row.GetProperty("bill_id").Deserialize<Guid?>();
                     var amount = row.GetProperty(salon ? "dues" : "amount").GetDecimal();
-                    db.Database.ExecuteSqlInterpolated($"insert or replace into dues_snapshot values ({source},{id},{customer},{branch},{bill},{amount})");
+                    command.Parameters.Clear();
+                    command.Parameters.AddWithValue("$source", source);
+                    command.Parameters.AddWithValue("$id", id);
+                    command.Parameters.AddWithValue("$customer", customer);
+                    command.Parameters.AddWithValue("$branch", (object?)branch ?? DBNull.Value);
+                    command.Parameters.AddWithValue("$bill", (object?)bill ?? DBNull.Value);
+                    command.Parameters.AddWithValue("$amount", amount.ToString(CultureInfo.InvariantCulture));
+                    command.ExecuteNonQuery();
                     after = id.ToString();
                 }
                 pull.Commit();

@@ -7,6 +7,23 @@ namespace Salon.Tests;
 
 public sealed partial class CheckoutSaveTests
 {
+    [Theory, InlineData("Purchases"), InlineData("Suppliers"), InlineData("Dues"), InlineData("Salary"), InlineData("Advances")]
+    public void LIC03_B11_B12_ReadOnly(string page)
+    {
+        using var db = Open("read-only"); var f = Seed(db); OnCredit(db, f);
+        var vm = Expenses(db, f.Actor);
+        Assert.True(vm.SaveSupplier(new("Depot")));
+        var launched = false;
+        var screen = new MoneyScreenViewModel(vm, "owner", () => false,
+            new FakeActorSessions(), new RecordingRestClient(), _ => launched = true) { Page = page };
+        if (page is "Salary" or "Advances") { Assert.False(screen.Empty); return; }
+        if (page == "Suppliers") screen.Fields[0].Selected = screen.Fields[0].Choices!.Last();
+        var before = screen.Fields.Select(x => x.Text).ToArray();
+        screen.Extra!.Execute(null);
+        Assert.False(launched);
+        Assert.Equal(before, screen.Fields.Select(x => x.Text));
+    }
+
     [Theory, InlineData("report"), InlineData("helper"), InlineData("stale")]
     public Task FIN14_A13_A14_Balances(string check) => WithTill(async (db, owner, device, _, worker, clock) =>
     {
@@ -84,8 +101,8 @@ public sealed partial class CheckoutSaveTests
         }
     }
 
-    [Fact]
-    public async Task FIN10_A02_CategoryCollision()
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task FIN10_A02_CategoryCollision(bool previouslyDead)
     {
         var canonical = Guid.NewGuid();
         try
@@ -99,6 +116,8 @@ public sealed partial class CheckoutSaveTests
                 Assert.True(vm.AddCategory(code, "Uniforms"));
                 Assert.True(vm.Save(code, "Aprons", 80, "other"));
                 using var c = Context(db);
+                if (previouslyDead)
+                    Assert.Equal(1, c.Database.ExecuteSqlRaw("update outbox set status='dead',error_class='conflict' where [table]='ledger_accounts'"));
                 for (int i = 0; i < 2; i++)
                 {
                     if (i == 1) Assert.Equal(2, c.Database.ExecuteSqlRaw("update outbox set status='pending'"));
@@ -151,9 +170,11 @@ public sealed partial class CheckoutSaveTests
         var rest = new RecordingRestClient { Failure = _ => rejected
             ? new SalonRestException("salary_payments", System.Net.HttpStatusCode.BadRequest, "P0001")
             : new HttpRequestException() };
-        MoneyScreenViewModel Start() => new(Expenses(db, f.Actor), "owner", () => true,
+        var generation = 0;
+        MoneyScreenViewModel Start(int session) => new(new ExpenseViewModel(db, f.Actor, new FixedTimeProvider(Now),
+            () => generation == session), "owner", () => generation == session,
             new FakeActorSessions().Add(f.Actor), rest, _ => { }) { Page = "Salary" };
-        var screen = Start();
+        var screen = Start(0);
         screen.Fields[2].Text = "100"; screen.Fields[4].Selected = screen.Fields[4].Choices![1];
         screen.Review.Execute(null); await screen.ConfirmAsync();
         Assert.Equal(rejected, screen.CanCancel);
@@ -161,14 +182,18 @@ public sealed partial class CheckoutSaveTests
         typeof(MoneyScreenViewModel).GetMethod("EndSession",
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(screen, null);
         Assert.Empty(screen.Fields); Assert.Empty(screen.Summary);
-        var next = Start();
+        generation++;
+        var next = Start(1);
         Assert.Equal(!rejected, next.Reviewing);
         if (rejected) { Assert.True(next.CanReview); return; }
         Assert.False(next.CanCancel);
+        var forged = Expenses(db, f.Actor).Payment(f.Actor, "bonus", 10, 0, "other");
+        Assert.False(await forged.SubmitAsync(new FakeActorSessions().Add(f.Actor), rest));
+        Assert.Single(rest.Batches);
         rest.Failure = null;
         await next.ConfirmAsync();
         Assert.Equal(rest.Batches[0].Payloads.Single(), rest.Batches[1].Payloads.Single());
-        Assert.True(Start().CanReview);
+        Assert.True(Start(1).CanReview);
     }
 
     [Fact]

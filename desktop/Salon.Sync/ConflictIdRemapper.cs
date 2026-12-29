@@ -35,13 +35,20 @@ public static class ConflictIdRemapper
             using var doc = JsonDocument.Parse(serverJson);
             var account = doc.RootElement;
             using var db = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
-            using var tx = db.Database.BeginTransaction();
+            using var tx = database.Connection.BeginTransaction(deferred: false);
+            db.Database.UseTransaction(tx);
             var row = db.Outbox.AsNoTracking().Single(x => x.Seq == outboxSeq && x.RecordId == oldId && x.Table == table);
             var code = account.GetProperty("code").GetString();
             var key = account.GetProperty("id").GetGuid();
+            using var update = Command(database, tx,
+                "update local_expense_categories set id=$new where id=$old and code=$code and name=$name");
+            update.Parameters.AddWithValue("$new", key);
+            update.Parameters.AddWithValue("$old", oldId);
+            update.Parameters.AddWithValue("$code", code);
+            update.Parameters.AddWithValue("$name", account.GetProperty("name").GetString());
             if (code != BusinessKeyValue(row) || account.GetProperty("type").GetString() != "expense" ||
                 account.GetProperty("is_system").GetBoolean() || !account.GetProperty("is_active").GetBoolean() ||
-                db.Database.ExecuteSqlInterpolated($"update local_expense_categories set id={key} where id={oldId} and code={code} and name={account.GetProperty("name").GetString()}") != 1)
+                update.ExecuteNonQuery() != 1)
                 throw new InvalidOperationException("Category conflict requires owner reconciliation.");
             var payload = JsonNode.Parse(row.Payload)!;
             payload["id"] = key;

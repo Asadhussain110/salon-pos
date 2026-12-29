@@ -101,8 +101,10 @@ public sealed partial class ExpenseViewModel
             }
             catch (Refusal e) { current.Error = e.Message; }
             catch (SalonRestException e) when (!previousAttempt && e.Table == "salary_payments" &&
-                e.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Conflict &&
-                e.PostgresCode is "P0001" or "23514" or "23503" or "23502" or "22003")
+                e.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Conflict or
+                    System.Net.HttpStatusCode.Forbidden &&
+                (e.PostgresCode is "P0001" or "42501" || e.PostgresCode?.StartsWith("22", StringComparison.Ordinal) == true ||
+                    e.PostgresCode?.StartsWith("23", StringComparison.Ordinal) == true))
             {
                 order.Attempted = false;
                 Interlocked.CompareExchange(ref Slot.Pending, null, order);
