@@ -10,6 +10,17 @@ public sealed class DeadLetterTests : IDisposable
     private readonly SyncTestHost _host = new();
     private static readonly DateTimeOffset Now = new(2026, 11, 22, 12, 0, 0, TimeSpan.Zero);
 
+    [Fact]
+    public void SYN05_B10_ListRequiresActiveManager()
+    {
+        using var db = _host.OpenInitialized();
+        var (owner, manager, helper, inactive) = SeedStaff(db);
+        SeedDead(db, owner, "purchases", "validation", "bad", 1);
+        foreach (var denied in new[] { helper, inactive, Guid.NewGuid() })
+            Assert.Throws<DeadLetterPermissionException>(() => DeadLetters.List(db, denied));
+        Assert.Single(DeadLetters.List(db, manager));
+    }
+
     [Fact(DisplayName = "SYN-05: dead-letter list shows table/op/class/message/attempts/created/actor, filters, and includes money rows")]
     public void SYN05_DeadLetter_List_ShowsFields_Filters_AndIncludesMoneyRows()
     {
@@ -21,24 +32,25 @@ public sealed class DeadLetterTests : IDisposable
         var customer = SeedDead(db, owner, "customers", "validation", "duplicate key value violates unique constraint", 1, createdAt: created);
         SeedDead(db, owner, "branches", "validation", "not dead yet", 1, status: "pending");
 
-        var all = DeadLetters.List(db);
+        var all = DeadLetters.List(db, owner);
         Assert.Equal(new[] { bills.Seq, payment.Seq, customer.Seq }, all.Select(row => row.Seq));
         Assert.Equal("bills", all[0].Table); Assert.Equal("insert", all[0].Op); Assert.Equal("validation", all[0].ErrorClass);
         Assert.Equal(1, all[0].Attempts); Assert.Equal(created, all[0].CreatedAt);
         Assert.Equal(owner, all[0].ActorStaffId); Assert.Equal("Owner Ayesha", all[0].ActorName);
         Assert.Equal("credit is not allowed for this customer", all[0].ServerMessage);
         Assert.Contains(all, row => row.Table == "bills"); Assert.Contains(all, row => row.Table == "bill_payments");
-        Assert.Equal(new[] { bills.Seq }, DeadLetters.List(db, table: "bills").Select(row => row.Seq));
-        Assert.Equal(new[] { payment.Seq }, DeadLetters.List(db, errorClass: "dependency").Select(row => row.Seq));
+        Assert.Equal(new[] { bills.Seq }, DeadLetters.List(db, owner, table: "bills").Select(row => row.Seq));
+        Assert.Equal(new[] { payment.Seq }, DeadLetters.List(db, owner, errorClass: "dependency").Select(row => row.Seq));
     }
 
     [Fact(DisplayName = "SYN-05/SEC-06: listed server messages never contain tokens, PIN hashes, CNIC or phone numbers")]
     public void SYN05_DeadLetter_ListedMessages_RedactSensitiveValues()
     {
         using var db = _host.OpenInitialized();
+        var (owner, _, _, _) = SeedStaff(db);
         var sensitive = "invalid phone 03211234567 cnic 3520212345671 pin $2a$12$abcdefghijklmnopqrstuv bearer eyJhbGciOi.eyJzdWIi.SflKxwRJ";
         SeedDead(db, Guid.NewGuid(), "customers", "validation", sensitive, 1);
-        var message = DeadLetters.List(db).Single().ServerMessage;
+        var message = DeadLetters.List(db, owner).Single().ServerMessage;
         Assert.DoesNotContain("03211234567", message); Assert.DoesNotContain("3520212345671", message);
         Assert.DoesNotContain("$2a$12$", message); Assert.DoesNotContain("eyJhbGciOi", message);
     }
@@ -89,7 +101,7 @@ public sealed class DeadLetterTests : IDisposable
         Assert.Throws<DeadLetterPermissionException>(() => DeadLetters.Resolve(db, dead.Seq, inactive, "fixed"));
         Assert.Throws<DeadLetterPermissionException>(() => DeadLetters.Retry(db, dead.Seq, inactive));
         DeadLetters.Resolve(db, dead.Seq, manager, "Customer paid the old dues; bill re-entered manually.", at);
-        var entry = DeadLetters.List(db).Single();
+        var entry = DeadLetters.List(db, manager).Single();
         Assert.True(entry.Resolved); Assert.Equal("Customer paid the old dues; bill re-entered manually.", entry.ResolvedNote);
         Assert.Equal("Manager Bilal", entry.ResolvedByActorName); Assert.Equal(at, entry.ResolvedAt!.Value);
         using (var verify = new SalonDbContext(db.CreateContextOptions<SalonDbContext>()))
@@ -175,7 +187,7 @@ public sealed class DeadLetterTests : IDisposable
         Assert.Equal(1, context.Bills.Count(row => row.Id == bill));
     }
 
-    private static (Guid Owner, Guid Manager, Guid Helper, Guid InactiveManager) SeedStaff(LocalDatabase db)
+    internal static (Guid Owner, Guid Manager, Guid Helper, Guid InactiveManager) SeedStaff(LocalDatabase db)
     {
         var owner = Guid.NewGuid(); var manager = Guid.NewGuid(); var helper = Guid.NewGuid(); var inactive = Guid.NewGuid();
         using var context = new SalonDbContext(db.CreateContextOptions<SalonDbContext>());

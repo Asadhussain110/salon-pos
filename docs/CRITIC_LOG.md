@@ -5119,3 +5119,16 @@ Section 3.2 evidence in TEST_EVIDENCE.md from line 17562.
 - Quality YES for desktop and function suites, WPF build and activation smoke and targeted mutations. NO for configured Windows owner flow, hardware, B04 offline/loading UX and F29 measurements. No new runtime dependencies. The salary submission and pull methods keep validation, dispatch and retry state together to avoid splitting the authorization or cursor transaction.
 
 Open work for remediation B at the code cap. Start with B10 before B06 to avoid exposing failed rows to helpers. B01/B07/B08 need a directory lookup and push policy within D4. B02 needs an explicit unlinked allocation policy. B09 needs an inventory costing decision. B04/B05 need measured UI and sync work. B13 and B14 remain input and preflight checks. Of the nine open medium ledger rows B05 already belongs to F29. B06 promotes the existing R7-16 from LOW. Project totals now 0 critical, 0 high, 13 medium, 29 low. No close-out.
+
+## Slice 8 iteration 84 remediation B plan
+
+1. Check serial mock stack baselines and merged HIGH dispositions.
+2. SYN-05 B10 gate DeadLetters.List and test inactive/helper before B06.
+3. SYN-05 B06 expose blocked rows, audited resolve and retry on MoneyView.
+4. FIN-12 B13 normalize supplier phones per D8 and FIN-17 B14 preflight owner.
+5. FIN-12 B01 and FIN-10 B07 read supplier and expense directory projections within D4.
+6. FIN-10 B08 restrict the ledger_accounts insert envelope in OutboxMessage.
+7. FIN-12 B09 verify product_costs after purchase_items on harness and replay.
+8. FIN-14/15 B02/B05 allocate branch credits and reuse bill balances. Document K5.
+9. B04 render loading and offline money states. Record D7 and retest remediation A guards.
+10. Mutate, restore, run serial gates, critique in place and update handoff.

@@ -78,7 +78,7 @@ public sealed class StaffPinRpcTests : IDisposable
         Assert.Equal(StaffPinRpc.Scrubbed(helper), row.Payload);
         Assert.DoesNotContain(Pin, row.Payload, StringComparison.Ordinal);
         Assert.DoesNotContain(Pin, row.ToString(), StringComparison.Ordinal);
-        Assert.DoesNotContain(Pin, string.Join("|", DeadLetters.List(db).Select(entry => entry.ToString())), StringComparison.Ordinal);
+        Assert.DoesNotContain(Pin, string.Join("|", DeadLetters.List(db, manager).Select(entry => entry.ToString())), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "STF-05: hostile echo is redacted, dead scrubs, and retry never sends a missing PIN")]
@@ -106,7 +106,7 @@ public sealed class StaffPinRpcTests : IDisposable
             Assert.Equal(("dead", "validation"), (row.Status, row.ErrorClass));
             Assert.Equal(StaffPinRpc.Scrubbed(helper), row.Payload);
             Assert.DoesNotContain(Pin, row.ErrorMessage ?? "", StringComparison.Ordinal);
-            var listed = Assert.Single(DeadLetters.List(db));
+            var listed = Assert.Single(DeadLetters.List(db, manager));
             Assert.DoesNotContain(Pin, listed.ServerMessage, StringComparison.Ordinal);
             Assert.DoesNotContain(Pin, listed.ToString(), StringComparison.Ordinal);
             DeadLetters.Retry(db, row.Seq, manager);

@@ -32,7 +32,12 @@ public sealed record OutboxMessage(
         DateTimeOffset? createdAt = null)
     {
         if (string.IsNullOrWhiteSpace(table)) throw new ArgumentException("Outbox table is required.", nameof(table));
-        if (!OutboxTables.Replicated.Contains(table) && table != OutboxTables.BillShares && table != OutboxTables.Suppliers)
+        if (table == "ledger_accounts")
+        {
+            if (op != "insert" || !IsExpenseCategory(payload, recordId))
+                throw new ArgumentException("Only custom expense category inserts may enter the outbox.");
+        }
+        else if (!OutboxTables.Replicated.Contains(table) && table != OutboxTables.BillShares && table != OutboxTables.Suppliers)
             throw new ArgumentException($"Table is not in the D4 replicate list: {table}", nameof(table));
         if (op is not ("insert" or "update" or "rpc")) throw new ArgumentException("Outbox op must be insert, update or rpc.", nameof(op));
         if (op == "update" && OutboxTables.InsertOnly.Contains(table))
@@ -47,6 +52,23 @@ public sealed record OutboxMessage(
         return new OutboxMessage(
             0, UuidV7.NewGuid(), table, op, recordId, payload, actorStaffId, dependsOn,
             "pending", 0, null, null, null, createdAt ?? DateTimeOffset.UtcNow);
+    }
+
+    private static bool IsExpenseCategory(string payload, Guid id)
+    {
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(payload);
+            var row = document.RootElement;
+            var code = row.GetProperty("code").GetString();
+            return row.EnumerateObject().Count() == 6 && row.GetProperty("id").GetGuid() == id
+                && row.GetProperty("type").GetString() == "expense" && !row.GetProperty("is_system").GetBoolean()
+                && code is { Length: 4 } && code[0] == '5' && code.All(char.IsAsciiDigit)
+                && !string.IsNullOrWhiteSpace(row.GetProperty("name").GetString())
+                && row.GetProperty("created_at").TryGetDateTimeOffset(out _);
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException or KeyNotFoundException or FormatException or ArgumentNullException)
+        { return false; }
     }
 
     /// <summary>Never render the payload or server error text: both may contain business or personal data.</summary>

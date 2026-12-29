@@ -20,10 +20,11 @@ public static class DeadLetters
     /// <summary>Lists dead rows and pending dependants visibly blocked by a dead parent, with table,
     /// op, error class, redacted server message, attempts, created time and actor; optional filters
     /// by table and error class. Money rows are included.</summary>
-    public static IReadOnlyList<DeadLetterEntry> List(LocalDatabase database, string? table = null, string? errorClass = null)
+    public static IReadOnlyList<DeadLetterEntry> List(LocalDatabase database, Guid actorStaffId, string? table = null, string? errorClass = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         using var context = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
+        RequireManagerOrOwner(database, actorStaffId);
         var blockedIds = new HashSet<Guid>();
         using (var command = database.Connection.CreateCommand())
         {

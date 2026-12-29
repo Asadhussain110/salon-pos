@@ -66,8 +66,6 @@ public sealed partial class ExpenseViewModel
             var previousAttempt = order.Attempted;
             try
             {
-                var session = await sessions.GetSessionAsync(actor, token);
-                if (session?.ActorStaffId != actor) throw new Refusal("Sign in online as owner.");
                 var (pc, at, till) = database.ReadForWrite(() =>
                 {
                     using var db = new SalonDbContext(database.CreateContextOptions<SalonDbContext>());
@@ -85,6 +83,9 @@ public sealed partial class ExpenseViewModel
                         throw new Refusal("Device or drawer changed. Reconcile before paying again.");
                     return (device, stamp, drawer);
                 });
+                var session = await sessions.GetSessionAsync(actor, token);
+                if (session?.ActorStaffId != actor) throw new Refusal("Sign in online as owner.");
+                if (!current.CanPay(actor)) throw new Refusal("Owner write access required.");
                 var net = gross - deducted;
                 var body = OutboxPayload.Serialize(new { Id = id, StaffId = staff, pc.BranchId, pc.DeviceId,
                     Kind = kind, PeriodFrom = periodFrom, PeriodTo = periodTo, GrossAmount = gross,

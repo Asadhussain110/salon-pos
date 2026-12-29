@@ -67,6 +67,7 @@ public sealed partial class CheckoutSaveTests
         c.Database.ExecuteSqlRaw("drop trigger fail");
         Assert.True(vm.WriteOff(id, 750, " bad debt "), vm.Error);
         Assert.Equal("bad debt", c.ReceivableWriteoffs.Single().Reason);
+        Assert.Empty(vm.DueBills(f.Customer));
         Assert.Empty(vm.Dues()); Assert.Null(Assert.Single(vm.Dues(hasDues: false)).Reminder);
     }
 

@@ -47,14 +47,17 @@ public sealed partial class MoneyScreenViewModel : WindowViewModel
     private bool ended, busy, uncertain;
     private string page = "";
     public MoneyScreenViewModel(ExpenseViewModel model, string role, Func<bool> allowed,
-        IActorSessionProvider actors, ISalonRestClient server, Action<string> launch)
+        IActorSessionProvider actors, ISalonRestClient server, Action<string> launch,
+        Func<Task>? render = null, Func<bool>? connected = null)
     {
+        renderLoading = render ?? (() => Task.CompletedTask);
+        online = connected ?? System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable;
         service = model; writable = allowed; sessions = actors; rest = server; open = launch;
         var owner = role == "owner";
         Menu = role switch
         {
             "helper" => ["Cash payout", "Dues"],
-            "manager" or "owner" => ["Expenses", "Payables", "Suppliers", "Purchases", "Pay supplier", "Dues", "Advances",
+            "manager" or "owner" => ["Expenses", "Payables", "Suppliers", "Purchases", "Pay supplier", "Dues", "Advances", "Sync issues",
                 .. owner ? new[] { "Categories", "Write-off", "Salary" } : Array.Empty<string>()],
             _ => []
         };
@@ -66,9 +69,12 @@ public sealed partial class MoneyScreenViewModel : WindowViewModel
     public bool Empty => history.Count == 0 && Browsing && Page is not ("" or "Salary" or "Advances");
     public bool CanReview => Editing && CanWrite;
     public bool CanConfirm => Reviewing && CanWrite;
-    public string Availability => !writable() ? "Read only. Check licence and finish any open sale." :
+    private readonly Func<Task> renderLoading;
+    private readonly Func<bool> online;
+    public Task Loaded { get; private set; } = Task.CompletedTask;
+    public string Availability => (online() ? "" : "Offline. Local records only. ") + (!writable() ? "Read only. Check licence and finish any open sale." :
         Page == "Salary" ? "Online only. Reconcile any interrupted payment before starting another." :
-        "Branch balances are local. Sync all PCs before settling a balance.";
+        "Branch balances are local. Sync all PCs before settling a balance.");
     public string? Message { get; private set; }
     public string Summary { get; private set; } = "";
     public bool Browsing => !ended && !busy && pending == null;
@@ -123,15 +129,20 @@ public sealed partial class MoneyScreenViewModel : WindowViewModel
     public ICommand? Extra { get; private set; }
     public string? ExtraText { get; private set; }
     public bool HasExtra => Extra != null;
-    private void Reload(string? result = null)
+    private void Reload(string? result = null) => Loaded = LoadAsync(result);
+
+    private async Task LoadAsync(string? result)
     {
         if (ended || Page.Length == 0) return;
         if (Page is not ("Dues" or "Write-off")) { filter = null; onlyDue = true; }
         busy = true; Clear(); service.ResetError(); Message = "Loading…"; Update();
         try
         {
+            await renderLoading();
+            if (ended) return;
             switch (Page)
             {
+                case "Sync issues": Issues(); break;
                 case "Dues": case "Write-off": Collections(); break;
                 case "Advances": case "Salary": StaffPayments(); break;
                 case "Suppliers": case "Purchases": case "Pay supplier": Purchases(); break;
@@ -173,6 +184,7 @@ public sealed partial class MoneyScreenViewModel : WindowViewModel
             {
                 pending = null; uncertain = false;
                 Reload(Page == "Salary" ? "Payment confirmed." : "Saved locally. Check sync before paying again.");
+                await Loaded;
             }
             else
             {
@@ -202,6 +214,37 @@ public sealed partial class MoneyScreenViewModel : WindowViewModel
         if (field.Selected != null) return field.Selected.Label;
         if (field.Label.Contains("(PKR") && field.Optional != null) return Rs(field.Number());
         return field.Text;
+    }
+
+    private void Issues()
+    {
+        var choices = new List<MoneyOption>();
+        foreach (var row in service.Issues())
+        {
+            var label = $"#{row.Seq} {row.Table} {row.Op} · {row.ErrorClass}";
+            history.Add($"{label} · {row.CreatedAt:g} · {row.ActorName ?? row.ActorStaffId.ToString()} · " +
+                $"{row.Attempts} attempts · {row.ServerMessage}" +
+                (row.Resolved ? $" · Resolved by {row.ResolvedByActorName} · {row.ResolvedNote}" : ""));
+            if (!row.Resolved && row.ErrorClass != "dependency") choices.Add(new(label, row.Seq));
+        }
+        if (choices.Count == 0) return;
+        var issue = Choose("Failed record", choices);
+        var note = Input("Resolution note (required to resolve)");
+        ExtraText = "Retry selected record";
+        Extra = Command(() => {
+            if (!Browsing || !CanWrite) return;
+            try
+            {
+                if (service.HandleIssue(issue.Pick<long>(), null)) Reload("Queued for retry.");
+            }
+            catch (Exception) { Message = "Check access and refresh the list."; Update(); }
+        });
+        prepare = () => {
+            var seq = issue.Pick<long>();
+            var reason = note.Optional ?? throw new FormatException("Enter a resolution note.");
+            Summary += "\nMark resolved locally. The record will stay in the audit history.";
+            return Local(() => service.HandleIssue(seq, reason));
+        };
     }
 
     private void Expenses()

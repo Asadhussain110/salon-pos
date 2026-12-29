@@ -7,6 +7,76 @@ namespace Salon.Tests;
 
 public sealed partial class CheckoutSaveTests
 {
+    [Fact]
+    public async Task UXX03_B04_LoadingOffline()
+    {
+        using var db = Open("loading"); var f = Seed(db);
+        var turn = new TaskCompletionSource();
+        var vm = new MoneyScreenViewModel(Expenses(db, f.Actor), "owner", () => true,
+            new FakeActorSessions(), new RecordingRestClient(), _ => { }, () => turn.Task, () => false);
+        vm.Page = "Expenses";
+        Assert.Contains("Loading", vm.Message);
+        Assert.Contains("Offline", vm.Availability);
+        Assert.False(vm.Browsing);
+        turn.SetResult();
+        await vm.Loaded;
+        Assert.True(vm.Browsing);
+        Assert.NotEmpty(vm.Fields);
+    }
+
+    [Fact]
+    public void SYN05_B06_BlockedPage()
+    {
+        using var db = Open("issues"); var f = Seed(db); var vm = Expenses(db, f.Actor);
+        var writable = true;
+        MoneyScreenViewModel Screen(string role) => new(vm, role, () => writable, new FakeActorSessions(),
+            new RecordingRestClient(), _ => { }) { Page = "Sync issues" };
+        Assert.DoesNotContain("Sync issues", Screen("helper").Menu);
+        Assert.True(vm.SaveSupplier(new("Depot")));
+        using var c = Context(db);
+        Assert.True(vm.Buy(vm.Suppliers.Single().Id, [new("Oil", "consumable", 1, 20)]));
+        c.Database.ExecuteSqlRaw("update outbox set status='dead' where [table]='suppliers'");
+        var screen = Screen("manager");
+        Assert.Contains(screen.History, x => x.Contains("purchases") && x.Contains("dependency"));
+        writable = false; screen.Extra!.Execute(null);
+        Assert.Single(c.Outbox.Where(x => x.Status == "dead"));
+        writable = true; screen.Extra.Execute(null);
+        Assert.Empty(c.Outbox.Where(x => x.Status == "dead"));
+    }
+
+    [Fact]
+    public void FIN10_B08_CategoryEnvelope()
+    {
+        using var db = Open("typed"); var f = Seed(db);
+        Assert.True(Expenses(db, f.Actor).AddCategory("5651", "Uniforms"));
+        using var c = Context(db);
+        var row = Assert.Single(c.Outbox);
+        Assert.Equal(row.Payload, OutboxMessage.Create(row.Table, "insert", row.RecordId, row.Payload, f.Actor).Payload);
+        foreach (var op in new[] { "insert", "update" })
+            Assert.Throws<ArgumentException>(() => OutboxMessage.Create(row.Table, op, row.RecordId, "{}", f.Actor));
+    }
+
+    [Fact]
+    public async Task FIN12_FIN10_B01_B07_Directory()
+    {
+        using var db = Open("directory"); var f = Seed(db);
+        var supplier = Guid.NewGuid(); var category = Guid.NewGuid();
+        var client = new FakePullClient((r, _) => r.Table switch
+        {
+            "supplier_directory" => [$$"""{"id":"{{supplier}}","name":"Depot","phone":null,"address":null,"notes":null,"is_active":true}"""],
+            "expense_directory" => [$$"""{"id":"{{category}}","code":"5651","name":"Uniforms"}"""],
+            _ => []
+        });
+        var pull = new PullWorker(db, new FakeActorSessions().Add(f.Actor).UseSyncDown(f.Actor), client);
+        await pull.PullAsync();
+        var vm = Expenses(db, f.Actor);
+        Assert.Equal("Uniforms", Assert.Single(vm.CustomCategories).Name);
+        Assert.Equal(supplier, Assert.Single(vm.Suppliers).Id);
+        Assert.True(vm.SaveSupplier(new("Local", Id: supplier)));
+        await pull.PullAsync();
+        Assert.Equal("Local", Assert.Single(vm.Suppliers).Name);
+    }
+
     [Theory, InlineData("Purchases"), InlineData("Suppliers"), InlineData("Dues"), InlineData("Salary"), InlineData("Advances")]
     public void LIC03_B11_B12_ReadOnly(string page)
     {
@@ -122,7 +192,7 @@ public sealed partial class CheckoutSaveTests
                 {
                     if (i == 1) Assert.Equal(2, c.Database.ExecuteSqlRaw("update outbox set status='pending'"));
                     await worker.PushPendingAsync();
-                    Assert.Empty(DeadLetters.List(db));
+                    Assert.Empty(DeadLetters.List(db, owner.Staff));
                     Assert.Equal(canonical, Assert.Single(vm.CustomCategories).Id);
                     Assert.Equal(2, c.Outbox.Count(x => x.Status == "done"));
                     Assert.Equal(1, await ScalarAsync<long>("select count(*) from journal_entries where branch_id=@b", ("b", owner.Branch)));
@@ -208,7 +278,7 @@ public sealed partial class CheckoutSaveTests
         c.SaveChanges();
         Assert.True(vm.SaveSupplier(new("Depot")));
         Assert.True(vm.Buy(vm.Suppliers.Single().Id, [new("Oil", "stock", 2, 10, id)], 5, "other"));
-        Assert.Equal(3, DeadLetters.List(db, errorClass: "dependency").Count);
+        Assert.Equal(3, DeadLetters.List(db, f.Actor, errorClass: "dependency").Count);
     }
 
     [Fact]

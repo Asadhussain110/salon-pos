@@ -86,10 +86,11 @@ public sealed class OutboxFailureTests : IDisposable
         Assert.Equal(2, verify.Outbox.Count(row => row.Status == "done")); Assert.Equal("dead", verify.Outbox.Single(row => row.Id == bad.Id).Status);
         Assert.Equal("pending", verify.Outbox.Single(row => row.Table == "service_categories").Status);
         var error = verify.Outbox.Single(row => row.Id == bad.Id).ErrorMessage; Assert.Contains("invalid", error); Assert.DoesNotContain("03211234567", error); Assert.DoesNotContain("3520212345671", error); Assert.DoesNotContain("header.payload.signature", error); Assert.DoesNotContain("$2a$12$abcdefghijklmnopqrstuv", error); Assert.DoesNotContain("123456;", error); Assert.DoesNotContain("refresh-token-abc123", error); Assert.DoesNotContain("+92 (321) 1234567", error);
-        var blocked = Assert.Single(DeadLetters.List(db), row => row.Table == "service_categories");
+        var (_, manager, _, _) = DeadLetterTests.SeedStaff(db);
+        var blocked = Assert.Single(DeadLetters.List(db, manager), row => row.Table == "service_categories");
         Assert.Equal("dependency", blocked.ErrorClass); Assert.Contains("Blocked", blocked.ServerMessage, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains(DeadLetters.List(db), row => row.Table == "staff_leaves" && row.ErrorClass == "dependency");
-        Assert.Contains(DeadLetters.List(db), row => row.Table == "products" && row.ErrorClass == "dependency");
+        Assert.Contains(DeadLetters.List(db, manager), row => row.Table == "staff_leaves" && row.ErrorClass == "dependency");
+        Assert.Contains(DeadLetters.List(db, manager), row => row.Table == "products" && row.ErrorClass == "dependency");
     }
     [Fact(DisplayName = "SYN-05: non-remap conflicts die and bounded dependencies die on attempt three")]
     public async Task SYN05_ConflictAndDependency_PoliciesAreDistinct()

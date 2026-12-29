@@ -351,7 +351,7 @@ public sealed class OutboxPushWorkerHarnessTests : IDisposable
                     Assert.False(Leaks(row.ErrorMessage, pin, managerToken, helperToken, beforeRepeat.Hash));
                     Assert.False(Leaks(row.ToString(), pin, managerToken, helperToken, beforeRepeat.Hash));
                 });
-                var deadText = string.Join("|", DeadLetters.List(db)
+                var deadText = string.Join("|", DeadLetters.List(db, manager)
                     .Select(entry => entry.ToString() + "|" + entry.ServerMessage));
                 Assert.False(Leaks(deadText, pin, managerToken, helperToken, beforeRepeat.Hash));
             }

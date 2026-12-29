@@ -274,8 +274,12 @@ internal sealed class FakeActorSessions : ISyncDownSessionProvider
         return ValueTask.FromResult(RefreshResult);
     }
 
-    public ValueTask<ActorSession?> GetSessionAsync(Guid actorStaffId, CancellationToken cancellationToken) =>
-        ValueTask.FromResult(_sessions.TryGetValue(actorStaffId, out var session) ? session : null);
+    public int Lookups { get; private set; }
+    public ValueTask<ActorSession?> GetSessionAsync(Guid actorStaffId, CancellationToken cancellationToken)
+    {
+        Lookups++;
+        return ValueTask.FromResult(_sessions.TryGetValue(actorStaffId, out var session) ? session : null);
+    }
 }
 
 internal sealed record RecordedBatch(string Table, IReadOnlyList<string> Payloads, ActorSession Session);

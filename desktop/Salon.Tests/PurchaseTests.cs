@@ -12,6 +12,7 @@ public sealed partial class CheckoutSaveTests
     {
         using var db = Open("buy"); var f = SeedWithTill(db); using var c = Context(db);
         var vm = Expenses(db, f.Actor);
+        Assert.False(vm.SaveSupplier(new("Bad", "not-a-phone")));
         Assert.True(vm.SaveSupplier(new("Salon Supply", "03001234567")), vm.Error);
         var supplier = Assert.Single(vm.Suppliers);
         Assert.True(vm.SaveSupplier(supplier with { Name = "Wholesale" }), vm.Error);
@@ -142,6 +143,7 @@ public sealed partial class CheckoutSaveTests
                     Assert.False(till.State!.Offline);
                     Assert.Equal(4800, till.State.Expected);
                     Assert.Equal("Supply House", await ScalarAsync<string>("select name from suppliers where id=@s", ("s", vendor.Id)));
+                    Assert.Equal(35.25m, await ScalarAsync<decimal>("select cost_price from product_costs where product_id=@b", ("b", b)));
                     Assert.Equal(35.25m, await ScalarAsync<decimal>("select unit_cost from purchase_items where id=@i", ("i", stock.Id)));
                     Assert.Equal(1, await ScalarAsync<long>("select count(*) from stock_movements where branch_id=@b", ("b", b)));
                     Assert.Equal(2, await ScalarAsync<decimal>("select quantity_change from stock_movements where ref_id=@i and reason='purchase'", ("i", stock.Id)));

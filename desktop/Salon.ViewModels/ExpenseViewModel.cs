@@ -6,6 +6,17 @@ namespace Salon.ViewModels;
 
 public sealed partial class ExpenseViewModel(LocalDatabase database, Guid actor, TimeProvider clock, Func<bool> canWrite)
 {
+    internal IReadOnlyList<Salon.Sync.DeadLetterEntry> Issues() =>
+        Read((_, _, _) => Salon.Sync.DeadLetters.List(database, actor).ToArray());
+
+    internal bool HandleIssue(long seq, string? note)
+    {
+        if (!canWrite()) return false;
+        if (note == null) Salon.Sync.DeadLetters.Retry(database, seq, actor);
+        else Salon.Sync.DeadLetters.Resolve(database, seq, actor, note);
+        return true;
+    }
+
     public string? Error { get; private set; }
     internal void ResetError() => Error = null;
     private sealed class Refusal(string message) : Exception(message);

@@ -29,12 +29,15 @@ public sealed partial class ExpenseViewModel
         if (!Valid(supplier.Name) || new[] { supplier.Phone, supplier.Address, supplier.Notes }
             .Any(value => value != null && !Valid(value)))
             throw new Refusal("Check supplier name and contact details.");
+        string? phone;
+        try { phone = supplier.Phone == null ? null : Normalization.Phone(supplier.Phone).Digits; }
+        catch (NormalizationException e) { throw new Refusal(e.Message); }
         var create = supplier.Id == Guid.Empty;
         var id = create ? UuidV7.NewGuid() : supplier.Id;
         var prior = tx.Context.Outbox.Where(x => x.Table == "suppliers" && x.RecordId == id && x.Status != "done")
             .OrderByDescending(x => x.Seq).FirstOrDefault();
         if (prior?.Status == "dead") throw new Refusal("Resolve supplier sync first.");
-        tx.SaveSupplier(id, supplier.Name.Trim(), supplier.Phone, supplier.Address, supplier.Notes,
+        tx.SaveSupplier(id, supplier.Name.Trim(), phone, supplier.Address, supplier.Notes,
             supplier.IsActive, create, prior?.Id);
     });
 

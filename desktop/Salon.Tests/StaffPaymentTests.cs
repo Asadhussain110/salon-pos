@@ -36,7 +36,9 @@ public sealed partial class CheckoutSaveTests
         foreach (var role in new[] { "manager", "helper" })
         {
             c.Staff.ExecuteUpdate(s => s.SetProperty(x => x.Role, role));
+            var before = sessions.Lookups;
             Assert.False(await order.SubmitAsync(sessions, rest));
+            Assert.Equal(before, sessions.Lookups);
             if (role == "helper") Assert.False(vm.Advance(f.Actor, 10, "other"));
         }
         Assert.Empty(rest.Batches);
@@ -79,7 +81,7 @@ public sealed partial class CheckoutSaveTests
         foreach (var table in new[] { "salary_payments", "staff_pay" }) Assert.DoesNotContain(table, OutboxTables.Replicated);
         Assert.True(vm.Advance(f.Actor, 1847.23m, "other"));
         c.Database.ExecuteSqlRaw("update outbox set status='dead',error_message='1847.23' where [table]='staff_advances'");
-        Assert.DoesNotContain("1847.23", Assert.Single(DeadLetters.List(db)).ToString());
+        Assert.DoesNotContain("1847.23", Assert.Single(DeadLetters.List(db, f.Actor)).ToString());
         Assert.DoesNotContain("1847.23", c.StaffAdvances.Single().ToString());
     }
 
@@ -137,7 +139,7 @@ public sealed partial class CheckoutSaveTests
             Assert.Equal(1230, await Ledger("select debit" + trial + " where code='5300'"));
             Assert.Equal(150, await Ledger("select debit" + trial + " where code='5310'"));
             Assert.Equal(3, await ScalarAsync<long>("select count(*) from salary_payments where branch_id=@b", ("b", b)));
-            Assert.Equal(2, c.Outbox.Count()); Assert.Empty(DeadLetters.List(db));
+            Assert.Equal(2, c.Outbox.Count()); Assert.Empty(DeadLetters.List(db, owner.Staff));
         }
         foreach (var session in new ActorSession[] { new(manager, token), new(helper, jwt) })
         {

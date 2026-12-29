@@ -93,8 +93,7 @@ public sealed class LocalWriteSession : IDisposable
         command.ExecuteNonQuery();
         var payload = OutboxPayload.Serialize(new { Id = id, Code = code, Name = name, Type = "expense",
             IsSystem = false, CreatedAt = at });
-        _context.Outbox.Add(new(0, UuidV7.NewGuid(), "ledger_accounts", "insert", id, payload,
-            _actorStaffId, null, "pending", 0, null, null, null, at));
+        _context.Outbox.Add(OutboxMessage.Create("ledger_accounts", "insert", id, payload, _actorStaffId, null, at));
     }
 
     // Suppliers are pushed but outside D4 pull. Keep the editable copy with the outbox transaction.
