@@ -5083,20 +5083,20 @@ STEP 1 plan (reviews 6b6df22, ff24e5d, 2e9fa49 counted together as the preceding
 |A12|R8-2, IR8-3-13|HIGH|Closed · FIN14_A12 attributes legacy linked payments to the bill branch|
 |A13|IR8-05|HIGH|Closed · FIN14_A13_A14 shows the last synced salon report separately from branch settlement (009)|
 |A14|IR8-09|HIGH|Closed for linked collections · FIN14_A13_A14 checks restricted adjustments and server limit (009)|
-|B01|R8-8, IR8-13|MEDIUM|Open, cross-PC supplier directory|
-|B02|R8-9|MEDIUM|Open, unlinked receipt allocation|
+|B01|R8-8, IR8-13|MEDIUM|Closed in 84. FIN12_FIN10_B01_B07 and FIN13_PurchaseHarness. Supplier projection under RLS, pending edits preserved|
+|B02|R8-9|MEDIUM|Closed in 84. FIN14_B02 and FIN15. Branch FIFO after linked settlement, raw SQL parity retained|
 |B03|R8-12|MEDIUM|Closed · FIN14_A13_A14 rejects a forged branch at PostgREST|
-|B04|R8-13|MEDIUM|Open, render loading and offline states|
-|B05|R8-14|MEDIUM|Open under F29, repeated dues scans|
-|B06|R8-15|MEDIUM|Open, supersedes LOW R7-16 for dead-letter UI|
-|B07|IR8-12, discovery part of R8-7|MEDIUM|Open, cross-PC category discovery|
-|B08|IR8-14, IR8-3-12|MEDIUM|Open, typed push-only category guard per CONTRACT|
-|B09|IR8-15, IR8-3-09|MEDIUM|Open, establish cost policy before updating product costs|
-|B10|IR8-16|MEDIUM|Open, gate dead-letter listing|
+|B04|R8-13|MEDIUM|Closed in 84. B04_LoadingOffline. Dispatcher turn and explicit availability|
+|B05|R8-14|MEDIUM|Closed in 84. Receivables.Collections shares the bill lookup. F29 measurement and C83-6 stay with slice 14|
+|B06|R8-15|MEDIUM|Closed in 84. SYN05_B06 and A07. Manager/owner screen, blocked purchases, retry and local resolution with note|
+|B07|IR8-12, discovery part of R8-7|MEDIUM|Closed in 84. B01_B07 and FIN10_A02. Directory choices and canonical remap|
+|B08|IR8-14, IR8-3-12|MEDIUM|Closed in 84. FIN10_B08, insert type, identity, code and payload validated|
+|B09|IR8-15, IR8-3-09|MEDIUM|Closed in 84. FIN13_PurchaseHarness, latest linked cost on delivery, replay and delayed insert|
+|B10|IR8-16|MEDIUM|Closed in 84. SYN05_B10 requires active manager or owner before reading|
 |B11|IR8-3-04|MEDIUM|Closed by LIC03_B11_B12_ReadOnly, all three actions guarded|
 |B12|R8-16, IR8-17, IR8-3-11|LOW|Closed by LIC03_B11_B12_ReadOnly, no false empty state on either staff page|
-|B13|R8-17, IR8-3-10|LOW|Open, supplier phone validation|
-|B14|IR8-3-05|LOW|Open, preflight role before session lookup|
+|B13|R8-17, IR8-3-10|LOW|Closed in 84. FIN12_PurchaseItems rejects invalid phone before saving|
+|B14|IR8-3-05|LOW|Closed in 84. FIN16_StaffPaymentAccess checks lookup count on refusal and rechecks after await|
 
 ### Iteration 83 critique and disposition, 2026-12-30
 
@@ -5118,7 +5118,7 @@ Section 3.2 evidence in TEST_EVIDENCE.md from line 17562.
 - Security YES for local role, licence, RLS and reminder probes and filtered source scan. Full binary scan and complete project RLS matrix NO. Portal, device enrolment, activation changes and attendance N/A. No production contacts.
 - Quality YES for desktop and function suites, WPF build and activation smoke and targeted mutations. NO for configured Windows owner flow, hardware, B04 offline/loading UX and F29 measurements. No new runtime dependencies. The salary submission and pull methods keep validation, dispatch and retry state together to avoid splitting the authorization or cursor transaction.
 
-Open work for remediation B at the code cap. Start with B10 before B06 to avoid exposing failed rows to helpers. B01/B07/B08 need a directory lookup and push policy within D4. B02 needs an explicit unlinked allocation policy. B09 needs an inventory costing decision. B04/B05 need measured UI and sync work. B13 and B14 remain input and preflight checks. Of the nine open medium ledger rows B05 already belongs to F29. B06 promotes the existing R7-16 from LOW. Project totals now 0 critical, 0 high, 13 medium, 29 low. No close-out.
+Historical scope at the iteration 83 code cap. Start with B10 before B06 to avoid exposing failed rows to helpers. B01/B07/B08 need a directory lookup and push policy within D4. B02 needs an explicit unlinked allocation policy. B09 needs an inventory costing decision. B04/B05 need measured UI and sync work. B13 and B14 remain input and preflight checks. Of the nine open medium ledger rows B05 already belongs to F29. B06 promotes the existing R7-16 from LOW. Project totals now 0 critical, 0 high, 13 medium, 29 low. No close-out.
 
 ## Slice 8 iteration 84 remediation B plan
 
@@ -5132,3 +5132,23 @@ Open work for remediation B at the code cap. Start with B10 before B06 to avoid 
 8. FIN-14/15 B02/B05 allocate branch credits and reuse bill balances. Document K5.
 9. B04 render loading and offline money states. Record D7 and retest remediation A guards.
 10. Mutate, restore, run serial gates, critique in place and update handoff.
+
+### Iteration 84 · critique and refinement
+
+Switched to critic mode in this session. No delegated review. Evidence in TEST_EVIDENCE.md:17950. Existing merged rows carry source IDs. A01–A14 and B01–B14 closed at desktop and mock-stack scope. Zero open critical, high, medium or low in the merged slice 8 ledger. Project open counts 0 critical, 0 high, 5 medium and 27 low. B06 absorbs R7-16. B05 reused F29 and B12 was already closed in A.
+
+|ID|Severity and location|Reproduction and result|Disposition|
+|---|---|---|---|
+|C84-1|MEDIUM DeadLetter.cs:23 SYN-05|Call List with an inactive manager, helper or absent actor. Removing the gate failed B10.|Closed at the projection before the outbox read. Retry and resolve retain separate gates.|
+|C84-2|MEDIUM MoneyScreenViewModel.cs:219 SYN-05|A supplier failure alone passed the broken product join. Break that join and open a dead-product purchase with a payment. A07 failed.|Added screen assertions on all three descendants and restored the join. B06 checks operator actions.|
+|C84-3|MEDIUM LocalMirrors.cs:94 FIN-14|Unlinked 50 reduced the SQL parity projection from 795 to 745. LocalMirrorParityTests failed.|Keep customer_open_bills raw. Use ADR-017 allocation in branch collection and revalidate in the transaction. B02 and A12 pass.|
+|C84-4|MEDIUM LocalSchema.cs:46 SYN-06|Reopen a simulated earlier schema. Three upgrade fixtures failed on expense_directory already present.|Repeatable schema 16, exact table list, upgrade and column checks pass.|
+|C84-5|MEDIUM MoneyRouteTests.cs:41 UXX-03|Switch route before loading completes. All three role checks observed Loading.|Await Loaded with all original assertions. B04 uses a controlled render turn.|
+|C84-6|MEDIUM PurchaseTests.cs:146 FIN-12/13|Push stock and query product_costs. Missing scalar before 010. Simple replay alone misses delayed purchases.|Check 35.25 twice and after inserting older stock at 9. Latest acquisition and tie policy in ADR-017.|
+
+3.2 and 3.3 checks at iteration 84
+- Spec YES for changed FIN, SYN, licence and UI IDs in trace and CONTRACT. No 1.9 work. Evidence shows 02 identifiers. Compare 04 supplier and item writes, 010 listens after insertion. D4 privacy, D7 and D8 tested. Project trace NO.
+- Money YES for exercised rounding, rollback, trial balance, linked and legacy dues, till, stock and pay. Scenarios 5, 9 and 11 covered by closed till, purchase settlement replay and phone normalization. 008 and 009 are local K5 guards. See SQL_CHANGE_REQUESTS for cross-bill credit and void arbitration.
+- Sync YES for privacy, worker recovery, D4 lookups, unresolved dependency projection and cursors. Security YES for filtered source scan, RLS, helper denial, authority loss and scratch activation. Full binary scan, hosted systems and manual two-PC reconciliation NO.
+- Quality YES for builds, tests and two mutation batches. NO for physical keyboard, touch, DPI, drawer and full-size latency. Attendance, portal, restore and final project exit outside this change.
+- Slice 14 owns F29/C83-6 for measured history limits and incremental salon reporting. The aggregate lacks a reliable watermark. A naive maximum skips voids and disappearing customers. Branch collection now shares one balance projection, scopes item/payment reads in SQL and preserves the full snapshot on pull. Other medium owners and the 27 earlier low owners remain in their original slice logs. No slice exit.

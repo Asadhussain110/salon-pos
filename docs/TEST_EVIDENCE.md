@@ -17946,3 +17946,239 @@ mobile/linux/runner/my_application.h (first error at line 18, no symbols extract
 [graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
 scan=0 trace=1 graph=0
 ```
+
+## Slice 8 remediation B · iteration 84
+
+Local loopback, mock JWT, PowerShell and .NET 10. Output excerpts in run order. One test run at a time. Raw failure excerpts retain the intentionally broken builds.
+
+### STEP 0
+
+Initial sandbox loopback probe timed out on local PostgreSQL. Repeated with approved loopback access. tools/harness/setup_harness.ps1, tools/test_functions.ps1, desktop dotnet test Salon.slnx --no-restore.
+
+```text
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+ok | 43 passed | 0 failed (22s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+Passed!  - Failed:     0, Passed:   729, Skipped:     0, Total:   729, Duration: 2 m 44 s - Salon.Tests.dll (net10.0)
+```
+
+### Failing probes and refinement
+
+B10 added the actor argument before implementation. The next run isolates allocation, category guard, page, cost, directory and session lookup. Repeated harness setup after migration 010. Display names appear in the logs.
+
+```text
+DeadLetterTests.cs(20,85): error CS1503: Argument 2: cannot convert from 'System.Guid' to 'string?'
+DeadLetterTests.cs(21,44): error CS1503: Argument 2: cannot convert from 'System.Guid' to 'string?'
+  Failed Salon.Tests.CheckoutSaveTests.FIN10_B08_CategoryEnvelope [1 s]
+  Failed FIN-15 FIN-14: unlinked payment, reminder, owner write-off and rollback [707 ms]
+  Failed Salon.Tests.CheckoutSaveTests.SYN05_B06_BlockedPage [299 ms]
+  Failed FIN-12 FIN-13 K5 K6: bank cash cash, server costs and stock, equipment asset, helper denial and replay [2 s]
+  Failed FIN-16 FIN-17: wage access, precision, payee, licence and atomic advance [260 ms]
+  Failed Salon.Tests.CheckoutSaveTests.FIN12_FIN10_B01_B07_Directory [180 ms]
+Failed!  - Failed:     6, Passed:    15, Skipped:     0, Total:    21, Duration: 5 s - Salon.Tests.dll (net10.0)
+CREATE TRIGGER
+CREATE TRIGGER
+CREATE TRIGGER
+CREATE TRIGGER
+CREATE TRIGGER
+CREATE TRIGGER
+CREATE TRIGGER
+CREATE TRIGGER
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+```
+
+The parity probe caught allocation leaking into the SQL parity API. Keep the raw projection for customer_open_bills. Allocation applies in collections. The upgrade probe caught a non-repeatable table creation. Added IF NOT EXISTS, schema 16 and a column assertion. Route tests await the loading completion before asserting fields and messages.
+
+```text
+  Failed SYN-01/STF-05: v9 outbox upgrade preserves rows, seq and indexes and allows rpc [1 s]
+  Failed FIN-14/FIN-15: local dues and open bills match customer_dues_list and customer_open_bills [2 s]
+  Failed SYN-05 R5-3: a real v8 to v9 upgrade keeps dead-letter resolutions on the real outbox [436 ms]
+  Failed BIL-11/SYN-06: local-only tables carry their CHECK constraints and are never replicated [250 ms]
+  Failed SYN-06/F41/F42: legacy no-FK database upgrades to v12 without data loss and idempotently [983 ms]
+Failed!  - Failed:     5, Passed:    51, Skipped:     0, Total:    56, Duration: 34 s - Salon.Tests.dll (net10.0)
+  Failed FIN-14 FIN-17 UXX-03: current role controls money menu and session(role: "helper") [2 s]
+  Failed FIN-14 FIN-17 UXX-03: current role controls money menu and session(role: "manager") [462 ms]
+  Failed FIN-14 FIN-17 UXX-03: current role controls money menu and session(role: "owner") [345 ms]
+Failed!  - Failed:     3, Passed:    70, Skipped:     0, Total:    73, Duration: 34 s - Salon.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:    74, Skipped:     0, Total:    74, Duration: 33 s - Salon.Tests.dll (net10.0)
+```
+
+### Mutation checks
+
+Applied grouped temporary source edits, restored each file in finally and recompiled. Group one removed the list gate, category envelope validation, expense till gate, read-only reminder gate, loading turn, allocation, directory discovery, phone validation and salary preflight. Group two broke product dependency traversal, branch selection and supplier load gating. The first pass also mutated the product join outside the selected cases. The second pass targets that path directly.
+
+```text
+  Failed Salon.Tests.DeadLetterTests.SYN05_B10_ListRequiresActiveManager [1 s]
+  Failed Salon.Tests.CheckoutSaveTests.FIN10_B08_CategoryEnvelope [1 s]
+  Failed Salon.Tests.CheckoutSaveTests.FIN05_A11_NoDrawer(path: 0) [168 ms]
+  Failed Salon.Tests.CheckoutSaveTests.LIC03_B11_B12_ReadOnly(page: "Dues") [176 ms]
+  Failed Salon.Tests.CheckoutSaveTests.UXX03_B04_LoadingOffline [167 ms]
+  Failed FIN-12 K6 K5: line totals, supplier balances and immediate payment share one transaction [186 ms]
+  Failed Salon.Tests.CheckoutSaveTests.FIN14_B02_UnlinkedPaymentsStayInBranch [182 ms]
+  Failed FIN-16 FIN-17: wage access, precision, payee, licence and atomic advance [223 ms]
+  Failed Salon.Tests.CheckoutSaveTests.FIN12_FIN10_B01_B07_Directory [191 ms]
+Failed!  - Failed:     9, Passed:     9, Skipped:     0, Total:    18, Duration: 4 s - Salon.Tests.dll (net10.0)
+  Failed Salon.Tests.CheckoutSaveTests.FIN14_A12_LinkedCredit [1 s]
+  Failed Salon.Tests.CheckoutSaveTests.LIC03_B11_B12_ReadOnly(page: "Suppliers") [254 ms]
+  Failed Salon.Tests.CheckoutSaveTests.SYN05_A07_BlockedTree [282 ms]
+Failed!  - Failed:     3, Passed:     5, Skipped:     0, Total:     8, Duration: 3 s - Salon.Tests.dll (net10.0)
+```
+
+Restored sources, including the blocked purchase UI check and older stock arrival after replay. Then the full suite with the final code. FIN13_PurchaseHarness had failed before 010 with no scalar cost. Both normal delivery and replay read 35.25. Delayed older item preserves 35.25.
+
+### Final serial gates
+
+tools/harness/setup_harness.ps1 applied twice with 010. desktop dotnet test Salon.slnx --no-restore, tools/test_functions.ps1, tools/harness/test_rls.ps1, desktop dotnet build Salon.App/Salon.App.csproj --no-restore.
+
+```text
+Passed!  - Failed:     0, Passed:     6, Skipped:     0, Total:     6, Duration: 6 s - Salon.Tests.dll (net10.0)
+
+CREATE TRIGGER
+INSERT 0 0
+CREATE TRIGGER
+CREATE TRIGGER
+INSERT 0 0
+CREATE TRIGGER
+INSERT 0 0
+PostgREST :3000 -> HTTP 200
+PostgREST :3001 -> HTTP 200
+Harness setup complete. Next: run tools\harness\test_rls.ps1
+Test run for C:\Users\Asad\Salon POS\desktop\Salon.Tests\bin\Debug\net10.0\Salon.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Passed!  - Failed:     0, Passed:   735, Skipped:     0, Total:   735, Duration: 2 m 33 s - Salon.Tests.dll (net10.0)
+Salon SQL build twice unchanged: 52008904B47EEA2C769803929466EFEE039074168E2E71200E813E636669A46E
+ok | 43 passed | 0 failed (33s)
+Central fixture content baseline unchanged: 18/18 tables (admin_audit_log excluded).
+owner sees 2 branches                             2      2 PASS HTTP 200
+owner sees 6 staff                                6      6 PASS HTTP 200
+owner sees 6 staff_private                        6      6 PASS HTTP 200
+owner sees 3 bills (all)                          3      3 PASS HTTP 200
+mgrA sees all 6 staff_branches                    6      6 PASS HTTP 200
+mgrB sees only Gulberg bill                       1      1 PASS HTTP 200
+helper1 sees 1 branch (Main)                      1      1 PASS HTTP 200
+helper1 sees 2 Main bills only                    2      2 PASS HTTP 200
+helper1 sees own mapping only                     1      1 PASS HTTP 200
+helper1 sees 0 journal_entries                    0      0 PASS HTTP 200
+helper1 sees 0 staff_private                      0      0 PASS HTTP 200
+helper1 POST commission_rules denied (403)      403    403 PASS
+helper1 POST customers allowed (201)            201    201 PASS
+anon sees 0 bills                                 0      0 PASS HTTP 401
+SUMMARY: 14 passed, 0 failed
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+Time Elapsed 00:00:17.37
+```
+
+WPF smoke. Hidden process probes could not locate the activation text. Used a disposable Windows STA host referencing the freshly built application and its native SQLite provider. First host attempt set ResourceAssembly too late. Provider discovery failed in the separate host until explicit SQLitePCL initialization. Ran application startup on loopback with a new disposable data directory and required a visible device name text box.
+
+```text
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+WPF isolated startup: Activate this PC (PcName visible)
+OK: sql/01_admin_control.sql
+OK: sql/02_salon_template.sql
+OK: sql/03_admin_queries.sql
+OK: sql/04_salon_queries.sql
+OK: docs/MASTER_PROMPT.md
+All SQL file hashes verified.
+```
+
+Ledger checks in the passing suite include FIN11_A09 and FIN13_PurchaseHarness (duplicate and over-cap payable, six journals and balanced trial), FIN14_A13_A14 (stale/foreign rejection, salon and branch), FIN14_ReceivableHarness (linked posting and replay), FIN17_PayHarness (salary reconciliation). SYN05_A07 now verifies all three pending descendants on screen. SYN05_B06 covers retry, licence loss and audited resolution. SQL contract checks follow.
+
+```text
+405 create table public.suppliers (
+418 create table public.products (
+436 create table public.product_costs (
+481 create table public.ledger_accounts (
+686 create table public.receivable_payments (
+702 create table public.receivable_writeoffs (
+781 create table public.purchase_items (
+800 create table public.payable_payments (
+1252     select pc.cost_price into new.unit_cost from public.product_costs pc where pc.product_id = new.product_id;
+1476 create trigger trg_purchase_items_after_insert after insert on public.purchase_items
+```
+
+### Source gates
+
+Filtered source snapshot per PROGRESS.md. tools/scan_secrets.ps1, tools/trace.py (exit 1) and graphify update. Binary output outside this source-only scan. Trace shows the complete current list of uncovered requirements.
+
+```text
+SECRET SCAN: clean (397 files scanned, 15 rules)
+Found 131 requirement IDs
+  FIN-05: AUTO test in desktop\Salon.Tests\CheckoutSaveHarnessTests.cs
+  FIN-09: AUTO test in desktop\Salon.Tests\ExpenseTests.cs
+  FIN-10: AUTO test in desktop\Salon.Tests\ExpenseTests.cs
+  FIN-11: AUTO test in desktop\Salon.Tests\MoneyRouteTests.cs
+  FIN-12: AUTO test in desktop\Salon.Tests\MoneyRouteTests.cs
+  FIN-13: AUTO test in desktop\Salon.Tests\MoneyRouteTests.cs
+  FIN-14: AUTO test in desktop\Salon.Tests\CheckoutPaymentTests.cs
+  FIN-15: AUTO test in desktop\Salon.Tests\LocalMirrorParityTests.cs
+  FIN-16: AUTO test in desktop\Salon.Tests\MoneyRouteTests.cs
+  FIN-17: AUTO test in desktop\Salon.Tests\MoneyRouteTests.cs
+  LIC-03: AUTO test in desktop\Salon.Tests\ActivationClientTests.cs
+  SYN-05: AUTO test in desktop\Salon.Tests\ActorSessionTests.cs
+  SYN-06: AUTO test in desktop\Salon.Tests\EntityRoundTripTests.cs
+  UXX-03: AUTO test in desktop\Salon.Tests\BrandingFeatureTests.cs
+FAIL: 43 requirement(s) not covered by any test:
+  ADM-01
+  ADM-02
+  ADM-03
+  ADM-04
+  ADM-07
+  ADM-09
+  ADM-10
+  ADM-12
+  ADM-14
+  ADM-17
+  ADM-18
+  ATT-02
+  ATT-05
+  ATT-07
+  ATT-10
+  BAK-01
+  BAK-02
+  BAK-03
+  FIN-18
+  FIN-20
+  LIC-04
+  MOB-01
+  MOB-02
+  MOB-03
+  MOB-04
+  MOB-05
+  MOB-06
+  REP-01
+  REP-02
+  REP-03
+  REP-04
+  REP-05
+  REP-06
+  REP-07
+  REP-09
+  REP-10
+  REP-11
+  SEC-08
+  SEC-10
+  STF-02
+  STF-03
+  STF-04
+  STF-07
+  warning: 1 file(s) had syntax errors and may be partially extracted: mobile/linux/runner/my_application.h (first error at line 18, no symbols extracted)
+[graphify watch] Rebuilt: 5339 nodes, 14527 edges, 254 communities
+scan=0 trace=1 graph=0
+```
+
+Second filtered rebuild after ADR and ledger changes. The snapshot also passed the source scanner. Project trace retains its earlier exit code.
+
+```text
+SECRET SCAN: clean (398 files scanned, 15 rules)
+FAIL: 43 requirement(s) not covered by any test:
+[graphify watch] Rebuilt: 5344 nodes, 14531 edges, 255 communities
+scan=0 trace=1 graph=0
+```

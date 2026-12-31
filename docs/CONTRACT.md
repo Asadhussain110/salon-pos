@@ -65,11 +65,11 @@
 | services | Services menu | owner/manager write; all read | A, B | BIL-01,03, STF-02 |
 | packages | Packages/deals | owner/manager write; all read | A, B | BIL-03 |
 | package_items | Package composition | owner/manager write | A | BIL-03 |
-| suppliers | Suppliers | owner/manager read and write (02:2067-71) | A | FIN-12 |
+| suppliers | Suppliers | owner/manager read and write (02:2067-71). supplier_directory returns supplier contact details and active status for the restricted local directory. | A | FIN-12 |
 | products | Retail products | owner/manager write; helper read | A, B | BIL-15,16 |
-| product_costs | Cost prices | owner only | A | FIN-12 |
+| product_costs | Cost prices | owner only. 010 records the latest linked stock unit cost on insert, ordered by created_at and id. | A | FIN-12 |
 | commission_rules | Commission rates | owner only | A | STF-02,07, REP-04 |
-| ledger_accounts | Chart of accounts | Manager/owner read. Owner inserts non-system 5xxx expense categories. Desktop pushes only category inserts, no ledger pull. | A | FIN-10,18 |
+| ledger_accounts | Chart of accounts | Manager/owner read. Owner inserts non-system 5xxx expense categories. Desktop pushes only category inserts, no ledger pull. expense_directory returns only id, code, name and active flag for custom expense choices. | A | FIN-10,18 |
 | till_sessions | Till sessions | manager/owner write; all read | A, B | FIN-01,02,07,08 |
 | till_session_results | Computed results | system (trigger) | A, B | FIN-05,07,08 |
 | journal_entries | Double-entry journal | system (trigger) | A | FIN-18 |

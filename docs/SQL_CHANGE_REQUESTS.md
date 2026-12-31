@@ -131,3 +131,9 @@ HIGH K5. FIN11_A09_ServerCap showed a second PC could push 60 after 60 against a
 ## Slice 8 A13, A14 and B03, 009_dues.sql
 
 HIGH FIN-14/15. FIN14_A13_A14_Balances saw 700 for a helper after 100 was written off and the server accepted 601. Expose existing staff-authorized salon totals and branch-authorized adjustments without reasons, actors or ledger rows. Restrict linked settlements to the bill branch, customer and remaining balance under the parent lock from 005. Only the local harness was migrated, twice. Human review of projection grants and business rules required before deployment.
+
+## Slice 8 B · 010_money_directories.sql and K5
+
+010 adds supplier_directory and expense_directory under existing base RLS, an acquisition-order index and a stock purchase trigger on product_costs. Apply to the local salon after 009. Human review before deployment. See ADR-017.
+
+K5 additive proposal for slice 14 hardening. 008 guards expenses and purchases, 005/009 protect linked receipts and write-offs. To cover an unlinked credit racing a payment on another bill, add an AFTER INSERT constraint trigger on both receivable tables. Lock the customer row then recompute completed credit less non-credit tenders and all settlements for that customer in the bill branch, using the recorded branch only for unlinked rows. Reject a negative balance with P0001. Keep the existing per-bill lock and ID replay rules. Recheck bill voids under the same lock order. Validate with two concurrent authenticated PCs, a duplicate UUID, a write-off and a simultaneous void. Until that test, unlinked imports can consume aggregate credit between syncs. The desktop creates linked receipts. Slice 14 owns this extension because the current SQL contract also allows historical unallocated balances and needs void and import compatibility tests.
