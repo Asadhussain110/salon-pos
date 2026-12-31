@@ -5152,3 +5152,66 @@ Switched to critic mode in this session. No delegated review. Evidence in TEST_E
 - Sync YES for privacy, worker recovery, D4 lookups, unresolved dependency projection and cursors. Security YES for filtered source scan, RLS, helper denial, authority loss and scratch activation. Full binary scan, hosted systems and manual two-PC reconciliation NO.
 - Quality YES for builds, tests and two mutation batches. NO for physical keyboard, touch, DPI, drawer and full-size latency. Attendance, portal, restore and final project exit outside this change.
 - Slice 14 owns F29/C83-6 for measured history limits and incremental salon reporting. The aggregate lacks a reliable watermark. A naive maximum skips voids and disappearing customers. Branch collection now shares one balance projection, scopes item/payment reads in SQL and preserves the full snapshot on pull. Other medium owners and the 27 earlier low owners remain in their original slice logs. No slice exit.
+
+## Independent re-check, slice 8 - 2026-12-31
+
+**Scope and method.** Independent re-check only of the remediation diff `2e9fa49..HEAD` (`c135a555`), covering every HIGH and MEDIUM row of the merged slice 8 disposition ledger (A01-A14 and B01-B11; 25 rows, including all 50 source IDs from the three reviews plus the overlapping P22 probe) with fresh temporary probes in `desktop/Salon.Tests/RecheckSlice8ProbeTests.cs`. Probes ran against the real local two-database harness (native Postgres 16 pairs + two PostgREST instances + mock JWTs, ADR-001) and real local SQLite. No production fixes were made; the temporary probe file was deleted before the final suites; only this `docs/CRITIC_LOG.md` section was committed. No tag, no push, no environment files; `/sql/01..04` and `docs/MASTER_PROMPT.md` untouched.
+
+**Baseline and final gates.** Start baseline: harness setup ran twice green; function suite ran three times, each 43 passed / 0 failed; full dotnet suite 735 passed / 0 failed / 0 skipped. Temporary probes: 28 test cases (25 ledger-row probes, B11 is a 5-page theory) all PASS (`CheckoutSaveTests.Recheck_*`: Total tests 28, Passed 28, Failed 0). After probe deletion: `dotnet test desktop/Salon.slnx --no-restore` **Passed 735, Failed 0, Skipped 0** (2m26s); `tools/test_functions.ps1` **43 passed / 0 failed**, central fixture **18/18 tables unchanged**; `python tools/trace.py` **131 requirement IDs, 88 AUTO, 43 UNCOVERED, exit 1** (unchanged project gaps); `tools/scan_secrets.ps1` **clean, 621 files scanned, 15 rules, exit 0**; `tools/check_sql_hashes.ps1` **all five protected hashes OK, exit 0**. No probe names remain in the tree.
+
+### Merged ledger HIGH/MEDIUM re-check (25/25 PASS)
+
+|Row|Source IDs|Severity|Probe result and evidence|
+|---|---|---|---|
+|A01|IR8-3-01|HIGH|PASS. Push-only supplier and resolved dead `ledger_accounts` outbox rows in pending/inflight/dead states: `PullAsync` returned `FailureKind=null`, `Banner=null`; resolved dead ledger row stayed dead and listed with its resolution note.|
+|A02|R8-7, IR8-3-02|MEDIUM (owner priority)|PASS. Real harness: server 56xx expense account appeared in owner `expense_directory`; local same-name category push hit 23505 and remapped to the canonical server id (empty dead list, exactly one expense and one journal, trial balance 0, local category canonical id/name). A second free code with a mismatched local name remained a dead conflict, inserted 0 expenses and no extra journal.|
+|A03|R8-1, IR8-01, IR8-3-14|HIGH|PASS. Manager and helper local `Save("5300"/"5310")` returned false; owner local save succeeded; direct REST inserts by manager and helper rejected with SQLSTATE 42501; 0 journal entries.|
+|A04|R8-11, IR8-10, IR8-3-07|MEDIUM (owner priority)|PASS. Owner advance 120 pushed; REST salary with 130 deduction rejected P0001; exact 120 deduction accepted; any further deduction rejected P0001; 1 salary row; trial balance 0.|
+|A05|R8-6, IR8-3-16|HIGH|PASS. Uncertain salary push (`HttpRequestException`) left `Reviewing=true`, `CanCancel=false`; `EndSession()` cleared fields, new screen for same actor resumed `Reviewing=true` with `CanCancel=false`; competing owner actor and forged order refused (1 dispatch only).|
+|A06|IR8-11, IR8-3-06|MEDIUM (owner priority)|PASS. Definitive first 400/P0001 released pending (`CanCancel=true`, `Reviewing=false`, fresh screen `CanReview=true`); after an uncertain attempt a later P0001 kept the same order pending until success (identical payload bytes); after success no resume.|
+|A07|R8-3, IR8-06, IR8-3-08|HIGH|PASS. Dead local product insert plus linked purchase/payment: `DeadLetters.List` returned `purchases`, `purchase_items` and `payable_payments` all class `dependency`; Money "Sync issues" History contained all three.|
+|A08|IR8-07|HIGH|PASS. Helper pull and owner pull of older expenses both landed (2 rows); helper role change to manager pulled an older row into a new cursor scope (3 distinct expenses), proving actor and role scoping.|
+|A09|R8-10, IR8-08, IR8-3-15|HIGH|PASS. Real harness unpaid expense 100 pushed; two concurrent REST payments of 60 produced exactly one success and one P0001 (sum 60, 1 row); payment 40 plus same-UUID replay accepted once more (sum 100, 2 rows, trial balance 0).|
+|A10|R8-4, P22|HIGH|PASS. Negative line refused; free line 0 and rounded-zero line 0.01 x 0.01 accepted with order total 0; push of 4 rows and replay of 4 produced 2 purchase_items and 0 journal entries.|
+|A11|R8-5, IR8-02, IR8-03, IR8-04, IR8-3-03|HIGH|PASS. With no till, cash Save/Pay/Buy/PayPurchase all returned false and created no payment outbox row; after inserting an open till session, all four succeeded (2 invoices).|
+|A12|R8-2, IR8-3-13|HIGH|PASS. Branch A credit bill 1000 plus linked receipt 400 in branch B: DueBills 600, Dues 600, branch B `CustomerDues(branch: B)` all 0; remaining 600 collected successfully and bill cleared.|
+|A13|IR8-05|HIGH|PASS. Real harness bill 750 credit plus writeoff 125: helper mirror had 0 `receivable_writeoffs`, `CustomerOpenBills` 625, mirror branch dues 625; `salon_dues` REST returned 625 and `dues_adjustments` returned 125; helper on another branch saw "Salon at last sync" with 625; branch DueBills empty and branch collection refused.|
+|A14|IR8-09|HIGH|PASS (linked collections scope). Real harness bill 700 credit plus writeoff 100: helper mirror had no private writeoff row, dues_snapshot contained the 100 adjustment, open bill and branch dues both 600; over-limit writeoff 601 rejected P0001; forged branch-manager writeoff rejected 42501.|
+|B01|R8-8, IR8-13|MEDIUM|PASS. Server supplier visible in owner `supplier_directory` pull and empty for helper; pending local supplier edit survived repeat pull of the server row; after outbox completion the next pull replaced it with the server name.|
+|B02|R8-9|MEDIUM|PASS. Branch A bills 700 and 500; branch A unlinked receipt 800 and writeoff 300; branch B unlinked receipt 500: branch FIFO settled the 700 bill and left 100 on the newer bill; Dues 100 and branch A customer dues 100; collecting 100 cleared all dues.|
+|B03|R8-12|MEDIUM|PASS. Real harness branch B forged REST `receivable_payments` linked to a branch A bill rejected P0001; 0 rows for that bill; trial balance 0.|
+|B04|R8-13|MEDIUM|PASS. Controlled render turn: before completion `Message` contained "Loading", `Availability` contained "Offline", `Browsing=false`, `CanWrite=false`; after completion `Browsing=true`, fields non-empty, Loading gone; online flag removed Offline.|
+|B05|R8-14|MEDIUM|PASS. Dues and collection balances agree (bills 600/300 less unlinked 200 -> DueBills 400 and 300, Dues 700; screen History shows 700/400/300; collecting 400 leaves 300 everywhere). Code inspection confirms `Receivables.Collections` shares one `BillBalances` lookup. F29 measurement and C83-6 remain slice 14.|
+|B06|R8-15 (+R7-16)|MEDIUM|PASS. Helper Menu excludes "Sync issues", manager includes it; dead supplier plus blocked purchase tree lists purchases/purchase_items/payable_payments with dependency class; Extra does nothing when not writable and retries when writable; resolution requires a note and records note/resolver in DeadLetters and History.|
+|B07|IR8-12 (R8-7 discovery)|MEDIUM|PASS. Real harness 56xx server account pulled through `expense_directory` into local directory; local category Save succeeded and pushed one expense with no local `ledger_accounts` outbox row, one journal entry and trial balance 0.|
+|B08|IR8-14, IR8-3-12|MEDIUM|PASS. Envelope accepts only a valid 4-digit 5xxx custom expense insert; rejects update, wrong code format/prefix, system flag, non-expense type, blank name, mismatched row id, extra key and missing fields; `OutboxTables.Replicated` excludes `ledger_accounts` (schema test confirms LocalOnly directory/dues tables).|
+|B09|IR8-15, IR8-3-09|MEDIUM|PASS. Real harness linked stock purchase (3 x 21.50) set `product_costs.cost_price` to 21.50; replay kept one purchase_item and the same cost; older delayed stock item at 9 did not overwrite it; newer stock item at 42.75 did.|
+|B10|IR8-16|MEDIUM|PASS. `DeadLetters.List`, `Retry` and `Resolve` threw `DeadLetterPermissionException` for helper, inactive manager and absent actor; active manager and owner listed rows successfully.|
+|B11|IR8-3-04|MEDIUM|PASS. Read-only Purchases, Suppliers, Dues, Salary and Advances screens had `CanWrite=false`; `Extra` changed no fields and launched no URL; Salary/Advances were not falsely `Empty` and showed fields.|
+
+B12-B14 are LOW rows outside the requested HIGH/MEDIUM re-probe scope; existing remediation tests for them passed in the full suite, and no test was removed or weakened (see below).
+
+### Deduplication check (all three reviews)
+
+- First review R8-1..R8-17 (17), second review IR8-01..IR8-17 (17), third review IR8-3-01..IR8-3-16 (16): **50 distinct source IDs**, plus P22 (confirmed duplicate of R8-4) = 51 source references. All 50 source IDs and P22 appear in the merged ledger: R8-1..17 -> A03, A12, A07, A10, A11, A05, A02, B01, B02, A09, A04, B03, B04, B05, B06, B12, B13; IR8-01..17 -> A03, A11, A11, A11, A13, A07, A08, A09, A14, A04, A06, B07, B01, B08, B09, B10, B12; IR8-3-01..16 -> A01, A02, A11, B11, B14, A06, A04, A07, B09, B13, B12, B08, A12, A03, A09, A05; P22 -> A10. Every source ID is retained; no review finding disappeared in deduplication. Cross-review overlaps keep all source IDs in one merged row, and B06 explicitly retains R7-16; B05 explicitly reuses F29/C83-6 (slice 14 owner).
+
+### No test removed or weakened
+
+Diff `2e9fa49..HEAD` over `desktop/Salon.Tests` removes **no** `[Fact]`/`[Theory]` or test method and deletes no assertion behavior. Changes are: actor argument added to existing `DeadLetters.List` calls (B10 gate), `Seed` -> `SeedWithTill` in existing cash tests (stronger, since cash now requires an open till), schema assertions raised from 14 to 16 with exact LocalOnly table list plus `expense_directory`/`dues_snapshot` upgrade checks, and new assertions/tests (B10, B11/B12, B13 phone validation, B09 cost and delayed replay, A03 payroll refusal, A12 bill clearing, B14 lookup count, B01 directory pull, A01-A14/B01-B11 remediation tests). Full suite remains 735 passed.
+
+### Mutations (4/4 RED, restored byte-for-byte by SHA-256)
+
+Each mutation was applied alone, a targeted existing test was run, and the original bytes were restored in `finally`:
+
+- **M1** `desktop/Salon.ViewModels/StaffPayments.cs` catch filter disabled (`!previousAttempt` -> `false`, so a definitive P0001 first rejection becomes uncertain): `FIN17_A05_A06_Session(rejected: True)` FAILED 1/2 (rejected False passed); restored hash `C95ACDA2C48D8D91A6DD9BA7BCF583C962A29EDBCE425D9B817A750246F8C025`.
+- **M2** `desktop/Salon.Data/LocalMirrors.cs` receipts branch attribution reverted to `x.BranchId == branch`: `FIN14_A12_LinkedCredit` FAILED (Expected 0, Actual -400.0); restored hash `790CC159865FFC94369BBE3C0F35034C8FD52480E059694AD6388B63DF3D36F1`.
+- **M3** `desktop/Salon.Sync/PullWorker.cs` expense cursor scope changed from `expenses/{actor:N}/{role}` to `expenses`: `SYN06_A08_ExpenseVisibility` FAILED (Expected 2, Actual 1); restored hash `C8E55BA2F099E877F4D9503BE9A27297CF4EC1B7CAC6A6463E4CCE954AC34750`.
+- **M4** `desktop/Salon.Sync/DeadLetter.cs` manager/owner gate relaxed to `staff is null`: `SYN05_B10_ListRequiresActiveManager` FAILED (expected `DeadLetterPermissionException`); restored hash `F1CE91B4DD5149B229B7DAF5ED296B9E2098BADD79C08F14DE5B08CF096D12C5`.
+
+All four pre/post hashes matched. After restoring and deleting the temporary probes, the final suites and tool gates above ran green (trace remains red only for the same 43 project-wide uncovered requirements).
+
+### Re-check disposition and open counts
+
+- Merged slice 8 ledger (`2e9fa49..2026-12-31 HEAD`): **0 CRITICAL / 0 HIGH / 0 MEDIUM / 0 LOW open.** All 25 HIGH/MEDIUM rows PASS; no regression found in the remediation diff.
+- Project-wide open counts (unchanged, other owners/slice 14): **0 CRITICAL / 0 HIGH / 5 MEDIUM** (F29, R3RR-5, X3-4, C63B-1, C61-3) and **27 LOW**. F29/C83-6 remains with slice 14 (B05 measurement/incremental salon reporting); R7-16 is absorbed in B06.
+- Report only; no fixes applied, no tags, no push. Only this `docs/CRITIC_LOG.md` file was committed; temporary probe file deleted.
