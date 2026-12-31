@@ -5215,3 +5215,11 @@ All four pre/post hashes matched. After restoring and deleting the temporary pro
 - Merged slice 8 ledger (`2e9fa49..2026-12-31 HEAD`): **0 CRITICAL / 0 HIGH / 0 MEDIUM / 0 LOW open.** All 25 HIGH/MEDIUM rows PASS; no regression found in the remediation diff.
 - Project-wide open counts (unchanged, other owners/slice 14): **0 CRITICAL / 0 HIGH / 5 MEDIUM** (F29, R3RR-5, X3-4, C63B-1, C61-3) and **27 LOW**. F29/C83-6 remains with slice 14 (B05 measurement/incremental salon reporting); R7-16 is absorbed in B06.
 - Report only; no fixes applied, no tags, no push. Only this `docs/CRITIC_LOG.md` file was committed; temporary probe file deleted.
+
+## Slice 8 close-out re-check — iteration 85
+
+PLAN and VERIFY used the existing independent re-check at 66867a2 and reran the serial local gates. See TEST_EVIDENCE.md for actual output. CRITIQUE confirmed all 25 HIGH/MEDIUM ledger rows passed the recorded probes and the slice ledger has 0 open CRITICAL, 0 HIGH and 0 MEDIUM. No implementation changed. The five project-wide MEDIUM items have owners and reasons in PROGRESS.md and the earlier ledger.
+
+F29, R3RR-5, X3-4, C63B-1 and C61-3 remain with slice 14 for measured query bounds, outbox pagination, canonical merge design, customer search bounds and push/pull serialization respectively. The existing 27 LOW items retain their owners. REFINE required no code changes. RECORD closes slice 8 with human checks pending.
+
+Section 3.2 remains scoped to slice 8. Spec and money checks use the recorded A/B probes and migration 010 tests. Sync and permission checks use A01, A05, A07–A14 and B03/B06/B10. UI state checks use B04/B11 and the route suite. Quality uses the full suites, restored mutations and current gates. Project-wide trace, physical UI and hosted checks remain unverified. Attendance, portal and restore are outside this slice.

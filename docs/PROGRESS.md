@@ -13,7 +13,7 @@
 | 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | done (tag slice-5-done, created once 2026-12-12) | 16 | 2026-12-12 |
 | 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | done (tag slice-6-done) | 19 (through close-out 71) | 2026-12-17 |
 | 7 | Desktop till (open/close/approve, top-up, withdrawal, multi-PC late records) | done (tag slice-7-done) | 7 (through close-out 78) | 2026-12-28 |
-| 8 | Desktop money screens | Remediation B verified locally, pending re-check | 6 | 2026-12-31 |
+| 8 | Desktop money screens | done (tag slice-8-done) | 7 (through close-out 85) | 2026-12-31 |
 | 9 | Desktop staff, commission rules, schedules, leaves, PIN/fingerprint attendance, enrolment | todo | 0 | - |
 | 10 | Desktop owner reports + data export | todo | 0 | - |
 | 11 | Desktop backup/restore, auto-update client | todo | 0 | - |
@@ -22,7 +22,7 @@
 | 14 | Hardening (E1-E8, perf, a11y, installer, docs) | todo | 0 | - |
 
 ## Iteration Counter
-- Total iterations used: 84 of 250 (166 remaining).
+- Total iterations used: 85 of 250 (165 remaining).
 - Slice 8 remediation B from 6cc29d2. Checkpoints 46bd031 and f16d8bb. Implementation, tests, migration and harness +414/-86 = 500 touched in 29 files. Merged review logs are historical inputs. All 28 merged rows have local dispositions.
 - Slice 8 remediation A follows the three review-only log commits through 2e9fa49. Count follows the last recorded NEXT ACTION. 25 implementation, test, migration and harness files +641/-50 = 691 touched. Pair checkpoints 6cb3ca8, 8234d01, 483b481, a032040, 33f9ed1, f1c1200 and e7d3c16. Refinements e3436f5 and 084f1bc. No push or tag.
 - Slice 8.4 from 5acc00a, desktop +748/-12 including tests and XAML. Five screen and integration commits. No push or tag.
@@ -187,10 +187,10 @@ if ($LASTEXITCODE -eq 0) {
 Iteration 84 rebuilt the filtered snapshot after the handoff edits. 5344 nodes, 14531 edges, 255 communities. Existing Linux mobile header warning. Dev navigation only.
 
 ## NEXT ACTION
-slice 8 re-check
+Await owner approval for slice 9. Once approved, read the slice 9 staff requirements in MASTER_PROMPT.md section 1.6 and the relevant D/K rows before planning the first staff tests.
 
 ## How to Resume (fresh session)
-Read AGENTS.md, PROGRESS.md, CRITIC_LOG.md and the relevant MASTER_PROMPT sections. Use Windows PowerShell 5.1 and SDK 10.0.400. The original temporary SDK is incomplete. This run built with the disposable copy under %TEMP%\salon83A-fc7d\sdk10 using the standard compiler server. Prefer a complete pinned SDK if the copy expires. From root run tools/harness/setup_harness.ps1 (through 010), then tools/test_functions.ps1 (43). From desktop run dotnet test Salon.slnx --no-restore (735). One suite at a time, local mock JWTs only. Use the filtered snapshot for scan, trace and graph. Keep environment files excluded. See OPEN_QUESTIONS.md for ADR-017 allocation and costs, ADR-002 retry lifetime, report scope and unresolved policy choices. No slice exit or next slice approved. Start iteration 85, STEP 0. After baseline, open desktop/Salon.Tests/MoneyRemediationTests.cs at SYN05_B06 and re-check the merged ledger, K5 proposal and ADR-017. Stay on slice 8.
+Read AGENTS.md, PROGRESS.md, CRITIC_LOG.md and the relevant MASTER_PROMPT sections. Use Windows PowerShell 5.1 and SDK 10.0.400. The original temporary SDK is incomplete. This run built with the disposable copy under %TEMP%\salon83A-fc7d\sdk10 using the standard compiler server. Prefer a complete pinned SDK if the copy expires. From root run tools/harness/setup_harness.ps1 (through 010), then tools/test_functions.ps1 (43). From desktop run dotnet test Salon.slnx --no-restore (735). One suite at a time, local mock JWTs only. Use the filtered snapshot for scan, trace and graph. Keep environment files excluded. See OPEN_QUESTIONS.md for ADR-017 allocation and costs, ADR-002 retry lifetime, report scope and unresolved policy choices. Slice 8 closed at iteration 85. Await owner approval before starting slice 9.
 
 ## Slice 6 close-out — iteration 71
 
@@ -209,3 +209,7 @@ REV6-17 closed after the independent re-check and close-out verification. See TE
 Complete at desktop/local-harness scope. Independent re-check passed with 0 CRITICAL, 0 HIGH, 5 MEDIUM and 28 LOW open. All five MEDIUM findings retain slice 14 ownership and reasons in CRITIC_LOG.md. Human WPF, two-PC and drawer checks remain unverified in MANUAL_TESTS.md.
 
 Serial gates: 676/676 .NET, 43/43 Deno, 18/18 central fixture tables unchanged, filtered scan clean, five protected hashes OK. Trace: 131 IDs, 81 AUTO, 0 manual, 50 uncovered, exit 1. See TEST_EVIDENCE.md for output.
+
+## Slice 8 close-out — iteration 85
+
+Slice 8 is done. The independent re-check in CRITIC_LOG.md found 0 open CRITICAL, HIGH, MEDIUM and LOW in the slice ledger. Project-wide open counts remain 0 critical, 0 high, 5 medium and 27 low. The five medium owners and reasons are recorded in the earlier ledger. Local gates passed 43 functions, 735 desktop tests, the filtered secret scan and five protected hashes. Trace returned 88 AUTO of 131 and exit 1 for 43 other project gaps. See TEST_EVIDENCE.md for output. Human checks remain unrun in MANUAL_TESTS.md. No production service was verified.
