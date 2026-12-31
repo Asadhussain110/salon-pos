@@ -13,7 +13,7 @@
 | 5 | Desktop auth, activation, licensing, per-actor sessions, offline PIN, elevation, branding, banners | done (tag slice-5-done, created once 2026-12-12) | 16 | 2026-12-12 |
 | 6 | Desktop checkout, sharing, printing, drawer, barcode, hardware adapters | done (tag slice-6-done) | 19 (through close-out 71) | 2026-12-17 |
 | 7 | Desktop till (open/close/approve, top-up, withdrawal, multi-PC late records) | done (tag slice-7-done) | 7 (through close-out 78) | 2026-12-28 |
-| 8 | Desktop money screens | done (tag slice-8-done) | 7 (through close-out 85) | 2026-12-31 |
+| 8 | Desktop money screens | done (tag slice-8-done at 5c5ea39e21d061b3bd836121be87ec35c441ee1c) | 7 (through close-out 85) | 2026-12-31 |
 | 9 | Desktop staff, commission rules, schedules, leaves, PIN/fingerprint attendance, enrolment | todo | 0 | - |
 | 10 | Desktop owner reports + data export | todo | 0 | - |
 | 11 | Desktop backup/restore, auto-update client | todo | 0 | - |
@@ -213,3 +213,5 @@ Serial gates: 676/676 .NET, 43/43 Deno, 18/18 central fixture tables unchanged, 
 ## Slice 8 close-out — iteration 85
 
 Slice 8 is done. The independent re-check in CRITIC_LOG.md found 0 open CRITICAL, HIGH, MEDIUM and LOW in the slice ledger. Project-wide open counts remain 0 critical, 0 high, 5 medium and 27 low. The five medium owners and reasons are recorded in the earlier ledger. Local gates passed 43 functions, 735 desktop tests, the filtered secret scan and five protected hashes. Trace returned 88 AUTO of 131 and exit 1 for 43 other project gaps. See TEST_EVIDENCE.md for output. Human checks remain unrun in MANUAL_TESTS.md. No production service was verified.
+
+Tag slice-8-done was created once at 5c5ea39e21d061b3bd836121be87ec35c441ee1c.
